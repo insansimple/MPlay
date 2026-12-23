@@ -1,0 +1,10 @@
+import { IconDisplay } from "@lucide";
+import { Theme } from "../theme.slint";
+
+// Wrapper ikon Lucide tunggal agar warna, ukuran, dan tebal garis selalu mengikuti Theme.
+export component AppIcon inherits IconDisplay {
+    size: Theme.icon-m;
+    stroke: Theme.text;
+    absolute-stroke-width: true;
+    stroke-width: Theme.icon-stroke;
+}

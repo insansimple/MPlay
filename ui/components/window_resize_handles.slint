@@ -1,0 +1,115 @@
+// Pegangan resize tepi & sudut tak terlihat untuk jendela frameless (`no-frame: true`).
+// Memanggil `winit::window::Window::drag_resize_window` di lapisan Rust tanpa `unsafe`.
+export component WindowResizeHandles inherits Rectangle {
+    callback resize-started(string);
+
+    property <length> edge: 5px;
+    property <length> corner: 10px;
+
+    background: transparent;
+
+    // Tepi atas
+    TouchArea {
+        x: root.corner;
+        y: 0px;
+        width: parent.width - root.corner * 2;
+        height: root.edge;
+        mouse-cursor: MouseCursor.n-resize;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                root.resize-started("n");
+            }
+        }
+    }
+    // Tepi bawah
+    TouchArea {
+        x: root.corner;
+        y: parent.height - root.edge;
+        width: parent.width - root.corner * 2;
+        height: root.edge;
+        mouse-cursor: MouseCursor.s-resize;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                root.resize-started("s");
+            }
+        }
+    }
+    // Tepi kiri
+    TouchArea {
+        x: 0px;
+        y: root.corner;
+        width: root.edge;
+        height: parent.height - root.corner * 2;
+        mouse-cursor: MouseCursor.w-resize;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                root.resize-started("w");
+            }
+        }
+    }
+    // Tepi kanan
+    TouchArea {
+        x: parent.width - root.edge;
+        y: root.corner;
+        width: root.edge;
+        height: parent.height - root.corner * 2;
+        mouse-cursor: MouseCursor.e-resize;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                root.resize-started("e");
+            }
+        }
+    }
+    // Sudut kiri atas
+    TouchArea {
+        x: 0px;
+        y: 0px;
+        width: root.corner;
+        height: root.corner;
+        mouse-cursor: MouseCursor.nw-resize;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                root.resize-started("nw");
+            }
+        }
+    }
+    // Sudut kanan atas
+    TouchArea {
+        x: parent.width - root.corner;
+        y: 0px;
+        width: root.corner;
+        height: root.corner;
+        mouse-cursor: MouseCursor.ne-resize;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                root.resize-started("ne");
+            }
+        }
+    }
+    // Sudut kiri bawah
+    TouchArea {
+        x: 0px;
+        y: parent.height - root.corner;
+        width: root.corner;
+        height: root.corner;
+        mouse-cursor: MouseCursor.sw-resize;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                root.resize-started("sw");
+            }
+        }
+    }
+    // Sudut kanan bawah
+    TouchArea {
+        x: parent.width - root.corner;
+        y: parent.height - root.corner;
+        width: root.corner;
+        height: root.corner;
+        mouse-cursor: MouseCursor.se-resize;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                root.resize-started("se");
+            }
+        }
+    }
+}

@@ -1,0 +1,197 @@
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+// Strip kontrol pita / mini-player bawah persisten lintas halaman (ciri khas MPlay).
+export component MiniPlayer inherits Rectangle {
+    in property <bool> compact-mode: false;
+    in property <bool> has-media: false;
+    in property <string> media-title: "";
+    in property <bool> playing: false;
+    in property <bool> muted: false;
+    in property <int> volume: 80;
+    in property <string> time-text: "00:00:00 / 00:00:00";
+    in property <string> speed-text: "1.0x";
+    in property <float> progress: 0.0;
+    in property <string> hover-time-text: "00:00:00";
+    in property <bool> settings-open: false;
+    callback prev-clicked;
+    callback toggle-play-clicked;
+    callback stop-clicked;
+    callback next-clicked;
+    callback toggle-mute-clicked;
+    callback toggle-settings-clicked;
+    callback toggle-fullscreen-clicked;
+    callback open-now-playing-clicked;
+    callback seek-to-ratio(float);
+    callback seek-hover-ratio(float);
+
+    background: Theme.chrome;
+
+    VerticalLayout {
+        // Rel seek tipis interaktif di tepi atas strip transport (hover preview + drag scrub)
+        Rectangle {
+            height: Theme.seek-track-height;
+            background: Theme.surface;
+
+            Rectangle {
+                x: 0px;
+                width: parent.width * Math.clamp(root.progress, 0.0, 1.0);
+                height: 100%;
+                background: Theme.accent;
+            }
+
+            if seek-touch.has-hover && root.has-media: Rectangle {
+                x: Math.clamp(
+                    seek-touch.mouse-x - self.width / 2,
+                    Theme.space-xs,
+                    parent.width - self.width - Theme.space-xs
+                );
+                y: -(self.height + Theme.space-s);
+                z: 40;
+                width: mini-preview.preferred-width + Theme.space-s * 2;
+                height: mini-preview.preferred-height + Theme.space-xs * 2;
+                background: Theme.surface-raised;
+                border-radius: Theme.radius-small;
+                border-width: Theme.border-width;
+                border-color: Theme.line;
+                drop-shadow-blur: Theme.shadow-blur;
+                drop-shadow-offset-y: Theme.shadow-offset-y;
+                drop-shadow-color: Theme.shadow-color;
+
+                mini-preview := Text {
+                    text: root.hover-time-text;
+                    color: Theme.text;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            seek-touch := TouchArea {
+                y: -Theme.space-xs;
+                height: Theme.seek-hit-height;
+                enabled: root.has-media;
+                mouse-cursor: root.has-media ? MouseCursor.pointer : MouseCursor.default;
+                moved => {
+                    root.seek-hover-ratio(Math.clamp(self.mouse-x / max(self.width, 1px), 0.0, 1.0));
+                }
+                pointer-event(ev) => {
+                    if ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed) {
+                        root.seek-to-ratio(Math.clamp(self.mouse-x / max(self.width, 1px), 0.0, 1.0));
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: Theme.space-s;
+            padding-right: Theme.space-s;
+            padding-top: Theme.space-xs;
+            padding-bottom: Theme.space-xs;
+            spacing: Theme.space-xs;
+
+            IconButton {
+                icon: IconSet.SkipBack;
+                label: @tr("Sebelumnya");
+                tooltip-placement: TooltipPlacement.top-start;
+                clicked => { root.prev-clicked(); }
+            }
+            IconButton {
+                icon: root.playing ? IconSet.Pause : IconSet.Play;
+                label: root.playing ? @tr("Jeda") : @tr("Putar");
+                tooltip-placement: TooltipPlacement.top;
+                active: root.playing;
+                clicked => { root.toggle-play-clicked(); }
+            }
+            IconButton {
+                icon: IconSet.Square;
+                label: @tr("Berhenti");
+                tooltip-placement: TooltipPlacement.top;
+                clicked => { root.stop-clicked(); }
+            }
+            IconButton {
+                icon: IconSet.SkipForward;
+                label: @tr("Berikutnya");
+                tooltip-placement: TooltipPlacement.top;
+                clicked => { root.next-clicked(); }
+            }
+
+            Rectangle { width: Theme.space-s; }
+
+            if root.compact-mode && root.has-media: Text {
+                text: root.media-title;
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-body;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+
+            if !root.compact-mode: Text {
+                text: root.time-text;
+                color: Theme.text;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-body;
+                font-weight: Theme.weight-medium;
+                vertical-alignment: center;
+            }
+
+            if !root.compact-mode || !root.has-media: Rectangle { horizontal-stretch: 1; }
+
+            if root.compact-mode && root.has-media: ActionButton {
+                label: @tr("Buka pemutar");
+                icon: IconSet.ArrowUpRight;
+                has-icon: true;
+                quiet: true;
+                clicked => { root.open-now-playing-clicked(); }
+            }
+
+            Text {
+                text: root.speed-text;
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-caption;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                width: Theme.border-width;
+                height: Theme.space-sm;
+                y: (parent.height - self.height) / 2;
+                background: Theme.line;
+            }
+
+            Text {
+                text: root.muted ? @tr("Bisukan") : (root.volume + "%");
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-caption;
+                vertical-alignment: center;
+            }
+            IconButton {
+                icon: root.muted ? IconSet.VolumeX : IconSet.Volume2;
+                label: root.muted ? @tr("Nyalakan suara") : @tr("Bisukan suara");
+                tooltip-placement: TooltipPlacement.top;
+                active: root.muted;
+                clicked => { root.toggle-mute-clicked(); }
+            }
+            if !root.compact-mode && root.has-media: IconButton {
+                icon: IconSet.SlidersHorizontal;
+                label: @tr("Pengaturan video");
+                tooltip-placement: TooltipPlacement.top;
+                active: root.settings-open;
+                clicked => { root.toggle-settings-clicked(); }
+            }
+            IconButton {
+                icon: IconSet.Maximize;
+                label: @tr("Layar penuh");
+                tooltip-placement: TooltipPlacement.top-end;
+                clicked => { root.toggle-fullscreen-clicked(); }
+            }
+        }
+    }
+}

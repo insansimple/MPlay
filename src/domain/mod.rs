@@ -1,0 +1,14 @@
+//! Lapisan domain murni: aturan bisnis tanpa ketergantungan pada `app`, `infra`, atau Slint.
+
+pub mod audio;
+pub mod equalizer;
+// Beberapa utilitas domain gambar (clamp_pan, fit_zoom_ratio, with_interval) diuji di unit test & disiapkan untuk UI lanjutan.
+#[allow(dead_code)]
+pub mod image;
+pub mod media_kind;
+// Varian perintah & model P1 (AbRepeat, visual adjustment, track, screenshot) dihubungkan di Plan 07–08.
+#[allow(dead_code)]
+pub mod playback;
+// Repository history & playlist disiapkan di Plan 04 dan dihubungkan penuh di Plan 07 dan 08.
+#[allow(dead_code)]
+pub mod storage;

@@ -1,0 +1,28 @@
+# Build artifacts Rust
+/target/
+
+# Binary native & sidecar development (diunduh saat dev/runtime)
+/vendor/*
+!/vendor/README.md
+
+# Model AI lokal (Whisper GGML)
+/models/
+*.bin
+*.gguf
+
+# File temporer media & database lokal
+*.part
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Sampel media pengujian lokal
+/video_samples/
+/sound_samples/
+
+# File IDE / OS
+.DS_Store
+Thumbs.db
+*.swp
+*.swo

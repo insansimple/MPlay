@@ -1,0 +1,207 @@
+import { IconSet } from "@lucide";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+// Overlay OSD bawah dengan seekbar interaktif + preview waktu hover untuk mode video/fullscreen.
+export component PlayerOsdBottom inherits Rectangle {
+    in property <bool> playing: false;
+    in property <bool> muted: false;
+    in property <int> volume: 80;
+    in property <string> time-text: "00:00:00 / 00:00:00";
+    in property <string> speed-text: "1.0x";
+    in property <float> progress: 0.0;
+    in property <string> hover-time-text: "00:00:00";
+    in property <bool> is-fullscreen: false;
+    in property <bool> settings-open: false;
+
+    callback seek-to-ratio(float);
+    callback seek-hover-ratio(float);
+    callback skip-relative(int);
+    callback prev-clicked;
+    callback toggle-play-clicked;
+    callback stop-clicked;
+    callback next-clicked;
+    callback toggle-mute-clicked;
+    callback speed-step-clicked(int);
+    callback toggle-settings-clicked;
+    callback toggle-fullscreen-clicked;
+
+    property <float> hover-ratio: 0.0;
+
+    height: Theme.seek-hit-height + Theme.osd-height;
+    background: Theme.osd-bg;
+
+    VerticalLayout {
+        // Seekbar interaktif dengan preview waktu saat hover
+        seek-area := Rectangle {
+            height: Theme.seek-hit-height;
+
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: parent.width;
+                height: Theme.seek-track-height;
+                background: Theme.osd-line;
+
+                Rectangle {
+                    x: 0px;
+                    width: parent.width * Math.clamp(root.progress, 0.0, 1.0);
+                    height: 100%;
+                    background: Theme.accent;
+                }
+            }
+
+            if seek-touch.has-hover: Rectangle {
+                x: Math.clamp(
+                    seek-touch.mouse-x - self.width / 2,
+                    Theme.space-xs,
+                    parent.width - self.width - Theme.space-xs
+                );
+                y: -(self.height + Theme.space-xs);
+                width: preview-label.preferred-width + Theme.space-s * 2;
+                height: preview-label.preferred-height + Theme.space-xs * 2;
+                background: Theme.surface-raised;
+                border-radius: Theme.radius-small;
+                border-width: Theme.border-width;
+                border-color: Theme.line;
+                drop-shadow-blur: Theme.shadow-blur;
+                drop-shadow-offset-y: Theme.shadow-offset-y;
+                drop-shadow-color: Theme.shadow-color;
+
+                preview-label := Text {
+                    text: root.hover-time-text;
+                    color: Theme.text;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            seek-touch := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                moved => {
+                    root.hover-ratio = Math.clamp(self.mouse-x / max(self.width, 1px), 0.0, 1.0);
+                    root.seek-hover-ratio(root.hover-ratio);
+                }
+                pointer-event(ev) => {
+                    if ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed) {
+                        root.seek-to-ratio(Math.clamp(self.mouse-x / max(self.width, 1px), 0.0, 1.0));
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: Theme.space-s;
+            padding-right: Theme.space-s;
+            padding-top: Theme.space-xs;
+            padding-bottom: Theme.space-s;
+            spacing: Theme.space-xs;
+
+            IconButton {
+                icon: IconSet.SkipBack;
+                label: @tr("Sebelumnya");
+                on-dark: true;
+                tooltip-placement: TooltipPlacement.top-start;
+                clicked => { root.prev-clicked(); }
+            }
+            IconButton {
+                icon: IconSet.Rewind;
+                label: @tr("Mundur 10 detik");
+                on-dark: true;
+                tooltip-placement: TooltipPlacement.top;
+                clicked => { root.skip-relative(-10); }
+            }
+            IconButton {
+                icon: root.playing ? IconSet.Pause : IconSet.Play;
+                label: root.playing ? @tr("Jeda") : @tr("Putar");
+                on-dark: true;
+                tooltip-placement: TooltipPlacement.top;
+                active: root.playing;
+                clicked => { root.toggle-play-clicked(); }
+            }
+            IconButton {
+                icon: IconSet.Square;
+                label: @tr("Berhenti");
+                on-dark: true;
+                tooltip-placement: TooltipPlacement.top;
+                clicked => { root.stop-clicked(); }
+            }
+            IconButton {
+                icon: IconSet.FastForward;
+                label: @tr("Maju 10 detik");
+                on-dark: true;
+                tooltip-placement: TooltipPlacement.top;
+                clicked => { root.skip-relative(10); }
+            }
+            IconButton {
+                icon: IconSet.SkipForward;
+                label: @tr("Berikutnya");
+                on-dark: true;
+                tooltip-placement: TooltipPlacement.top;
+                clicked => { root.next-clicked(); }
+            }
+
+            Rectangle { width: Theme.space-s; }
+
+            Text {
+                text: root.time-text;
+                color: Theme.osd-text;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-body;
+                font-weight: Theme.weight-medium;
+                vertical-alignment: center;
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            TouchArea {
+                width: spd-text.preferred-width + Theme.space-s;
+                height: Theme.control-height;
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.speed-step-clicked(1); }
+                spd-text := Text {
+                    width: 100%;
+                    height: 100%;
+                    text: root.speed-text;
+                    color: Theme.osd-text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            Text {
+                text: root.muted ? @tr("Bisukan") : (root.volume + "%");
+                color: Theme.osd-text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-caption;
+                vertical-alignment: center;
+            }
+            IconButton {
+                icon: root.muted ? IconSet.VolumeX : IconSet.Volume2;
+                label: root.muted ? @tr("Nyalakan suara") : @tr("Bisukan suara");
+                on-dark: true;
+                tooltip-placement: TooltipPlacement.top;
+                active: root.muted;
+                clicked => { root.toggle-mute-clicked(); }
+            }
+            IconButton {
+                icon: IconSet.SlidersHorizontal;
+                label: @tr("Pengaturan video");
+                on-dark: true;
+                tooltip-placement: TooltipPlacement.top;
+                active: root.settings-open;
+                clicked => { root.toggle-settings-clicked(); }
+            }
+            IconButton {
+                icon: root.is-fullscreen ? IconSet.Minimize : IconSet.Maximize;
+                label: root.is-fullscreen ? @tr("Keluar layar penuh") : @tr("Layar penuh");
+                on-dark: true;
+                tooltip-placement: TooltipPlacement.top-end;
+                clicked => { root.toggle-fullscreen-clicked(); }
+            }
+        }
+    }
+}

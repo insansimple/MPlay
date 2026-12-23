@@ -1,0 +1,79 @@
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+// Overlay OSD atas untuk mode video/fullscreen (otomatis tersembunyi saat idle).
+export component PlayerOsdTop inherits Rectangle {
+    in property <string> media-title;
+    in property <string> info-text;
+    in property <bool> always-on-top: false;
+    callback quick-subtitle-clicked;
+    callback quick-convert-clicked;
+    callback load-subtitle-clicked;
+    callback toggle-pin-clicked;
+
+    height: Theme.osd-height;
+    background: Theme.osd-bg;
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-s;
+        padding-top: Theme.space-s;
+        padding-bottom: Theme.space-s;
+        spacing: Theme.space-s;
+
+        Text {
+            text: root.media-title;
+            color: Theme.osd-text;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-body;
+            font-weight: Theme.weight-medium;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+
+        if root.info-text != "": Text {
+            text: root.info-text;
+            color: Theme.osd-text-muted;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-caption;
+            vertical-alignment: center;
+        }
+
+        ActionButton {
+            label: @tr("Buat subtitle");
+            quiet: true;
+            on-dark: true;
+            clicked => { root.quick-subtitle-clicked(); }
+        }
+        ActionButton {
+            label: @tr("Konversi");
+            quiet: true;
+            on-dark: true;
+            clicked => { root.quick-convert-clicked(); }
+        }
+        IconButton {
+            icon: IconSet.FilePlus;
+            label: @tr("Muat subtitle eksternal");
+            on-dark: true;
+            tooltip-placement: TooltipPlacement.bottom-end;
+            clicked => { root.load-subtitle-clicked(); }
+        }
+        IconButton {
+            icon: root.always-on-top ? IconSet.PinOff : IconSet.Pin;
+            label: root.always-on-top ? @tr("Lepas selalu di atas") : @tr("Selalu di atas");
+            on-dark: true;
+            tooltip-placement: TooltipPlacement.bottom-end;
+            active: root.always-on-top;
+            clicked => { root.toggle-pin-clicked(); }
+        }
+    }
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: Theme.border-width;
+        background: Theme.osd-line;
+    }
+}

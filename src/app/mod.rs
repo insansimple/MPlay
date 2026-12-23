@@ -1,0 +1,144 @@
+//! Lapisan aplikasi: penghubung callback UI Slint ke logika `domain` dan layanan `infra`.
+
+mod audio_eq;
+mod audio_playlist;
+mod audio_view;
+mod image_view;
+mod input;
+mod playback;
+mod shell;
+mod shortcuts;
+mod video_settings;
+mod video_view;
+
+use std::{cell::RefCell, path::PathBuf, rc::Rc};
+
+use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, Timer};
+
+use crate::{
+    app::{
+        audio_view::AudioUiState, image_view::ImageUiState, playback::PlaybackController,
+        video_view::VideoUiState,
+    },
+    domain::{
+        media_kind::MediaKind,
+        storage::{AppSettings, SettingsRepository, WindowGeometry},
+    },
+    infra::{mpv::MpvEngine, storage::StorageWorker},
+    ui::MainWindow,
+};
+
+pub struct AppState {
+    pub settings: AppSettings,
+    pub storage: Rc<StorageWorker>,
+    pub playback: Rc<RefCell<PlaybackController<MpvEngine>>>,
+    pub pending_media: Rc<RefCell<Option<(PathBuf, MediaKind)>>>,
+    pub video_ui: Rc<RefCell<VideoUiState>>,
+    pub audio_ui: Rc<RefCell<AudioUiState>>,
+    pub image_ui: Rc<RefCell<ImageUiState>>,
+    pub active_media_path: Option<PathBuf>,
+}
+
+impl AppState {
+    pub fn persist_settings(&self) {
+        let snapshot = self.settings.clone();
+        if let Err(err) = self.storage.submit(Box::new(move |db| {
+            if let Err(save_err) = db.save_settings(&snapshot) {
+                tracing::warn!(error = %save_err, "gagal menyimpan pengaturan aplikasi");
+            }
+        })) {
+            tracing::warn!(error = %err, "gagal mengirim tugas simpan pengaturan");
+        }
+    }
+}
+
+/// Menjaga timer sinkronisasi UI tetap hidup selama event loop utama berjalan.
+pub struct AppHandles {
+    _sync_timer: Timer,
+}
+
+pub fn wire(ui: &MainWindow, settings: AppSettings, storage: StorageWorker) -> AppHandles {
+    let storage = Rc::new(storage);
+    let playback = Rc::new(RefCell::new(playback::create_mpv_controller(
+        settings.volume,
+    )));
+    let pending_media = Rc::new(RefCell::new(None));
+    let video_ui = Rc::new(RefCell::new(VideoUiState::default()));
+    let audio_ui = Rc::new(RefCell::new(AudioUiState::default()));
+    let image_ui = Rc::new(RefCell::new(ImageUiState::default()));
+
+    let state = Rc::new(RefCell::new(AppState {
+        settings: settings.clone(),
+        storage: Rc::clone(&storage),
+        playback: Rc::clone(&playback),
+        pending_media: Rc::clone(&pending_media),
+        video_ui: Rc::clone(&video_ui),
+        audio_ui: Rc::clone(&audio_ui),
+        image_ui: Rc::clone(&image_ui),
+        active_media_path: None,
+    }));
+
+    apply_initial_window_state(ui, &settings);
+    playback::wire_mpv_rendering(ui, &playback, &pending_media);
+    shell::wire_shell(ui, &state);
+    video_view::wire_video_view(ui, &state, &video_ui);
+    audio_view::wire_audio_view(ui, &state, &audio_ui);
+    image_view::wire_image_view(ui, &state, &image_ui);
+    input::wire_file_drop(ui, &state);
+    shortcuts::wire_shortcuts(ui, &state);
+    wire_close_persistence(ui, &state);
+
+    if let Some(cli_path) = input::cli_media_arg() {
+        input::open_media_path(ui, &state, cli_path);
+    }
+
+    let sync_timer = playback::start_ui_sync_timer(ui, &playback, &storage, &audio_ui);
+    AppHandles {
+        _sync_timer: sync_timer,
+    }
+}
+
+fn apply_initial_window_state(ui: &MainWindow, settings: &AppSettings) {
+    let win = ui.window();
+    let geo = settings.window.clamped();
+    win.set_size(PhysicalSize::new(geo.width, geo.height));
+    if let (Some(x), Some(y)) = (geo.x, geo.y) {
+        win.set_position(PhysicalPosition::new(x, y));
+    }
+    if geo.maximized {
+        win.set_maximized(true);
+        ui.set_is_maximized(true);
+    }
+    shell::apply_theme(ui, settings.theme);
+    shell::apply_page(ui, settings.active_page);
+    ui.set_volume(i32::from(settings.volume));
+}
+
+fn wire_close_persistence(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
+    let weak = ui.as_weak();
+    let state = Rc::clone(state);
+    ui.window().on_close_requested(move || {
+        if let Some(win) = weak.upgrade() {
+            let st = state.borrow();
+            if let Some(entry) = st.playback.borrow_mut().build_resume_entry(true) {
+                playback::save_resume_async(&st.storage, entry);
+            }
+            drop(st);
+
+            let mut st = state.borrow_mut();
+            let size = win.window().size();
+            let pos = win.window().position();
+            let maximized = win.window().is_maximized();
+            st.settings.window = WindowGeometry {
+                width: size.width,
+                height: size.height,
+                x: Some(pos.x),
+                y: Some(pos.y),
+                maximized,
+            }
+            .clamped();
+            st.persist_settings();
+        }
+        slint::CloseRequestResponse::HideWindow
+    });
+}

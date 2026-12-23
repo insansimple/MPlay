@@ -1,0 +1,29 @@
+import { Theme } from "../theme.slint";
+
+export enum StatusTone {
+    neutral,
+    ok,
+    warn,
+    error,
+    info,
+}
+
+// Indikator status teks polos berwarna ala desktop (tanpa kotak pil, peluru, atau efek pulse).
+export component StatusBadge inherits Text {
+    in property <string> label;
+    in property <StatusTone> tone: StatusTone.neutral;
+
+    accessible-role: text;
+    accessible-label: root.label;
+
+    text: root.label;
+    color: root.tone == StatusTone.ok ? Theme.status-ok
+        : root.tone == StatusTone.warn ? Theme.status-warn
+        : root.tone == StatusTone.error ? Theme.status-error
+        : root.tone == StatusTone.info ? Theme.status-info
+        : Theme.text-muted;
+    font-family: Theme.font-sans;
+    font-size: Theme.font-caption;
+    font-weight: Theme.weight-medium;
+    vertical-alignment: center;
+}

@@ -1,0 +1,204 @@
+import { ListView } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+export struct QueueRow {
+    id: int,
+    title: string,
+    artist: string,
+    duration-text: string,
+    active: bool,
+}
+
+// Panel antrian / playlist audio dengan ListView virtual, shuffle/repeat, reorder keyboard, dan simpan SQLite.
+export component QueuePanel inherits Rectangle {
+    in property <[QueueRow]> items: [];
+    in property <bool> shuffle-enabled: false;
+    in property <string> repeat-label: @tr("Ulang: Mati");
+
+    callback add-files-clicked;
+    callback save-playlist-clicked;
+    callback clear-clicked;
+    callback toggle-shuffle;
+    callback cycle-repeat;
+    callback play-row(int);
+    callback move-row-up(int);
+    callback move-row-down(int);
+    callback remove-row(int);
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: Theme.space-s;
+            padding-right: Theme.space-s;
+            padding-top: Theme.space-s;
+            padding-bottom: Theme.space-s;
+            spacing: Theme.space-xs;
+
+            Text {
+                text: @tr("Antrian");
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-section;
+                font-weight: Theme.weight-semibold;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            IconButton {
+                icon: IconSet.Shuffle;
+                label: root.shuffle-enabled ? @tr("Matikan acak") : @tr("Acak urutan");
+                active: root.shuffle-enabled;
+                tooltip-placement: TooltipPlacement.bottom;
+                clicked => { root.toggle-shuffle(); }
+            }
+            ActionButton {
+                label: root.repeat-label;
+                quiet: true;
+                clicked => { root.cycle-repeat(); }
+            }
+            IconButton {
+                icon: IconSet.Plus;
+                label: @tr("Tambah lagu ke antrian");
+                tooltip-placement: TooltipPlacement.bottom;
+                clicked => { root.add-files-clicked(); }
+            }
+            IconButton {
+                icon: IconSet.Save;
+                label: @tr("Simpan antrian ke playlist");
+                tooltip-placement: TooltipPlacement.bottom-end;
+                clicked => { root.save-playlist-clicked(); }
+            }
+            IconButton {
+                icon: IconSet.Trash2;
+                label: @tr("Kosongkan antrian");
+                enabled: root.items.length > 0;
+                tooltip-placement: TooltipPlacement.bottom-end;
+                clicked => { root.clear-clicked(); }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        if root.items.length == 0: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: Theme.space-s;
+            padding: Theme.space-l;
+
+            Text {
+                text: @tr("Antrian lagu kosong");
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-body;
+                font-weight: Theme.weight-medium;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: @tr("Tambahkan berkas audio untuk mulai memutar daftar putar.");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: center;
+                ActionButton {
+                    label: @tr("Tambah lagu");
+                    icon: IconSet.Plus;
+                    has-icon: true;
+                    clicked => { root.add-files-clicked(); }
+                }
+            }
+        }
+
+        if root.items.length > 0: ListView {
+            vertical-stretch: 1;
+            for item[idx] in root.items: Rectangle {
+                height: Theme.control-height + Theme.space-s * 2;
+                background: item.active ? Theme.accent-soft
+                    : row-touch.has-hover ? Theme.hover-tint
+                    : transparent;
+
+                if item.active: Rectangle {
+                    x: 0px;
+                    y: Theme.space-xs;
+                    width: Theme.active-bar-width;
+                    height: parent.height - Theme.space-xs * 2;
+                    background: Theme.accent;
+                }
+
+                row-touch := TouchArea {
+                    clicked => { root.play-row(idx); }
+                }
+
+                HorizontalLayout {
+                    padding-left: Theme.space-sm;
+                    padding-right: Theme.space-s;
+                    padding-top: Theme.space-xs;
+                    padding-bottom: Theme.space-xs;
+                    spacing: Theme.space-xs;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text {
+                            text: item.title;
+                            color: item.active ? Theme.accent : Theme.text;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-body;
+                            font-weight: item.active ? Theme.weight-semibold : Theme.weight-regular;
+                            overflow: elide;
+                        }
+                        if item.artist != "": Text {
+                            text: item.artist;
+                            color: Theme.text-muted;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-caption;
+                            overflow: elide;
+                        }
+                    }
+
+                    if item.duration-text != "": Text {
+                        text: item.duration-text;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-caption;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+
+                    IconButton {
+                        icon: IconSet.ArrowUp;
+                        label: @tr("Pindah ke atas");
+                        enabled: idx > 0;
+                        tooltip-placement: TooltipPlacement.top;
+                        clicked => { root.move-row-up(idx); }
+                    }
+                    IconButton {
+                        icon: IconSet.ArrowDown;
+                        label: @tr("Pindah ke bawah");
+                        enabled: idx + 1 < root.items.length;
+                        tooltip-placement: TooltipPlacement.top;
+                        clicked => { root.move-row-down(idx); }
+                    }
+                    IconButton {
+                        icon: IconSet.Trash2;
+                        label: @tr("Hapus dari antrian");
+                        tooltip-placement: TooltipPlacement.top-end;
+                        clicked => { root.remove-row(idx); }
+                    }
+                }
+
+                Rectangle {
+                    y: parent.height - self.height;
+                    height: Theme.border-width;
+                    background: Theme.line;
+                }
+            }
+        }
+    }
+}

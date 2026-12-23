@@ -1,0 +1,476 @@
+// Shell utama MPlay (Plan 05): toolbar, sidebar collapsible, panggung konten, mini-player, dan status bar.
+import { MiniPlayer } from "components/mini_player.slint";
+import { AppPage, Sidebar } from "components/sidebar.slint";
+import { StatusBadge, StatusTone } from "components/status_badge.slint";
+import { TopToolbar } from "components/top_toolbar.slint";
+import { WindowResizeHandles } from "components/window_resize_handles.slint";
+import { Theme, ThemeMode } from "theme.slint";
+import { ImageMetaUi, ImageViewerView } from "views/image_viewer.slint";
+import { EqBandUi, NowPlayingAudioView, QueueRow } from "views/now_playing_audio.slint";
+import { NowPlayingVideoView, VideoViewState } from "views/now_playing_video.slint";
+import { PlaceholderPages } from "views/placeholder_pages.slint";
+
+export { AppPage, EqBandUi, ImageMetaUi, QueueRow, Theme, ThemeMode, VideoViewState }
+
+export component MainWindow inherits Window {
+    title: @tr("MPlay");
+    icon: @image-url("assets/mplay.svg");
+    no-frame: true;
+    min-width: 960px;
+    min-height: 600px;
+    preferred-width: 1280px;
+    preferred-height: 720px;
+    always-on-top: root.pinned;
+    background: Theme.bg;
+    forward-focus: root-focus;
+
+    in-out property <AppPage> active-page: AppPage.now-playing;
+    in-out property <bool> sidebar-expanded: false;
+    in-out property <bool> has-active-media: false;
+    in-out property <bool> is-audio-mode: false;
+    in-out property <bool> video-surface-active: false;
+    in-out property <VideoViewState> video-view-state: VideoViewState.empty;
+    in-out property <string> active-media-title: "";
+    in-out property <string> audio-artist-text: "";
+    in-out property <string> audio-album-text: "";
+    in-out property <string> audio-tech-text: "";
+    in-out property <bool> audio-has-cover: false;
+    in-out property <image> audio-cover-image;
+    in-out property <[QueueRow]> queue-items: [];
+    in-out property <bool> shuffle-enabled: false;
+    in-out property <string> repeat-label: @tr("Ulang: Mati");
+    in-out property <bool> eq-enabled: false;
+    in-out property <string> active-preset: @tr("Datar");
+    in-out property <[EqBandUi]> eq-bands: [];
+    in-out property <string> info-text: "";
+    in-out property <string> error-detail: "";
+    in-out property <string> status-text: @tr("Siap");
+    in-out property <StatusTone> status-tone: StatusTone.neutral;
+    in-out property <string> hwdec-text: @tr("hwdec: Otomatis");
+    in-out property <bool> is-fullscreen: false;
+    in-out property <bool> is-maximized: false;
+    in-out property <bool> osd-visible: true;
+    in-out property <bool> settings-open: false;
+    in-out property <bool> pinned: false;
+    in-out property <bool> playing: false;
+    in-out property <bool> muted: false;
+    in-out property <int> volume: 80;
+    in-out property <string> time-text: "00:00:00 / 00:00:00";
+    in-out property <string> speed-text: "1.0x";
+    in-out property <float> progress: 0.0;
+    in-out property <string> hover-time-text: "00:00:00";
+    in-out property <bool> resume-available: false;
+    in-out property <string> resume-time-text: "";
+    in-out property <string> hwdec-label: @tr("Otomatis");
+    in-out property <string> aspect-label: @tr("Otomatis");
+    in-out property <int> rotation-deg: 0;
+    in-out property <bool> loop-file: false;
+    in-out property <string> ab-label: @tr("A-B: Mati");
+    in-out property <string> sub-color-label: @tr("Putih");
+    in-out property <int> sub-delay-ms: 0;
+    in-out property <int> sub-font-size: 48;
+    in-out property <int> sub-pos-percent: 96;
+    in-out property <int> audio-delay-ms: 0;
+    in-out property <int> brightness: 0;
+    in-out property <int> contrast: 0;
+    in-out property <int> saturation: 0;
+    in-out property <int> gamma: 0;
+    in-out property <bool> bg-job-active: false;
+    in-out property <string> bg-job-label: "";
+    in-out property <VideoViewState> image-view-state: VideoViewState.empty;
+    in-out property <image> image-display;
+    in-out property <ImageMetaUi> image-meta;
+    in-out property <string> image-gallery-text: "";
+    in-out property <string> image-zoom-text: "Fit";
+    in-out property <float> image-zoom-ratio: 1.0;
+    in-out property <length> image-pan-x: 0px;
+    in-out property <length> image-pan-y: 0px;
+    in-out property <angle> image-rotation: 0deg;
+    in-out property <bool> image-flip-h: false;
+    in-out property <bool> image-flip-v: false;
+    in-out property <bool> image-slideshow-active: false;
+    in-out property <bool> image-info-open: false;
+    in-out property <string> image-error-detail: "";
+
+    property <bool> immersive-video: root.is-fullscreen && root.active-page == AppPage.now-playing;
+
+    // Kembalikan fokus ke root-focus saat elemen yang mungkin sedang fokus disembunyikan/dihancurkan.
+    changed immersive-video => { root-focus.focus(); }
+    changed osd-visible => {
+        if !self.osd-visible {
+            root-focus.focus();
+        }
+    }
+    changed settings-open => {
+        if !self.settings-open {
+            root-focus.focus();
+        }
+    }
+    changed video-view-state => {
+        if self.video-view-state == VideoViewState.active {
+            root-focus.focus();
+        }
+    }
+
+    out property <length> video-x: viewport.absolute-position.x;
+    out property <length> video-y: viewport.absolute-position.y;
+    out property <length> video-w: viewport.width;
+    out property <length> video-h: viewport.height;
+
+    callback open-media-clicked;
+    callback retry-media-clicked;
+    callback pointer-activity;
+    callback resume-accepted;
+    callback resume-dismissed;
+    callback load-subtitle-clicked;
+    callback toggle-pin-clicked;
+    callback seek-to-ratio(float);
+    callback seek-hover-ratio(float);
+    callback skip-relative(int);
+    callback speed-step-clicked(int);
+    callback toggle-settings-clicked;
+    callback cycle-hwdec;
+    callback cycle-aspect;
+    callback rotate-clicked;
+    callback toggle-loop;
+    callback cycle-ab-repeat;
+    callback cycle-sub-color;
+    callback adjust-sub-delay(int);
+    callback adjust-sub-size(int);
+    callback adjust-sub-pos(int);
+    callback adjust-audio-delay(int);
+    callback adjust-visual(string, int);
+    callback reset-visual;
+    callback screenshot-clicked(string);
+    callback image-action(string);
+    callback image-pan-delta(length, length);
+    callback queue-add-files-clicked;
+    callback queue-save-playlist-clicked;
+    callback queue-clear-clicked;
+    callback queue-toggle-shuffle;
+    callback queue-cycle-repeat;
+    callback queue-play-row(int);
+    callback queue-move-up(int);
+    callback queue-move-down(int);
+    callback queue-remove-row(int);
+    callback eq-toggle-enabled;
+    callback eq-preset-selected(string);
+    callback eq-band-changed(int, float);
+    callback eq-reset-clicked;
+    callback page-selected(AppPage);
+    callback toggle-sidebar-clicked;
+    callback theme-selected(ThemeMode);
+    callback window-drag-started;
+    callback window-resize-started(string);
+    callback window-minimize-clicked;
+    callback window-maximize-clicked;
+    callback window-close-clicked;
+    callback toggle-play-clicked;
+    callback stop-clicked;
+    callback prev-clicked;
+    callback next-clicked;
+    callback toggle-mute-clicked;
+    callback toggle-fullscreen-clicked;
+    callback shortcut-pressed(string, bool) -> bool;
+
+    root-focus := FocusScope {
+        key-pressed(event) => {
+            if event.text != "" && root.shortcut-pressed(event.text, event.modifiers.control) {
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            // z lebih tinggi dari area tengah agar tooltip toolbar tidak tertutup viewport.
+            if !root.immersive-video: TopToolbar {
+                z: 20;
+                theme-mode: Theme.mode;
+                is-maximized: root.is-maximized;
+                context-title: root.has-active-media && root.active-page == AppPage.now-playing
+                    ? root.active-media-title
+                    : root.active-page == AppPage.now-playing ? @tr("Belum ada media dibuka")
+                    : root.active-page == AppPage.library ? @tr("Pustaka")
+                    : root.active-page == AppPage.image-viewer ? @tr("Penampil Gambar")
+                    : root.active-page == AppPage.radio-tv ? @tr("Radio & TV")
+                    : root.active-page == AppPage.converter ? @tr("Konverter")
+                    : root.active-page == AppPage.auto-subtitle ? @tr("Auto Subtitle")
+                    : @tr("Pengaturan");
+                open-media-clicked => { root.open-media-clicked(); }
+                quick-subtitle-clicked => { root.page-selected(AppPage.auto-subtitle); }
+                quick-convert-clicked => { root.page-selected(AppPage.converter); }
+                theme-selected(mode) => { root.theme-selected(mode); }
+                window-drag-started => { root.window-drag-started(); }
+                window-minimize-clicked => { root.window-minimize-clicked(); }
+                window-maximize-clicked => { root.window-maximize-clicked(); }
+                window-close-clicked => { root.window-close-clicked(); }
+            }
+
+            if !root.immersive-video: Rectangle {
+                height: Theme.border-width;
+                background: Theme.line;
+            }
+
+            // Area kerja utama: sidebar kiri collapsible + panggung konten aktif
+            HorizontalLayout {
+                vertical-stretch: 1;
+
+                // z lebih tinggi dari viewport agar tooltip sidebar collapsed tampil di atas.
+                if !root.immersive-video: Sidebar {
+                    z: 10;
+                    active-page: root.active-page;
+                    expanded: root.sidebar-expanded;
+                    bg-job-active: root.bg-job-active;
+                    bg-job-label: root.bg-job-label;
+                    page-selected(page) => { root.page-selected(page); }
+                    toggle-expanded => { root.toggle-sidebar-clicked(); }
+                }
+
+                if !root.immersive-video: Rectangle {
+                    width: Theme.border-width;
+                    background: Theme.line;
+                }
+
+                viewport := Rectangle {
+                    horizontal-stretch: 1;
+                    // Saat video aktif pada Now Playing, jadikan transparan agar frame libmpv OpenGL terlihat.
+                    background: root.active-page == AppPage.now-playing && !root.is-audio-mode && root.video-surface-active
+                        ? transparent
+                        : (root.active-page == AppPage.now-playing || root.active-page == AppPage.image-viewer
+                            ? Theme.viewport-bg
+                            : Theme.bg);
+
+                    if root.active-page == AppPage.now-playing && root.is-audio-mode: NowPlayingAudioView {
+                        width: 100%;
+                        height: 100%;
+                        view-state: root.video-view-state;
+                        media-title: root.active-media-title;
+                        artist-text: root.audio-artist-text;
+                        album-text: root.audio-album-text;
+                        tech-text: root.audio-tech-text;
+                        error-detail: root.error-detail;
+                        has-cover: root.audio-has-cover;
+                        cover-image: root.audio-cover-image;
+                        queue-items: root.queue-items;
+                        shuffle-enabled: root.shuffle-enabled;
+                        repeat-label: root.repeat-label;
+                        eq-enabled: root.eq-enabled;
+                        active-preset: root.active-preset;
+                        eq-bands: root.eq-bands;
+                        open-media-clicked => { root.open-media-clicked(); }
+                        retry-clicked => { root.retry-media-clicked(); }
+                        add-files-clicked => { root.queue-add-files-clicked(); }
+                        save-playlist-clicked => { root.queue-save-playlist-clicked(); }
+                        clear-queue-clicked => { root.queue-clear-clicked(); }
+                        toggle-shuffle => { root.queue-toggle-shuffle(); }
+                        cycle-repeat => { root.queue-cycle-repeat(); }
+                        play-queue-row(i) => { root.queue-play-row(i); }
+                        move-queue-up(i) => { root.queue-move-up(i); }
+                        move-queue-down(i) => { root.queue-move-down(i); }
+                        remove-queue-row(i) => { root.queue-remove-row(i); }
+                        toggle-eq-enabled => { root.eq-toggle-enabled(); }
+                        eq-preset-selected(p) => { root.eq-preset-selected(p); }
+                        eq-band-changed(i, v) => { root.eq-band-changed(i, v); }
+                        eq-reset-clicked => { root.eq-reset-clicked(); }
+                    }
+
+                    if root.active-page == AppPage.now-playing && !root.is-audio-mode: NowPlayingVideoView {
+                        width: 100%;
+                        height: 100%;
+                        view-state: root.video-view-state;
+                        media-title: root.active-media-title;
+                        info-text: root.info-text;
+                        error-detail: root.error-detail;
+                        is-fullscreen: root.is-fullscreen;
+                        osd-visible: root.osd-visible;
+                        settings-open: root.settings-open;
+                        always-on-top: root.pinned;
+                        playing: root.playing;
+                        muted: root.muted;
+                        volume: root.volume;
+                        time-text: root.time-text;
+                        speed-text: root.speed-text;
+                        progress: root.progress;
+                        hover-time-text: root.hover-time-text;
+                        resume-available: root.resume-available;
+                        resume-time-text: root.resume-time-text;
+                        hwdec-label: root.hwdec-label;
+                        aspect-label: root.aspect-label;
+                        rotation-deg: root.rotation-deg;
+                        loop-file: root.loop-file;
+                        ab-label: root.ab-label;
+                        sub-color-label: root.sub-color-label;
+                        sub-delay-ms: root.sub-delay-ms;
+                        sub-font-size: root.sub-font-size;
+                        sub-pos-percent: root.sub-pos-percent;
+                        audio-delay-ms: root.audio-delay-ms;
+                        brightness: root.brightness;
+                        contrast: root.contrast;
+                        saturation: root.saturation;
+                        gamma: root.gamma;
+                        open-media-clicked => { root.open-media-clicked(); }
+                        retry-clicked => { root.retry-media-clicked(); }
+                        pointer-activity => { root.pointer-activity(); }
+                        surface-clicked => { root-focus.focus(); }
+                        resume-accepted => { root.resume-accepted(); }
+                        resume-dismissed => { root.resume-dismissed(); }
+                        quick-subtitle-clicked => { root.page-selected(AppPage.auto-subtitle); }
+                        quick-convert-clicked => { root.page-selected(AppPage.converter); }
+                        load-subtitle-clicked => { root.load-subtitle-clicked(); }
+                        toggle-pin-clicked => { root.toggle-pin-clicked(); }
+                        seek-to-ratio(r) => { root.seek-to-ratio(r); }
+                        seek-hover-ratio(r) => { root.seek-hover-ratio(r); }
+                        skip-relative(d) => { root.skip-relative(d); }
+                        prev-clicked => { root.prev-clicked(); }
+                        toggle-play-clicked => { root.toggle-play-clicked(); }
+                        stop-clicked => { root.stop-clicked(); }
+                        next-clicked => { root.next-clicked(); }
+                        toggle-mute-clicked => { root.toggle-mute-clicked(); }
+                        speed-step-clicked(d) => { root.speed-step-clicked(d); }
+                        toggle-settings-clicked => { root.toggle-settings-clicked(); }
+                        toggle-fullscreen-clicked => { root.toggle-fullscreen-clicked(); }
+                        cycle-hwdec => { root.cycle-hwdec(); }
+                        cycle-aspect => { root.cycle-aspect(); }
+                        rotate-clicked => { root.rotate-clicked(); }
+                        toggle-loop => { root.toggle-loop(); }
+                        cycle-ab-repeat => { root.cycle-ab-repeat(); }
+                        cycle-sub-color => { root.cycle-sub-color(); }
+                        adjust-sub-delay(d) => { root.adjust-sub-delay(d); }
+                        adjust-sub-size(d) => { root.adjust-sub-size(d); }
+                        adjust-sub-pos(d) => { root.adjust-sub-pos(d); }
+                        adjust-audio-delay(d) => { root.adjust-audio-delay(d); }
+                        adjust-visual(k, d) => { root.adjust-visual(k, d); }
+                        reset-visual => { root.reset-visual(); }
+                        screenshot-clicked(fmt) => { root.screenshot-clicked(fmt); }
+                    }
+
+                    if root.active-page == AppPage.library: PlaceholderPages {
+                        width: 100%;
+                        height: 100%;
+                        active-page: root.active-page;
+                        open-media-clicked => { root.open-media-clicked(); }
+                    }
+
+                    if root.active-page == AppPage.image-viewer: ImageViewerView {
+                        width: 100%;
+                        height: 100%;
+                        view-state: root.image-view-state;
+                        error-detail: root.image-error-detail;
+                        display-image: root.image-display;
+                        meta: root.image-meta;
+                        gallery-index-text: root.image-gallery-text;
+                        zoom-text: root.image-zoom-text;
+                        zoom-ratio: root.image-zoom-ratio;
+                        pan-x: root.image-pan-x;
+                        pan-y: root.image-pan-y;
+                        rotation-angle: root.image-rotation;
+                        flip-h: root.image-flip-h;
+                        flip-v: root.image-flip-v;
+                        slideshow-active: root.image-slideshow-active;
+                        info-open: root.image-info-open;
+                        open-image-clicked => { root.open-media-clicked(); }
+                        retry-clicked => { root.image-action("retry"); }
+                        prev-clicked => { root.image-action("prev"); }
+                        next-clicked => { root.image-action("next"); }
+                        zoom-in-clicked => { root.image-action("zoom-in"); }
+                        zoom-out-clicked => { root.image-action("zoom-out"); }
+                        zoom-fit-clicked => { root.image-action("zoom-fit"); }
+                        zoom-actual-clicked => { root.image-action("zoom-actual"); }
+                        pan-delta(dx, dy) => { root.image-pan-delta(dx, dy); }
+                        rotate-ccw-clicked => { root.image-action("rotate-ccw"); }
+                        rotate-cw-clicked => { root.image-action("rotate-cw"); }
+                        flip-h-clicked => { root.image-action("flip-h"); }
+                        flip-v-clicked => { root.image-action("flip-v"); }
+                        toggle-slideshow => { root.image-action("slideshow"); }
+                        toggle-info => { root.image-action("info"); }
+                        convert-image-clicked => { root.page-selected(AppPage.converter); }
+                    }
+
+                    if root.active-page == AppPage.radio-tv || root.active-page == AppPage.converter || root.active-page == AppPage.auto-subtitle || root.active-page == AppPage.settings: PlaceholderPages {
+                        width: 100%;
+                        height: 100%;
+                        active-page: root.active-page;
+                        open-media-clicked => { root.open-media-clicked(); }
+                    }
+                }
+            }
+
+            if !root.immersive-video: Rectangle {
+                height: Theme.border-width;
+                background: Theme.line;
+            }
+
+            // z lebih tinggi dari viewport agar tooltip tombol transport ke atas tidak tertutup.
+            if !root.immersive-video && (root.active-page == AppPage.now-playing || root.has-active-media): MiniPlayer {
+                z: 20;
+                compact-mode: root.active-page != AppPage.now-playing;
+                has-media: root.has-active-media;
+                media-title: root.active-media-title;
+                playing: root.playing;
+                muted: root.muted;
+                volume: root.volume;
+                time-text: root.time-text;
+                speed-text: root.speed-text;
+                progress: root.progress;
+                hover-time-text: root.hover-time-text;
+                settings-open: root.settings-open;
+                prev-clicked => { root.prev-clicked(); }
+                toggle-play-clicked => { root.toggle-play-clicked(); }
+                stop-clicked => { root.stop-clicked(); }
+                next-clicked => { root.next-clicked(); }
+                toggle-mute-clicked => { root.toggle-mute-clicked(); }
+                toggle-settings-clicked => { root.toggle-settings-clicked(); }
+                toggle-fullscreen-clicked => { root.toggle-fullscreen-clicked(); }
+                open-now-playing-clicked => { root.page-selected(AppPage.now-playing); }
+                seek-to-ratio(r) => { root.seek-to-ratio(r); }
+                seek-hover-ratio(r) => { root.seek-hover-ratio(r); }
+            }
+
+            if !root.immersive-video: Rectangle {
+                height: Theme.border-width;
+                background: Theme.line;
+            }
+
+            if !root.immersive-video: Rectangle {
+                height: Theme.statusbar-height;
+                background: Theme.bg;
+
+                HorizontalLayout {
+                    padding-left: Theme.space-sm;
+                    padding-right: Theme.space-sm;
+                    spacing: Theme.space-m;
+
+                    StatusBadge {
+                        label: root.status-text;
+                        tone: root.status-tone;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text {
+                        text: root.hwdec-text;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-caption;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    // Bingkai luar 1px tegas agar jendela frameless tidak terasa terpotong di atas latar lain.
+    if !root.immersive-video && !root.is-maximized: Rectangle {
+        z: 190;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+    }
+
+    if !root.immersive-video && !root.is-maximized: WindowResizeHandles {
+        z: 200;
+        width: 100%;
+        height: 100%;
+        resize-started(dir) => { root.window-resize-started(dir); }
+    }
+}

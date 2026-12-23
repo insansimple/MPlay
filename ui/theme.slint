@@ -1,0 +1,107 @@
+import { Palette } from "std-widgets.slint";
+
+import "assets/fonts/IBMPlexSans-Regular.ttf";
+import "assets/fonts/IBMPlexSans-Medium.ttf";
+import "assets/fonts/IBMPlexSans-SemiBold.ttf";
+import "assets/fonts/IBMPlexMono-Regular.ttf";
+import "assets/fonts/IBMPlexMono-Medium.ttf";
+
+export enum ThemeMode {
+    system,
+    light,
+    dark,
+}
+
+export global Theme {
+    in-out property <ThemeMode> mode: ThemeMode.dark;
+    out property <bool> dark: mode == ThemeMode.dark || (mode == ThemeMode.system && Palette.color-scheme == ColorScheme.dark);
+
+    // Palet Dek Studio Matte: arang netral tanpa biru dashboard (kontras WCAG AA di docs/brief-desain.md)
+    out property <color> viewport-bg: dark ? #0e0e0e : #dcdcdc;
+    out property <color> bg: dark ? #161616 : #e6e6e6;
+    out property <color> chrome: dark ? #1f1f1f : #f2f2f2;
+    out property <color> surface: dark ? #262626 : #ffffff;
+    out property <color> surface-raised: dark ? #2f2f2f : #eaeaea;
+    out property <color> line: dark ? #363636 : #cccccc;
+    out property <color> text: dark ? #e6e6e6 : #1c1c1c;
+    out property <color> text-muted: dark ? #a3a3a3 : #545454;
+
+    // Aksen tunggal (teal-petrol redup) — hanya untuk aksi utama, pilihan aktif, dan fokus
+    out property <color> accent: dark ? #55b4a3 : #136b5e;
+    out property <color> accent-hover: dark ? #65c0b0 : #0f5a4f;
+    out property <color> accent-pressed: dark ? #47a191 : #0c483f;
+    out property <color> accent-soft: dark ? #55b4a322 : #136b5e18;
+    out property <color> text-on-accent: dark ? #101f1c : #ffffff;
+
+    // Interaksi netral
+    out property <color> hover-tint: dark ? #e6e6e612 : #1c1c1c0d;
+    out property <color> pressed-tint: dark ? #e6e6e620 : #1c1c1c1a;
+
+    // Warna status (teks polos tanpa kotak pil)
+    out property <color> status-ok: dark ? #6cc085 : #1c6b3f;
+    out property <color> status-warn: dark ? #dfb05a : #855600;
+    out property <color> status-error: dark ? #e57a76 : #a32926;
+    out property <color> status-info: dark ? #7cb0de : #1c578f;
+
+    // Lapisan overlay OSD video (selalu gelap semi-transparan agar kontras di atas frame video)
+    out property <color> osd-bg: #121212d8;
+    out property <color> osd-line: #ffffff26;
+    out property <color> osd-text: #f0f0f0;
+    out property <color> osd-text-muted: #bdbdbd;
+    out property <length> popup-width: 340px;
+    out property <length> osd-height: 44px;
+    out property <length> seek-hit-height: 16px;
+    out property <length> audio-sidebar-width: 280px;
+    out property <length> cover-size: 200px;
+
+    // Huruf (2 keluarga, 4 ukuran rapat desktop, 3 bobot)
+    out property <string> font-sans: "IBM Plex Sans";
+    out property <string> font-mono: "IBM Plex Mono";
+    out property <length> font-caption: 11px;
+    out property <length> font-body: 12px;
+    out property <length> font-section: 14px;
+    out property <length> font-title: 18px;
+    out property <int> weight-regular: 400;
+    out property <int> weight-medium: 500;
+    out property <int> weight-semibold: 600;
+
+    // Skala jarak (4, 8, 12, 16, 24, 32 px)
+    out property <length> space-xs: 4px;
+    out property <length> space-s: 8px;
+    out property <length> space-sm: 12px;
+    out property <length> space-m: 16px;
+    out property <length> space-l: 24px;
+    out property <length> space-xl: 32px;
+
+    // Radius tegas desktop (3 tingkat hierarki)
+    out property <length> radius-small: 2px;
+    out property <length> radius-control: 3px;
+    out property <length> radius-panel: 4px;
+
+    // Garis & dimensi kontrol desktop
+    out property <length> border-width: 1px;
+    out property <length> focus-ring-width: 2px;
+    out property <length> control-height: 28px;
+    out property <length> toolbar-height: 44px;
+    out property <length> rail-width: 48px;
+    out property <length> sidebar-expanded-width: 212px;
+    out property <length> statusbar-height: 24px;
+    out property <length> seek-track-height: 4px;
+    out property <length> active-bar-width: 2px;
+    out property <length> state-min-height: 160px;
+
+    // Bayangan — hanya untuk menu, popup, tooltip, dan dialog
+    out property <length> shadow-blur: 12px;
+    out property <length> shadow-offset-y: 3px;
+    out property <color> shadow-color: dark ? #00000080 : #1c1c1c28;
+
+    // Ikon Lucide (3 tingkat ukuran, tebal garis seragam)
+    out property <length> icon-s: 16px;
+    out property <length> icon-m: 20px;
+    out property <length> icon-l: 24px;
+    out property <float> icon-stroke: 1.75;
+
+    // Gerak (100-200 ms, respons tindakan pengguna)
+    out property <duration> quick: 120ms;
+    out property <duration> normal: 160ms;
+}

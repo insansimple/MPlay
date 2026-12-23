@@ -1,0 +1,159 @@
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme, ThemeMode } from "../theme.slint";
+
+// Bilah toolbar atas rapat menempel tepi jendela dengan jarak vertikal seimbang (8px + 28px + 8px).
+export component TopToolbar inherits Rectangle {
+    in property <string> context-title;
+    in property <ThemeMode> theme-mode: ThemeMode.dark;
+    in property <bool> is-maximized: false;
+    callback open-media-clicked;
+    callback quick-subtitle-clicked;
+    callback quick-convert-clicked;
+    callback theme-selected(ThemeMode);
+    callback window-drag-started;
+    callback window-minimize-clicked;
+    callback window-maximize-clicked;
+    callback window-close-clicked;
+
+    height: Theme.toolbar-height;
+    background: Theme.chrome;
+
+    // Area drag jendela (di belakang tombol agar klik tombol tetap normal).
+    TouchArea {
+        width: 100%;
+        height: 100%;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                root.window-drag-started();
+            }
+        }
+        double-clicked => { root.window-maximize-clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-s;
+        padding-top: Theme.space-s;
+        padding-bottom: Theme.space-s;
+        spacing: Theme.space-s;
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            alignment: start;
+
+            Image {
+                source: @image-url("../assets/mplay.svg");
+                width: Theme.icon-m;
+                height: Theme.icon-m;
+                y: (parent.height - self.height) / 2;
+            }
+
+            Text {
+                text: @tr("MPlay");
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-section;
+                font-weight: Theme.weight-semibold;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                width: Theme.border-width;
+                height: Theme.space-m;
+                y: (parent.height - self.height) / 2;
+                background: Theme.line;
+            }
+
+            Text {
+                text: root.context-title;
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-body;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        HorizontalLayout {
+            spacing: Theme.space-xs;
+            alignment: end;
+
+            ActionButton {
+                label: @tr("Buka media");
+                icon: IconSet.FolderOpen;
+                has-icon: true;
+                primary: true;
+                clicked => { root.open-media-clicked(); }
+            }
+            ActionButton {
+                label: @tr("Buat subtitle");
+                quiet: true;
+                clicked => { root.quick-subtitle-clicked(); }
+            }
+            ActionButton {
+                label: @tr("Konversi");
+                quiet: true;
+                clicked => { root.quick-convert-clicked(); }
+            }
+
+            Rectangle {
+                width: Theme.border-width;
+                height: Theme.space-m;
+                y: (parent.height - self.height) / 2;
+                background: Theme.line;
+            }
+
+            IconButton {
+                icon: IconSet.Moon;
+                label: @tr("Tema gelap");
+                tooltip-placement: TooltipPlacement.bottom-end;
+                active: root.theme-mode == ThemeMode.dark;
+                clicked => { root.theme-selected(ThemeMode.dark); }
+            }
+            IconButton {
+                icon: IconSet.Sun;
+                label: @tr("Tema terang");
+                tooltip-placement: TooltipPlacement.bottom-end;
+                active: root.theme-mode == ThemeMode.light;
+                clicked => { root.theme-selected(ThemeMode.light); }
+            }
+            IconButton {
+                icon: IconSet.Monitor;
+                label: @tr("Ikuti tema sistem");
+                tooltip-placement: TooltipPlacement.bottom-end;
+                active: root.theme-mode == ThemeMode.system;
+                clicked => { root.theme-selected(ThemeMode.system); }
+            }
+
+            Rectangle {
+                width: Theme.border-width;
+                height: Theme.space-m;
+                y: (parent.height - self.height) / 2;
+                background: Theme.line;
+            }
+
+            IconButton {
+                icon: IconSet.Minus;
+                label: @tr("Minimalkan");
+                tooltip-placement: TooltipPlacement.bottom-end;
+                clicked => { root.window-minimize-clicked(); }
+            }
+            IconButton {
+                icon: root.is-maximized ? IconSet.Copy : IconSet.Square;
+                label: root.is-maximized ? @tr("Pulihkan") : @tr("Perbesar");
+                tooltip-placement: TooltipPlacement.bottom-end;
+                clicked => { root.window-maximize-clicked(); }
+            }
+            IconButton {
+                icon: IconSet.X;
+                label: @tr("Tutup");
+                tooltip-placement: TooltipPlacement.bottom-end;
+                clicked => { root.window-close-clicked(); }
+            }
+        }
+    }
+}

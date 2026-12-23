@@ -1,0 +1,212 @@
+import { IconSet } from "@lucide";
+import { ActionButton } from "../components/action_button.slint";
+import { EqBandUi, EqualizerPanel } from "../components/equalizer_panel.slint";
+import { AppIcon } from "../components/icons.slint";
+import { QueuePanel, QueueRow } from "../components/queue_panel.slint";
+import { EmptyState, ErrorState, LoadingState } from "../components/state_views.slint";
+import { Theme } from "../theme.slint";
+import { VideoViewState } from "now_playing_video.slint";
+
+export { EqBandUi, QueueRow }
+
+// Layar Now Playing mode audio: sampul album, metadata, detail teknis, antrian persisten, dan equalizer 10-band.
+export component NowPlayingAudioView inherits Rectangle {
+    in property <VideoViewState> view-state: VideoViewState.empty;
+    in property <string> media-title: "";
+    in property <string> artist-text: "";
+    in property <string> album-text: "";
+    in property <string> tech-text: "";
+    in property <string> error-detail: "";
+    in property <bool> has-cover: false;
+    in property <image> cover-image;
+    in property <[QueueRow]> queue-items: [];
+    in property <bool> shuffle-enabled: false;
+    in property <string> repeat-label: @tr("Ulang: Mati");
+    in property <bool> eq-enabled: false;
+    in property <string> active-preset: @tr("Datar");
+    in property <[EqBandUi]> eq-bands: [];
+
+    callback open-media-clicked;
+    callback retry-clicked;
+    callback add-files-clicked;
+    callback save-playlist-clicked;
+    callback clear-queue-clicked;
+    callback toggle-shuffle;
+    callback cycle-repeat;
+    callback play-queue-row(int);
+    callback move-queue-up(int);
+    callback move-queue-down(int);
+    callback remove-queue-row(int);
+    callback toggle-eq-enabled;
+    callback eq-preset-selected(string);
+    callback eq-band-changed(int, float);
+    callback eq-reset-clicked;
+
+    property <bool> show-equalizer: false;
+
+    background: Theme.bg;
+
+    if root.view-state == VideoViewState.empty: EmptyState {
+        width: 100%;
+        height: 100%;
+        icon: IconSet.Music;
+        title: @tr("Belum ada audio diputar");
+        description: @tr("Pilih berkas MP3, FLAC, WAV, AAC, M4A, OGG, atau Opus untuk mulai mendengarkan.");
+        action-label: @tr("Pilih berkas");
+        primary-action: false;
+        action-clicked => { root.open-media-clicked(); }
+    }
+
+    if root.view-state == VideoViewState.loading: LoadingState {
+        width: 100%;
+        height: 100%;
+        label: root.media-title != "" ? @tr("Memuat ") + root.media-title : @tr("Memuat audio...");
+    }
+
+    if root.view-state == VideoViewState.failed: ErrorState {
+        width: 100%;
+        height: 100%;
+        title: @tr("Audio tidak dapat diputar");
+        detail: root.error-detail;
+        alt-label: @tr("Buka berkas lain");
+        retry-clicked => { root.retry-clicked(); }
+        alt-clicked => { root.open-media-clicked(); }
+    }
+
+    if root.view-state == VideoViewState.active: HorizontalLayout {
+        // Kolom kiri: cover art & metadata
+        Rectangle {
+            width: Theme.audio-sidebar-width;
+            background: Theme.chrome;
+
+            VerticalLayout {
+                padding: Theme.space-l;
+                spacing: Theme.space-m;
+                alignment: center;
+
+                Rectangle {
+                    height: Theme.cover-size;
+                    background: Theme.surface;
+                    border-radius: Theme.radius-panel;
+                    border-width: Theme.border-width;
+                    border-color: Theme.line;
+                    clip: true;
+
+                    if root.has-cover: Image {
+                        width: 100%;
+                        height: 100%;
+                        source: root.cover-image;
+                        image-fit: cover;
+                    }
+
+                    if !root.has-cover: AppIcon {
+                        icon: IconSet.Music;
+                        size: Theme.icon-l * 2;
+                        stroke: Theme.text-muted;
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: Theme.space-xs;
+
+                    Text {
+                        text: root.media-title;
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-title;
+                        font-weight: Theme.weight-semibold;
+                        wrap: word-wrap;
+                    }
+                    if root.artist-text != "": Text {
+                        text: root.artist-text;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-section;
+                        overflow: elide;
+                    }
+                    if root.album-text != "": Text {
+                        text: root.album-text;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        overflow: elide;
+                    }
+                    if root.tech-text != "": VerticalLayout {
+                        padding-top: Theme.space-xs;
+                        Text {
+                            text: root.tech-text;
+                            color: Theme.text-muted;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-caption;
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle { width: Theme.border-width; background: Theme.line; }
+
+        // Kolom kanan: tab Antrian & Equalizer
+        VerticalLayout {
+            horizontal-stretch: 1;
+
+            Rectangle {
+                height: Theme.toolbar-height;
+                background: Theme.chrome;
+
+                HorizontalLayout {
+                    padding-left: Theme.space-s;
+                    padding-right: Theme.space-s;
+                    padding-top: Theme.space-s;
+                    padding-bottom: Theme.space-s;
+                    spacing: Theme.space-xs;
+
+                    ActionButton {
+                        label: @tr("Antrian");
+                        primary: !root.show-equalizer;
+                        quiet: root.show-equalizer;
+                        clicked => { root.show-equalizer = false; }
+                    }
+                    ActionButton {
+                        label: @tr("Equalizer");
+                        icon: IconSet.SlidersHorizontal;
+                        has-icon: true;
+                        primary: root.show-equalizer;
+                        quiet: !root.show-equalizer;
+                        clicked => { root.show-equalizer = true; }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+
+            Rectangle { height: Theme.border-width; background: Theme.line; }
+
+            if !root.show-equalizer: QueuePanel {
+                vertical-stretch: 1;
+                items: root.queue-items;
+                shuffle-enabled: root.shuffle-enabled;
+                repeat-label: root.repeat-label;
+                add-files-clicked => { root.add-files-clicked(); }
+                save-playlist-clicked => { root.save-playlist-clicked(); }
+                clear-clicked => { root.clear-queue-clicked(); }
+                toggle-shuffle => { root.toggle-shuffle(); }
+                cycle-repeat => { root.cycle-repeat(); }
+                play-row(idx) => { root.play-queue-row(idx); }
+                move-row-up(idx) => { root.move-queue-up(idx); }
+                move-row-down(idx) => { root.move-queue-down(idx); }
+                remove-row(idx) => { root.remove-queue-row(idx); }
+            }
+
+            if root.show-equalizer: EqualizerPanel {
+                vertical-stretch: 1;
+                eq-enabled: root.eq-enabled;
+                active-preset: root.active-preset;
+                bands: root.eq-bands;
+                toggle-enabled => { root.toggle-eq-enabled(); }
+                preset-selected(p) => { root.eq-preset-selected(p); }
+                band-changed(i, v) => { root.eq-band-changed(i, v); }
+                reset-clicked => { root.eq-reset-clicked(); }
+            }
+        }
+    }
+}

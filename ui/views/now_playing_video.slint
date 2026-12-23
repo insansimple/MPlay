@@ -1,0 +1,243 @@
+import { IconSet } from "@lucide";
+import { ActionButton } from "../components/action_button.slint";
+import { PlayerOsdBottom } from "../components/player_osd_bottom.slint";
+import { PlayerOsdTop } from "../components/player_osd_top.slint";
+import { EmptyState, ErrorState, LoadingState } from "../components/state_views.slint";
+import { VideoSettingsPopup } from "../components/video_settings_popup.slint";
+import { Theme } from "../theme.slint";
+
+export enum VideoViewState {
+    empty,
+    loading,
+    failed,
+    active,
+}
+
+// Layar Now Playing mode video dengan 4 keadaan wajib, banner resume, dan overlay OSD auto-hide.
+export component NowPlayingVideoView inherits Rectangle {
+    in property <VideoViewState> view-state: VideoViewState.empty;
+    in property <string> media-title: "";
+    in property <string> info-text: "";
+    in property <string> error-detail: "";
+    in property <bool> is-fullscreen: false;
+    in property <bool> osd-visible: true;
+    in property <bool> settings-open: false;
+    in property <bool> always-on-top: false;
+    in property <bool> playing: false;
+    in property <bool> muted: false;
+    in property <int> volume: 80;
+    in property <string> time-text: "00:00:00 / 00:00:00";
+    in property <string> speed-text: "1.0x";
+    in property <float> progress: 0.0;
+    in property <string> hover-time-text: "00:00:00";
+    in property <bool> resume-available: false;
+    in property <string> resume-time-text: "";
+    in property <string> hwdec-label: @tr("Otomatis");
+    in property <string> aspect-label: @tr("Otomatis");
+    in property <int> rotation-deg: 0;
+    in property <bool> loop-file: false;
+    in property <string> ab-label: @tr("A-B: Mati");
+    in property <string> sub-color-label: @tr("Putih");
+    in property <int> sub-delay-ms: 0;
+    in property <int> sub-font-size: 48;
+    in property <int> sub-pos-percent: 96;
+    in property <int> audio-delay-ms: 0;
+    in property <int> brightness: 0;
+    in property <int> contrast: 0;
+    in property <int> saturation: 0;
+    in property <int> gamma: 0;
+
+    callback open-media-clicked;
+    callback retry-clicked;
+    callback pointer-activity;
+    callback surface-clicked;
+    callback resume-accepted;
+    callback resume-dismissed;
+    callback quick-subtitle-clicked;
+    callback quick-convert-clicked;
+    callback load-subtitle-clicked;
+    callback toggle-pin-clicked;
+    callback seek-to-ratio(float);
+    callback seek-hover-ratio(float);
+    callback skip-relative(int);
+    callback prev-clicked;
+    callback toggle-play-clicked;
+    callback stop-clicked;
+    callback next-clicked;
+    callback toggle-mute-clicked;
+    callback speed-step-clicked(int);
+    callback toggle-settings-clicked;
+    callback toggle-fullscreen-clicked;
+    callback cycle-hwdec;
+    callback cycle-aspect;
+    callback rotate-clicked;
+    callback toggle-loop;
+    callback cycle-ab-repeat;
+    callback cycle-sub-color;
+    callback adjust-sub-delay(int);
+    callback adjust-sub-size(int);
+    callback adjust-sub-pos(int);
+    callback adjust-audio-delay(int);
+    callback adjust-visual(string, int);
+    callback reset-visual;
+    callback screenshot-clicked(string);
+
+    background: root.view-state == VideoViewState.active ? transparent : Theme.viewport-bg;
+
+    if root.view-state == VideoViewState.empty: EmptyState {
+        width: 100%;
+        height: 100%;
+        icon: IconSet.Film;
+        title: @tr("Belum ada media dibuka");
+        description: @tr("Pilih berkas video, audio, atau gambar, atau seret langsung ke jendela ini.");
+        action-label: @tr("Pilih berkas");
+        primary-action: false;
+        action-clicked => { root.open-media-clicked(); }
+    }
+
+    if root.view-state == VideoViewState.loading: LoadingState {
+        width: 100%;
+        height: 100%;
+        label: root.media-title != "" ? @tr("Memuat ") + root.media-title : @tr("Memuat media...");
+    }
+
+    if root.view-state == VideoViewState.failed: ErrorState {
+        width: 100%;
+        height: 100%;
+        title: @tr("Media tidak dapat diputar");
+        detail: root.error-detail;
+        alt-label: @tr("Buka berkas lain");
+        retry-clicked => { root.retry-clicked(); }
+        alt-clicked => { root.open-media-clicked(); }
+    }
+
+    if root.view-state == VideoViewState.active: TouchArea {
+        width: 100%;
+        height: 100%;
+        moved => { root.pointer-activity(); }
+        clicked => {
+            root.pointer-activity();
+            root.surface-clicked();
+        }
+        double-clicked => { root.toggle-fullscreen-clicked(); }
+    }
+
+    if root.view-state == VideoViewState.active && root.is-fullscreen && root.osd-visible: PlayerOsdTop {
+        y: 0px;
+        width: 100%;
+        z: 30;
+        media-title: root.media-title;
+        info-text: root.info-text;
+        always-on-top: root.always-on-top;
+        quick-subtitle-clicked => { root.quick-subtitle-clicked(); }
+        quick-convert-clicked => { root.quick-convert-clicked(); }
+        load-subtitle-clicked => { root.load-subtitle-clicked(); }
+        toggle-pin-clicked => { root.toggle-pin-clicked(); }
+    }
+
+    if root.view-state == VideoViewState.active && root.resume-available: Rectangle {
+        x: Theme.space-m;
+        y: root.is-fullscreen && root.osd-visible ? Theme.osd-height + Theme.space-s : Theme.space-s;
+        z: 25;
+        width: resume-row.preferred-width + Theme.space-sm * 2;
+        height: Theme.control-height + Theme.space-s * 2;
+        background: Theme.osd-bg;
+        border-radius: Theme.radius-panel;
+        border-width: Theme.border-width;
+        border-color: Theme.osd-line;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-offset-y;
+        drop-shadow-color: Theme.shadow-color;
+
+        resume-row := HorizontalLayout {
+            padding-left: Theme.space-sm;
+            padding-right: Theme.space-sm;
+            padding-top: Theme.space-s;
+            padding-bottom: Theme.space-s;
+            spacing: Theme.space-s;
+
+            Text {
+                text: @tr("Lanjutkan dari ") + root.resume-time-text;
+                color: Theme.osd-text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-body;
+                vertical-alignment: center;
+            }
+            ActionButton {
+                label: @tr("Lanjutkan");
+                primary: true;
+                clicked => { root.resume-accepted(); }
+            }
+            ActionButton {
+                label: @tr("Mulai dari awal");
+                quiet: true;
+                on-dark: true;
+                clicked => { root.resume-dismissed(); }
+            }
+        }
+    }
+
+    if root.view-state == VideoViewState.active && root.is-fullscreen && root.osd-visible: PlayerOsdBottom {
+        y: parent.height - self.height;
+        width: 100%;
+        z: 30;
+        playing: root.playing;
+        muted: root.muted;
+        volume: root.volume;
+        time-text: root.time-text;
+        speed-text: root.speed-text;
+        progress: root.progress;
+        hover-time-text: root.hover-time-text;
+        is-fullscreen: true;
+        settings-open: root.settings-open;
+        seek-to-ratio(r) => { root.seek-to-ratio(r); }
+        seek-hover-ratio(r) => { root.seek-hover-ratio(r); }
+        skip-relative(d) => { root.skip-relative(d); }
+        prev-clicked => { root.prev-clicked(); }
+        toggle-play-clicked => { root.toggle-play-clicked(); }
+        stop-clicked => { root.stop-clicked(); }
+        next-clicked => { root.next-clicked(); }
+        toggle-mute-clicked => { root.toggle-mute-clicked(); }
+        speed-step-clicked(d) => { root.speed-step-clicked(d); }
+        toggle-settings-clicked => { root.toggle-settings-clicked(); }
+        toggle-fullscreen-clicked => { root.toggle-fullscreen-clicked(); }
+    }
+
+    if root.view-state == VideoViewState.active && root.settings-open: VideoSettingsPopup {
+        x: parent.width - self.width - Theme.space-s;
+        y: Math.max(
+            root.is-fullscreen && root.osd-visible ? Theme.osd-height + Theme.space-xs : Theme.space-s,
+            parent.height - self.height - (root.is-fullscreen ? Theme.osd-height + Theme.seek-hit-height + Theme.space-s : Theme.space-s)
+        );
+        z: 40;
+        hwdec-label: root.hwdec-label;
+        aspect-label: root.aspect-label;
+        rotation-deg: root.rotation-deg;
+        loop-file: root.loop-file;
+        ab-label: root.ab-label;
+        sub-color-label: root.sub-color-label;
+        sub-delay-ms: root.sub-delay-ms;
+        sub-font-size: root.sub-font-size;
+        sub-pos-percent: root.sub-pos-percent;
+        audio-delay-ms: root.audio-delay-ms;
+        brightness: root.brightness;
+        contrast: root.contrast;
+        saturation: root.saturation;
+        gamma: root.gamma;
+        close-clicked => { root.toggle-settings-clicked(); }
+        cycle-hwdec => { root.cycle-hwdec(); }
+        cycle-aspect => { root.cycle-aspect(); }
+        rotate-clicked => { root.rotate-clicked(); }
+        toggle-loop => { root.toggle-loop(); }
+        cycle-ab-repeat => { root.cycle-ab-repeat(); }
+        cycle-sub-color => { root.cycle-sub-color(); }
+        adjust-sub-delay(d) => { root.adjust-sub-delay(d); }
+        adjust-sub-size(d) => { root.adjust-sub-size(d); }
+        adjust-sub-pos(d) => { root.adjust-sub-pos(d); }
+        adjust-audio-delay(d) => { root.adjust-audio-delay(d); }
+        adjust-visual(k, d) => { root.adjust-visual(k, d); }
+        reset-visual => { root.reset-visual(); }
+        load-subtitle-clicked => { root.load-subtitle-clicked(); }
+        screenshot-clicked(fmt) => { root.screenshot-clicked(fmt); }
+    }
+}

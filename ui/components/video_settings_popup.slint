@@ -1,0 +1,230 @@
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+component SettingRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value-text;
+    callback decrement;
+    callback increment;
+
+    spacing: Theme.space-s;
+    Text {
+        text: root.label;
+        color: Theme.text;
+        font-family: Theme.font-sans;
+        font-size: Theme.font-body;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+    }
+    ActionButton {
+        label: "-";
+        clicked => { root.decrement(); }
+    }
+    Text {
+        text: root.value-text;
+        color: Theme.text-muted;
+        font-family: Theme.font-mono;
+        font-size: Theme.font-caption;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        width: Theme.space-xl + Theme.space-m;
+    }
+    ActionButton {
+        label: "+";
+        clicked => { root.increment(); }
+    }
+}
+
+// Panel melayang pengaturan video, subtitle, audio, dan tangkapan layar (Plan 07).
+export component VideoSettingsPopup inherits Rectangle {
+    in property <string> hwdec-label: @tr("Otomatis");
+    in property <string> aspect-label: @tr("Otomatis");
+    in property <int> rotation-deg: 0;
+    in property <bool> loop-file: false;
+    in property <string> ab-label: @tr("A-B: Mati");
+    in property <string> sub-color-label: @tr("Putih");
+    in property <int> sub-delay-ms: 0;
+    in property <int> sub-font-size: 48;
+    in property <int> sub-pos-percent: 96;
+    in property <int> audio-delay-ms: 0;
+    in property <int> brightness: 0;
+    in property <int> contrast: 0;
+    in property <int> saturation: 0;
+    in property <int> gamma: 0;
+
+    callback close-clicked;
+    callback cycle-hwdec;
+    callback cycle-aspect;
+    callback rotate-clicked;
+    callback toggle-loop;
+    callback cycle-ab-repeat;
+    callback cycle-sub-color;
+    callback adjust-sub-delay(int);
+    callback adjust-sub-size(int);
+    callback adjust-sub-pos(int);
+    callback adjust-audio-delay(int);
+    callback adjust-visual(string, int);
+    callback reset-visual;
+    callback load-subtitle-clicked;
+    callback screenshot-clicked(string);
+
+    width: Theme.popup-width;
+    height: self.preferred-height;
+    background: Theme.surface-raised;
+    border-radius: Theme.radius-panel;
+    border-width: Theme.border-width;
+    border-color: Theme.line;
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: Theme.shadow-offset-y;
+    drop-shadow-color: Theme.shadow-color;
+
+    VerticalLayout {
+        padding: Theme.space-s;
+        spacing: Theme.space-xs;
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Text {
+                text: @tr("Pengaturan video");
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-section;
+                font-weight: Theme.weight-semibold;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            IconButton {
+                icon: IconSet.X;
+                label: @tr("Tutup panel");
+                tooltip-placement: TooltipPlacement.bottom-end;
+                clicked => { root.close-clicked(); }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        // Pemutaran & Decoder
+        HorizontalLayout {
+            spacing: Theme.space-xs;
+            ActionButton {
+                horizontal-stretch: 1;
+                label: @tr("hwdec: ") + root.hwdec-label;
+                clicked => { root.cycle-hwdec(); }
+            }
+            ActionButton {
+                label: @tr("Rasio: ") + root.aspect-label;
+                clicked => { root.cycle-aspect(); }
+            }
+        }
+        HorizontalLayout {
+            spacing: Theme.space-xs;
+            ActionButton {
+                label: @tr("Putar ") + root.rotation-deg + "°";
+                icon: IconSet.RotateCw;
+                has-icon: true;
+                clicked => { root.rotate-clicked(); }
+            }
+            ActionButton {
+                label: root.loop-file ? @tr("Ulang: Aktif") : @tr("Ulang: Mati");
+                icon: IconSet.Repeat;
+                has-icon: true;
+                clicked => { root.toggle-loop(); }
+            }
+            ActionButton {
+                horizontal-stretch: 1;
+                label: root.ab-label;
+                clicked => { root.cycle-ab-repeat(); }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        // Subtitle & Audio
+        SettingRow {
+            label: @tr("Delay subtitle");
+            value-text: root.sub-delay-ms + "ms";
+            decrement => { root.adjust-sub-delay(-100); }
+            increment => { root.adjust-sub-delay(100); }
+        }
+        SettingRow {
+            label: @tr("Ukuran subtitle");
+            value-text: root.sub-font-size + "px";
+            decrement => { root.adjust-sub-size(-4); }
+            increment => { root.adjust-sub-size(4); }
+        }
+        SettingRow {
+            label: @tr("Posisi subtitle");
+            value-text: root.sub-pos-percent + "%";
+            decrement => { root.adjust-sub-pos(-5); }
+            increment => { root.adjust-sub-pos(5); }
+        }
+        SettingRow {
+            label: @tr("Delay audio");
+            value-text: root.audio-delay-ms + "ms";
+            decrement => { root.adjust-audio-delay(-100); }
+            increment => { root.adjust-audio-delay(100); }
+        }
+        HorizontalLayout {
+            spacing: Theme.space-xs;
+            ActionButton {
+                horizontal-stretch: 1;
+                label: @tr("Muat subtitle eksternal");
+                icon: IconSet.FilePlus;
+                has-icon: true;
+                clicked => { root.load-subtitle-clicked(); }
+            }
+            ActionButton {
+                label: @tr("Warna: ") + root.sub-color-label;
+                clicked => { root.cycle-sub-color(); }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        // Penyesuaian visual
+        SettingRow {
+            label: @tr("Kecerahan");
+            value-text: root.brightness;
+            decrement => { root.adjust-visual("brightness", -5); }
+            increment => { root.adjust-visual("brightness", 5); }
+        }
+        SettingRow {
+            label: @tr("Kontras");
+            value-text: root.contrast;
+            decrement => { root.adjust-visual("contrast", -5); }
+            increment => { root.adjust-visual("contrast", 5); }
+        }
+        SettingRow {
+            label: @tr("Saturasi");
+            value-text: root.saturation;
+            decrement => { root.adjust-visual("saturation", -5); }
+            increment => { root.adjust-visual("saturation", 5); }
+        }
+        SettingRow {
+            label: @tr("Gamma");
+            value-text: root.gamma;
+            decrement => { root.adjust-visual("gamma", -5); }
+            increment => { root.adjust-visual("gamma", 5); }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-xs;
+            ActionButton {
+                label: @tr("Reset warna");
+                clicked => { root.reset-visual(); }
+            }
+            ActionButton {
+                label: @tr("Simpan PNG");
+                icon: IconSet.Camera;
+                has-icon: true;
+                clicked => { root.screenshot-clicked("png"); }
+            }
+            ActionButton {
+                label: @tr("Simpan JPG");
+                clicked => { root.screenshot-clicked("jpg"); }
+            }
+        }
+    }
+}

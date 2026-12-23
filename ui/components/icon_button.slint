@@ -1,0 +1,130 @@
+import { Icon } from "@lucide";
+import { AppIcon } from "icons.slint";
+import { Theme } from "../theme.slint";
+
+export enum TooltipPlacement {
+    bottom,
+    bottom-end,
+    top,
+    top-start,
+    top-end,
+    right,
+}
+
+export component IconButton inherits Rectangle {
+    in property <Icon> icon;
+    in property <string> label;
+    in property <length> icon-size: Theme.icon-s;
+    in property <length> button-size: Theme.control-height;
+    in property <TooltipPlacement> tooltip-placement: TooltipPlacement.bottom;
+    in property <bool> active: false;
+    in property <bool> on-dark: false;
+    in property <bool> rail-indicator: false;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
+
+    // Pisahkan fokus mouse vs keyboard agar tooltip tidak menempel setelah klik mouse.
+    property <bool> mouse-focused: false;
+    property <bool> show-tooltip: (touch.has-hover || (focus.has-focus && !root.mouse-focused)) && root.label != "";
+
+    // Angkat tombol yang sedang di-hover (atau fokus keyboard) agar tooltip tidak tertutup tombol saudara.
+    z: touch.has-hover ? 20 : (root.show-tooltip ? 10 : 0);
+
+    width: root.button-size;
+    height: root.button-size;
+    border-radius: root.rail-indicator ? 0px : Theme.radius-control;
+    border-width: focus.has-focus ? Theme.focus-ring-width : 0px;
+    border-color: Theme.accent;
+    background: root.active && !root.rail-indicator ? Theme.accent-soft
+        : touch.pressed ? (root.on-dark ? Theme.osd-line : Theme.pressed-tint)
+        : touch.has-hover ? (root.on-dark ? Theme.osd-line : Theme.hover-tint)
+        : transparent;
+    opacity: root.enabled ? 1.0 : 0.45;
+    animate background { duration: Theme.quick; }
+
+    // Penanda aktif vertikal di sisi kiri untuk tombol rail navigasi desktop.
+    if root.rail-indicator && root.active: Rectangle {
+        x: 0px;
+        y: Theme.space-xs;
+        width: Theme.active-bar-width;
+        height: root.height - Theme.space-xs * 2;
+        background: Theme.accent;
+    }
+
+    AppIcon {
+        icon: root.icon;
+        size: root.icon-size;
+        stroke: root.active ? Theme.accent : (root.on-dark ? Theme.osd-text : Theme.text);
+    }
+
+    // Tooltip melayang saat hover atau fokus keyboard (pakai token bayangan).
+    // Container induk (toolbar/rail/transport) tetap harus punya z lebih tinggi dari viewport.
+    if root.show-tooltip: Rectangle {
+        y: root.tooltip-placement == TooltipPlacement.right ? (root.height - self.height) / 2
+            : (root.tooltip-placement == TooltipPlacement.top || root.tooltip-placement == TooltipPlacement.top-start || root.tooltip-placement == TooltipPlacement.top-end)
+                ? -(self.height + Theme.space-xs)
+                : root.height + Theme.space-xs;
+        x: root.tooltip-placement == TooltipPlacement.right ? root.width + Theme.space-xs
+            : (root.tooltip-placement == TooltipPlacement.bottom-end || root.tooltip-placement == TooltipPlacement.top-end)
+                ? root.width - self.width
+            : root.tooltip-placement == TooltipPlacement.top-start ? 0px
+            : (root.width - self.width) / 2;
+        z: 100;
+        height: tooltip-text.preferred-height + Theme.space-xs * 2;
+        width: tooltip-text.preferred-width + Theme.space-s * 2;
+        background: Theme.surface-raised;
+        border-radius: Theme.radius-small;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-offset-y;
+        drop-shadow-color: Theme.shadow-color;
+
+        tooltip-text := Text {
+            text: root.label;
+            color: Theme.text;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-caption;
+            font-weight: Theme.weight-medium;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            root.mouse-focused = true;
+            focus.focus();
+            root.clicked();
+        }
+    }
+
+    focus := FocusScope {
+        width: 0px;
+        height: 0px;
+        enabled: root.enabled;
+        changed has-focus => {
+            if !self.has-focus {
+                root.mouse-focused = false;
+            }
+        }
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+}

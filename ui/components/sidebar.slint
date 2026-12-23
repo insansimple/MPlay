@@ -1,0 +1,227 @@
+import { ProgressIndicator } from "std-widgets.slint";
+import { Icon, IconSet } from "@lucide";
+import { AppIcon } from "icons.slint";
+import { Theme } from "../theme.slint";
+
+export enum AppPage {
+    now-playing,
+    library,
+    image-viewer,
+    radio-tv,
+    converter,
+    auto-subtitle,
+    settings,
+}
+
+component SidebarItem inherits Rectangle {
+    in property <Icon> icon;
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> expanded: false;
+    callback clicked;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    // Pisahkan fokus mouse vs keyboard agar tooltip tidak menempel setelah klik mouse.
+    property <bool> mouse-focused: false;
+    property <bool> show-tooltip: !root.expanded && (touch.has-hover || (focus.has-focus && !root.mouse-focused));
+
+    z: touch.has-hover ? 20 : (root.show-tooltip ? 10 : 0);
+    height: Theme.control-height + Theme.space-s;
+    background: touch.pressed ? Theme.pressed-tint
+        : touch.has-hover ? Theme.hover-tint
+        : transparent;
+    animate background { duration: Theme.quick; }
+
+    if root.active: Rectangle {
+        x: 0px;
+        y: Theme.space-xs;
+        width: Theme.active-bar-width;
+        height: root.height - Theme.space-xs * 2;
+        background: Theme.accent;
+    }
+
+    // Jangkar kiri tetap agar ikon tidak meloncat ke tengah saat animasi ciut/perluas.
+    HorizontalLayout {
+        padding-left: (Theme.rail-width - Theme.icon-m) / 2;
+        padding-right: root.expanded ? Theme.space-sm : 0px;
+        spacing: root.expanded ? Theme.space-sm : 0px;
+        alignment: start;
+
+        AppIcon {
+            icon: root.icon;
+            size: Theme.icon-m;
+            stroke: root.active ? Theme.accent : Theme.text;
+            y: (parent.height - self.height) / 2;
+        }
+
+        if root.expanded: Text {
+            text: root.label;
+            color: root.active ? Theme.text : Theme.text-muted;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-body;
+            font-weight: root.active ? Theme.weight-medium : Theme.weight-regular;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    // Tooltip hanya saat sidebar diciutkan agar tidak mengganggu label yang sudah terlihat.
+    if root.show-tooltip: Rectangle {
+        x: root.width + Theme.space-xs;
+        y: (root.height - self.height) / 2;
+        z: 100;
+        height: tip.preferred-height + Theme.space-xs * 2;
+        width: tip.preferred-width + Theme.space-s * 2;
+        background: Theme.surface-raised;
+        border-radius: Theme.radius-small;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-offset-y;
+        drop-shadow-color: Theme.shadow-color;
+
+        tip := Text {
+            text: root.label;
+            color: Theme.text;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-caption;
+            font-weight: Theme.weight-medium;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.mouse-focused = true;
+            focus.focus();
+            root.clicked();
+        }
+    }
+
+    focus := FocusScope {
+        width: 0px;
+        height: 0px;
+        changed has-focus => {
+            if !self.has-focus {
+                root.mouse-focused = false;
+            }
+        }
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in property <AppPage> active-page: AppPage.now-playing;
+    in property <bool> expanded: false;
+    in property <bool> bg-job-active: false;
+    in property <string> bg-job-label: "";
+    callback page-selected(AppPage);
+    callback toggle-expanded;
+
+    width: root.expanded ? Theme.sidebar-expanded-width : Theme.rail-width;
+    background: Theme.chrome;
+    animate width { duration: Theme.normal; }
+
+    VerticalLayout {
+        padding-top: Theme.space-xs;
+        padding-bottom: Theme.space-xs;
+        spacing: Theme.space-xs;
+
+        SidebarItem {
+            icon: root.expanded ? IconSet.PanelLeftClose : IconSet.PanelLeftOpen;
+            label: root.expanded ? @tr("Ciutkan menu") : @tr("Perluas menu");
+            expanded: root.expanded;
+            clicked => { root.toggle-expanded(); }
+        }
+
+        Rectangle {
+            height: Theme.border-width;
+            background: Theme.line;
+        }
+
+        SidebarItem {
+            icon: IconSet.Film;
+            label: @tr("Sedang Diputar");
+            expanded: root.expanded;
+            active: root.active-page == AppPage.now-playing;
+            clicked => { root.page-selected(AppPage.now-playing); }
+        }
+        SidebarItem {
+            icon: IconSet.Library;
+            label: @tr("Pustaka");
+            expanded: root.expanded;
+            active: root.active-page == AppPage.library;
+            clicked => { root.page-selected(AppPage.library); }
+        }
+        SidebarItem {
+            icon: IconSet.Image;
+            label: @tr("Penampil Gambar");
+            expanded: root.expanded;
+            active: root.active-page == AppPage.image-viewer;
+            clicked => { root.page-selected(AppPage.image-viewer); }
+        }
+        SidebarItem {
+            icon: IconSet.Radio;
+            label: @tr("Radio & TV");
+            expanded: root.expanded;
+            active: root.active-page == AppPage.radio-tv;
+            clicked => { root.page-selected(AppPage.radio-tv); }
+        }
+        SidebarItem {
+            icon: IconSet.ArrowLeftRight;
+            label: @tr("Konverter");
+            expanded: root.expanded;
+            active: root.active-page == AppPage.converter;
+            clicked => { root.page-selected(AppPage.converter); }
+        }
+        SidebarItem {
+            icon: IconSet.Captions;
+            label: @tr("Auto Subtitle");
+            expanded: root.expanded;
+            active: root.active-page == AppPage.auto-subtitle;
+            clicked => { root.page-selected(AppPage.auto-subtitle); }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        // Slot indikator proses latar (Converter / Auto Subtitle) tanpa efek pulse.
+        if root.bg-job-active: VerticalLayout {
+            padding-left: root.expanded ? Theme.space-sm : Theme.space-s;
+            padding-right: root.expanded ? Theme.space-sm : Theme.space-s;
+            padding-top: Theme.space-xs;
+            padding-bottom: Theme.space-xs;
+            spacing: Theme.space-xs;
+
+            if root.expanded && root.bg-job-label != "": Text {
+                text: root.bg-job-label;
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                overflow: elide;
+            }
+            ProgressIndicator {
+                indeterminate: true;
+                height: Theme.seek-track-height;
+            }
+        }
+
+        SidebarItem {
+            icon: IconSet.Settings;
+            label: @tr("Pengaturan");
+            expanded: root.expanded;
+            active: root.active-page == AppPage.settings;
+            clicked => { root.page-selected(AppPage.settings); }
+        }
+    }
+}

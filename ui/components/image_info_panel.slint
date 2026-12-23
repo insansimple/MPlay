@@ -1,0 +1,107 @@
+import { IconSet } from "@lucide";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+export struct ImageMetaUi {
+    file-name: string,
+    format-label: string,
+    resolution: string,
+    file-size: string,
+    color-space: string,
+    orientation: string,
+    camera: string,
+    lens: string,
+    iso: string,
+    shutter: string,
+    aperture: string,
+    taken-at: string,
+    gps: string,
+}
+
+component InfoRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> numeric: false;
+
+    spacing: Theme.space-s;
+    Text {
+        text: root.label;
+        color: Theme.text-muted;
+        font-family: Theme.font-sans;
+        font-size: Theme.font-caption;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+    }
+    Text {
+        text: root.value;
+        color: Theme.text;
+        font-family: root.numeric ? Theme.font-mono : Theme.font-sans;
+        font-size: Theme.font-caption;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+// Panel info metadata & EXIF gambar (teks rata kiri, nilai angka rata kanan).
+export component ImageInfoPanel inherits Rectangle {
+    in property <ImageMetaUi> meta;
+    callback close-clicked;
+
+    width: Theme.audio-sidebar-width;
+    background: Theme.chrome;
+
+    VerticalLayout {
+        padding: Theme.space-sm;
+        spacing: Theme.space-s;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Text {
+                text: @tr("Info gambar");
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-section;
+                font-weight: Theme.weight-semibold;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            IconButton {
+                icon: IconSet.X;
+                label: @tr("Tutup panel info");
+                tooltip-placement: TooltipPlacement.bottom-end;
+                clicked => { root.close-clicked(); }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        InfoRow { label: @tr("Berkas"); value: root.meta.file-name; }
+        InfoRow { label: @tr("Format"); value: root.meta.format-label; numeric: true; }
+        InfoRow { label: @tr("Resolusi"); value: root.meta.resolution; numeric: true; }
+        InfoRow { label: @tr("Ukuran"); value: root.meta.file-size; numeric: true; }
+        InfoRow { label: @tr("Ruang warna"); value: root.meta.color-space; }
+        if root.meta.orientation != "": InfoRow { label: @tr("Orientasi"); value: root.meta.orientation; numeric: true; }
+
+        if root.meta.camera != "" || root.meta.lens != "" || root.meta.iso != "" || root.meta.shutter != "" || root.meta.aperture != "" || root.meta.taken-at != "" || root.meta.gps != "": VerticalLayout {
+            spacing: Theme.space-s;
+            padding-top: Theme.space-xs;
+            Rectangle { height: Theme.border-width; background: Theme.line; }
+            Text {
+                text: @tr("Metadata EXIF");
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-body;
+                font-weight: Theme.weight-semibold;
+            }
+            if root.meta.camera != "": InfoRow { label: @tr("Kamera"); value: root.meta.camera; }
+            if root.meta.lens != "": InfoRow { label: @tr("Lensa"); value: root.meta.lens; }
+            if root.meta.iso != "": InfoRow { label: @tr("ISO"); value: root.meta.iso; numeric: true; }
+            if root.meta.shutter != "": InfoRow { label: @tr("Shutter"); value: root.meta.shutter; numeric: true; }
+            if root.meta.aperture != "": InfoRow { label: @tr("Bukaan"); value: root.meta.aperture; numeric: true; }
+            if root.meta.taken-at != "": InfoRow { label: @tr("Diambil"); value: root.meta.taken-at; numeric: true; }
+            if root.meta.gps != "": InfoRow { label: @tr("GPS"); value: root.meta.gps; numeric: true; }
+        }
+    }
+}

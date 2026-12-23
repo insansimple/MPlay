@@ -1,0 +1,328 @@
+//! Wrapper engine `libmpv2` dengan deteksi DLL delay-load aman dan fallback `hwdec` otomatis.
+
+mod events;
+mod render;
+
+use std::{
+    env,
+    path::{Path, PathBuf},
+};
+
+use libmpv2::Mpv;
+
+use crate::domain::playback::{
+    HwDecMode, PlaybackCommand, PlaybackEngine, PlaybackError, PlaybackSnapshot, PlaybackState,
+    TrackKind, clamp_speed,
+};
+
+use self::{events::DropMonitor, render::MpvGlContext};
+
+const MPV_DLL_NAME: &str = "libmpv-2.dll";
+
+/// Mengecek keberadaan `libmpv-2.dll` pada folder yang dicari delay-loader Windows
+/// (folder berdampingan `exe` dan `PATH`) agar pemanggilan simbol delay-load tidak memicu crash 0xC06D007E.
+#[must_use]
+pub fn locate_libmpv_dll() -> Option<PathBuf> {
+    if let Ok(exe) = env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let beside_exe = dir.join(MPV_DLL_NAME);
+        if beside_exe.is_file() {
+            return Some(beside_exe);
+        }
+    }
+    if let Some(path_var) = env::var_os("PATH") {
+        for dir in env::split_paths(&path_var) {
+            let p = dir.join(MPV_DLL_NAME);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+#[must_use]
+pub fn is_libmpv_available() -> bool {
+    locate_libmpv_dll().is_some()
+}
+
+pub struct MpvEngine {
+    gl: Option<MpvGlContext>,
+    snapshot: PlaybackSnapshot,
+    drop_monitor: DropMonitor,
+    last_margins: (f64, f64, f64, f64),
+    available: bool,
+}
+
+impl MpvEngine {
+    #[must_use]
+    pub fn new(initial_volume: u8, initial_hwdec: HwDecMode) -> Self {
+        let available = is_libmpv_available();
+        let snapshot = PlaybackSnapshot {
+            volume: initial_volume.min(100),
+            hwdec_mode: initial_hwdec,
+            ..PlaybackSnapshot::default()
+        };
+        Self {
+            gl: None,
+            snapshot,
+            drop_monitor: DropMonitor::new(),
+            last_margins: (0.0, 0.0, 0.0, 0.0),
+            available,
+        }
+    }
+
+    pub fn setup_gl(
+        &mut self,
+        api: &slint::GraphicsAPI<'_>,
+        on_update: impl Fn() + Send + 'static,
+    ) -> Result<(), PlaybackError> {
+        if !self.available {
+            return Err(PlaybackError::EngineInit(
+                "libmpv-2.dll belum ditemukan di folder aplikasi atau PATH (salin dari vendor/mpv atau tunggu fitur unduh awal)"
+                    .into(),
+            ));
+        }
+
+        let ctx = MpvGlContext::init(api, self.snapshot.hwdec_mode.as_mpv_value(), on_update)?;
+        if let Some(mpv) = ctx.mpv()
+            && let Err(err) = mpv.set_property("volume", f64::from(self.snapshot.volume))
+        {
+            tracing::warn!(error = %err, "gagal menerapkan volume awal libmpv");
+        }
+        self.gl = Some(ctx);
+        Ok(())
+    }
+
+    pub fn render_frame(&self, width: u32, height: u32) {
+        if let Some(gl) = &self.gl {
+            gl.render_frame(width, height);
+        }
+    }
+
+    pub fn report_swap(&self) {
+        if let Some(gl) = &self.gl {
+            gl.report_swap();
+        }
+    }
+
+    pub fn set_viewport_margins(&mut self, margins: (f64, f64, f64, f64)) {
+        let (l, t, r, b) = margins;
+        let (pl, pt, pr, pb) = self.last_margins;
+        if (l - pl).abs() < 0.001
+            && (t - pt).abs() < 0.001
+            && (r - pr).abs() < 0.001
+            && (b - pb).abs() < 0.001
+        {
+            return;
+        }
+        if let Some(gl) = &self.gl {
+            gl.set_margins(l, t, r, b);
+            self.last_margins = margins;
+        }
+    }
+
+    pub fn teardown_gl(&mut self) {
+        if let Some(gl) = &mut self.gl {
+            gl.teardown();
+        }
+        self.gl = None;
+    }
+
+    pub fn refresh(&mut self) {
+        if let Some(mpv) = self.gl.as_ref().and_then(MpvGlContext::mpv) {
+            events::refresh_snapshot(mpv, &mut self.snapshot, &mut self.drop_monitor);
+        }
+    }
+}
+
+impl PlaybackEngine for MpvEngine {
+    fn send(&mut self, command: PlaybackCommand) -> Result<(), PlaybackError> {
+        let Some(mpv) = self.gl.as_ref().and_then(MpvGlContext::mpv) else {
+            return Err(PlaybackError::EngineInit(
+                "engine libmpv belum siap atau DLL belum tersedia".into(),
+            ));
+        };
+        apply_command(mpv, command, &mut self.snapshot, &mut self.drop_monitor)
+    }
+
+    fn snapshot(&self) -> PlaybackSnapshot {
+        self.snapshot.clone()
+    }
+
+    fn is_available(&self) -> bool {
+        self.available && self.gl.is_some()
+    }
+}
+
+fn apply_command(
+    mpv: &Mpv,
+    cmd: PlaybackCommand,
+    snap: &mut PlaybackSnapshot,
+    drop_monitor: &mut DropMonitor,
+) -> Result<(), PlaybackError> {
+    match cmd {
+        PlaybackCommand::Load { path, start_secs } => {
+            load_file(mpv, path, start_secs, snap, drop_monitor)
+        }
+        PlaybackCommand::TogglePause => {
+            let paused: bool = mpv.get_property("pause").unwrap_or(true);
+            set_prop(mpv, "pause", !paused)
+        }
+        PlaybackCommand::SetPaused(paused) => set_prop(mpv, "pause", paused),
+        PlaybackCommand::Stop => {
+            mpv.command("stop", &[])
+                .map_err(|err| PlaybackError::CommandFailed(err.to_string()))?;
+            snap.path = None;
+            snap.state = PlaybackState::Idle;
+            snap.position_secs = 0.0;
+            snap.duration_secs = 0.0;
+            drop_monitor.reset();
+            Ok(())
+        }
+        PlaybackCommand::SeekAbsolute(secs) => {
+            let s = format!("{:.3}", secs.max(0.0));
+            mpv.command("seek", &[&s, "absolute"])
+                .map_err(|err| PlaybackError::CommandFailed(err.to_string()))
+        }
+        PlaybackCommand::SeekRelative(delta) => {
+            let d = format!("{delta:.3}");
+            mpv.command("seek", &[&d, "relative"])
+                .map_err(|err| PlaybackError::CommandFailed(err.to_string()))
+        }
+        PlaybackCommand::SetVolume(vol) => {
+            let clamped = vol.min(100);
+            snap.volume = clamped;
+            set_prop(mpv, "volume", f64::from(clamped))
+        }
+        PlaybackCommand::SetMuted(muted) => {
+            snap.muted = muted;
+            set_prop(mpv, "mute", muted)
+        }
+        PlaybackCommand::SetSpeed(speed) => {
+            let clamped = clamp_speed(speed);
+            snap.speed = clamped;
+            tracing::info!(speed = clamped, "kecepatan pemutaran diubah");
+            set_prop(mpv, "speed", clamped)
+        }
+        PlaybackCommand::SetHwDec(mode) => set_hwdec_with_fallback(mpv, mode, snap),
+        other => apply_media_option_command(mpv, other),
+    }
+}
+
+fn load_file(
+    mpv: &Mpv,
+    path: PathBuf,
+    start_secs: f64,
+    snap: &mut PlaybackSnapshot,
+    drop_monitor: &mut DropMonitor,
+) -> Result<(), PlaybackError> {
+    if !path.exists() {
+        let err = PlaybackError::FileNotFound(path.display().to_string());
+        snap.state = PlaybackState::Failed(err.clone());
+        return Err(err);
+    }
+    let path_str = path.to_string_lossy();
+    let start_opt = format!("start={:.2}", start_secs.max(0.0));
+    mpv.command("loadfile", &[&path_str, "replace", "-1", &start_opt])
+        .map_err(|err| PlaybackError::CommandFailed(err.to_string()))?;
+    if let Err(err) = mpv.set_property("pause", false) {
+        tracing::trace!(error = %err, "gagal memulai auto-play setelah loadfile");
+    }
+    snap.media_title = display_name(&path);
+    snap.path = Some(path);
+    snap.state = PlaybackState::Loading;
+    drop_monitor.reset();
+    Ok(())
+}
+
+fn apply_media_option_command(mpv: &Mpv, cmd: PlaybackCommand) -> Result<(), PlaybackError> {
+    match cmd {
+        PlaybackCommand::SelectTrack { kind, id } => {
+            let prop = match kind {
+                TrackKind::Video => "vid",
+                TrackKind::Audio => "aid",
+                TrackKind::Subtitle => "sid",
+            };
+            match id {
+                Some(track_id) => set_prop(mpv, prop, track_id),
+                None => set_prop(mpv, prop, "no"),
+            }
+        }
+        PlaybackCommand::AddSubtitle(path) => {
+            let p = path.to_string_lossy();
+            mpv.command("sub-add", &[&p, "select"])
+                .map_err(|err| PlaybackError::CommandFailed(err.to_string()))
+        }
+        PlaybackCommand::SetVideoAdjustments(adj) => {
+            let c = adj.clamped();
+            set_prop(mpv, "brightness", i64::from(c.brightness))?;
+            set_prop(mpv, "contrast", i64::from(c.contrast))?;
+            set_prop(mpv, "saturation", i64::from(c.saturation))?;
+            set_prop(mpv, "gamma", i64::from(c.gamma))
+        }
+        PlaybackCommand::SetSubtitleStyle(style) => {
+            let s = style.clamped();
+            set_prop(mpv, "sub-delay", s.delay_secs)?;
+            set_prop(mpv, "sub-font-size", i64::from(s.font_size))?;
+            set_prop(mpv, "sub-color", s.color_hex.as_str())?;
+            set_prop(mpv, "sub-pos", i64::from(s.pos_percent))
+        }
+        PlaybackCommand::SetAudioDelay(secs) => set_prop(mpv, "audio-delay", secs),
+        PlaybackCommand::SetRotation(deg) => set_prop(mpv, "video-rotate", i64::from(deg)),
+        PlaybackCommand::SetAspectRatio(ratio) => {
+            set_prop(mpv, "video-aspect-override", ratio.as_str())
+        }
+        PlaybackCommand::SetLoopFile(loop_on) => {
+            set_prop(mpv, "loop-file", if loop_on { "inf" } else { "no" })
+        }
+        PlaybackCommand::SetAbLoop { a, b } => {
+            match a {
+                Some(sec) => set_prop(mpv, "ab-loop-a", format!("{:.3}", sec.max(0.0)).as_str())?,
+                None => set_prop(mpv, "ab-loop-a", "no")?,
+            }
+            match b {
+                Some(sec) => set_prop(mpv, "ab-loop-b", format!("{:.3}", sec.max(0.0)).as_str()),
+                None => set_prop(mpv, "ab-loop-b", "no"),
+            }
+        }
+        PlaybackCommand::SetAudioFilter(af) => set_prop(mpv, "af", af.as_str()),
+        PlaybackCommand::Screenshot(path) => {
+            let p = path.to_string_lossy();
+            mpv.command("screenshot-to-file", &[&p, "video"])
+                .map_err(|err| PlaybackError::CommandFailed(err.to_string()))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn set_hwdec_with_fallback(
+    mpv: &Mpv,
+    mode: HwDecMode,
+    snap: &mut PlaybackSnapshot,
+) -> Result<(), PlaybackError> {
+    if set_prop(mpv, "hwdec", mode.as_mpv_value()).is_ok() {
+        snap.hwdec_mode = mode;
+        return Ok(());
+    }
+    tracing::warn!(
+        ?mode,
+        "gagal menerapkan hwdec; fallback otomatis ke software"
+    );
+    set_prop(mpv, "hwdec", HwDecMode::Off.as_mpv_value())?;
+    snap.hwdec_mode = HwDecMode::Off;
+    Ok(())
+}
+
+fn set_prop<T: libmpv2::SetData>(mpv: &Mpv, name: &str, value: T) -> Result<(), PlaybackError> {
+    mpv.set_property(name, value)
+        .map_err(|err| PlaybackError::CommandFailed(format!("{name}: {err}")))
+}
+
+fn display_name(path: &Path) -> String {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("Media")
+        .to_string()
+}

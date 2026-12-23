@@ -1,0 +1,86 @@
+import { Icon } from "@lucide";
+import { AppIcon } from "icons.slint";
+import { Theme } from "../theme.slint";
+
+export component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <Icon> icon;
+    in property <bool> has-icon: false;
+    in property <bool> primary: false;
+    in property <bool> quiet: false;
+    in property <bool> on-dark: false;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
+
+    height: Theme.control-height;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-control;
+    border-width: focus.has-focus ? Theme.focus-ring-width : (root.primary || root.quiet ? 0px : Theme.border-width);
+    border-color: focus.has-focus ? (root.primary ? Theme.text : Theme.accent) : Theme.line;
+    background: root.primary ? (
+        touch.pressed ? Theme.accent-pressed
+        : touch.has-hover ? Theme.accent-hover
+        : Theme.accent
+    ) : (
+        touch.pressed ? (root.on-dark ? Theme.osd-line : Theme.pressed-tint)
+        : touch.has-hover ? (root.on-dark ? Theme.osd-line : Theme.hover-tint)
+        : (root.quiet ? transparent : Theme.surface)
+    );
+    opacity: root.enabled ? 1.0 : 0.45;
+    animate background { duration: Theme.quick; }
+
+    HorizontalLayout {
+        padding-left: root.quiet ? Theme.space-s : Theme.space-sm;
+        padding-right: root.quiet ? Theme.space-s : Theme.space-sm;
+        spacing: Theme.space-xs;
+        alignment: center;
+
+        if root.has-icon: AppIcon {
+            icon: root.icon;
+            size: Theme.icon-s;
+            stroke: root.primary ? Theme.text-on-accent : (root.on-dark ? Theme.osd-text : Theme.text);
+            y: (parent.height - self.height) / 2;
+        }
+
+        Text {
+            text: root.label;
+            color: root.primary ? Theme.text-on-accent : (root.on-dark ? Theme.osd-text : Theme.text);
+            font-family: Theme.font-sans;
+            font-size: Theme.font-body;
+            font-weight: Theme.weight-medium;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            focus.focus();
+            root.clicked();
+        }
+    }
+
+    focus := FocusScope {
+        width: 0px;
+        height: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+}

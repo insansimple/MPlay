@@ -1,0 +1,135 @@
+//! Penghubung event keyboard Slint ke perintah domain per konteks halaman.
+
+use std::{cell::RefCell, rc::Rc};
+
+use slint::ComponentHandle;
+
+use crate::{
+    domain::{
+        media_kind::{AppCommand, ShortcutInput, ShortcutKey, resolve_shortcut},
+        playback::{PlaybackCommand, PlaybackEngine, clamp_speed, format_speed},
+    },
+    ui::{MainWindow, StatusTone},
+};
+
+use super::{AppState, input, shell, video_view};
+
+const VOLUME_STEP: i32 = 5;
+const SEEK_STEP_SECS: f64 = 10.0;
+const SPEED_STEP: f64 = 0.25;
+
+pub fn wire_shortcuts(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
+    let weak = ui.as_weak();
+    let state = Rc::clone(state);
+    ui.on_shortcut_pressed(move |key_text, ctrl| {
+        let Some(win) = weak.upgrade() else {
+            return false;
+        };
+        if key_text.as_str() == "\u{1b}" {
+            if win.get_settings_open() {
+                win.set_settings_open(false);
+                return true;
+            }
+            if win.get_is_fullscreen() {
+                let video_ui = Rc::clone(&state.borrow().video_ui);
+                video_view::toggle_fullscreen(&win, &video_ui);
+                return true;
+            }
+            return false;
+        }
+        let Some(key) = parse_slint_key(key_text.as_str()) else {
+            return false;
+        };
+        let page = shell::page_from_ui(win.get_active_page());
+        let Some(cmd) = resolve_shortcut(page, ShortcutInput { key, ctrl }) else {
+            return false;
+        };
+        let video_ui = Rc::clone(&state.borrow().video_ui);
+        video_view::wake_osd(&win, &video_ui);
+        execute_command(&win, &state, cmd);
+        true
+    });
+}
+
+fn parse_slint_key(raw: &str) -> Option<ShortcutKey> {
+    if raw == " " {
+        return Some(ShortcutKey::Space);
+    }
+    match raw {
+        "\u{f702}" => return Some(ShortcutKey::Left),
+        "\u{f703}" => return Some(ShortcutKey::Right),
+        "\u{f700}" => return Some(ShortcutKey::Up),
+        "\u{f701}" => return Some(ShortcutKey::Down),
+        _ => {}
+    }
+    let mut chars = raw.chars();
+    let ch = chars.next()?;
+    if chars.next().is_none() {
+        Some(ShortcutKey::Char(ch))
+    } else {
+        None
+    }
+}
+
+fn execute_command(ui: &MainWindow, state: &Rc<RefCell<AppState>>, cmd: AppCommand) {
+    match cmd {
+        AppCommand::OpenFile => input::pick_and_open_media(ui, state),
+        AppCommand::ToggleSidebar => ui.set_sidebar_expanded(!ui.get_sidebar_expanded()),
+        AppCommand::TogglePlay => ui.invoke_toggle_play_clicked(),
+        AppCommand::ToggleFullscreen => ui.invoke_toggle_fullscreen_clicked(),
+        AppCommand::ToggleMute => ui.invoke_toggle_mute_clicked(),
+        AppCommand::VolumeUp => shell::adjust_volume(ui, state, VOLUME_STEP),
+        AppCommand::VolumeDown => shell::adjust_volume(ui, state, -VOLUME_STEP),
+        AppCommand::SeekBackward => send_seek(ui, state, -SEEK_STEP_SECS),
+        AppCommand::SeekForward => send_seek(ui, state, SEEK_STEP_SECS),
+        AppCommand::PrevItem => {
+            if shell::page_from_ui(ui.get_active_page())
+                == crate::domain::storage::ActivePageKind::ImageViewer
+            {
+                ui.invoke_image_action("prev".into());
+            } else {
+                ui.invoke_prev_clicked();
+            }
+        }
+        AppCommand::NextItem => {
+            if shell::page_from_ui(ui.get_active_page())
+                == crate::domain::storage::ActivePageKind::ImageViewer
+            {
+                ui.invoke_image_action("next".into());
+            } else {
+                ui.invoke_next_clicked();
+            }
+        }
+        AppCommand::SpeedDown => adjust_speed(ui, state, -SPEED_STEP),
+        AppCommand::SpeedUp => adjust_speed(ui, state, SPEED_STEP),
+        AppCommand::Screenshot => video_view::capture_screenshot(ui, state, "png"),
+    }
+}
+
+fn send_seek(ui: &MainWindow, state: &Rc<RefCell<AppState>>, delta_secs: f64) {
+    let st = state.borrow();
+    if let Err(err) = st
+        .playback
+        .borrow_mut()
+        .send(PlaybackCommand::SeekRelative(delta_secs))
+    {
+        shell::set_status(ui, &err.to_string(), StatusTone::Warn);
+    }
+}
+
+pub fn adjust_speed(ui: &MainWindow, state: &Rc<RefCell<AppState>>, delta: f64) {
+    let st = state.borrow();
+    let mut ctrl = st.playback.borrow_mut();
+    let next = clamp_speed(ctrl.engine.snapshot().speed + delta);
+    if let Err(err) = ctrl.send(PlaybackCommand::SetSpeed(next)) {
+        let msg = err.to_string();
+        ctrl.set_transient_status(msg.clone(), StatusTone::Warn);
+        shell::set_status(ui, &msg, StatusTone::Warn);
+        return;
+    }
+    let label = format_speed(next);
+    let msg = format!("Kecepatan: {label}");
+    ui.set_speed_text(label.into());
+    ctrl.set_transient_status(msg.clone(), StatusTone::Info);
+    shell::set_status(ui, &msg, StatusTone::Info);
+}

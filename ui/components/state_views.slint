@@ -1,0 +1,156 @@
+import { ProgressIndicator } from "std-widgets.slint";
+import { Icon, IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { AppIcon } from "icons.slint";
+import { Theme } from "../theme.slint";
+
+export component EmptyState inherits Rectangle {
+    in property <Icon> icon: IconSet.Film;
+    in property <string> title;
+    in property <string> description;
+    in property <string> action-label;
+    in property <bool> primary-action: true;
+    callback action-clicked;
+
+    min-height: Theme.state-min-height;
+    background: transparent;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: Theme.space-s;
+        padding: Theme.space-l;
+
+        HorizontalLayout {
+            alignment: center;
+            AppIcon {
+                icon: root.icon;
+                size: Theme.icon-l;
+                stroke: Theme.text-muted;
+            }
+        }
+
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-section;
+            font-weight: Theme.weight-semibold;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        Text {
+            text: root.description;
+            color: Theme.text-muted;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-body;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        if root.action-label != "": HorizontalLayout {
+            alignment: center;
+            padding-top: Theme.space-s;
+            ActionButton {
+                label: root.action-label;
+                primary: root.primary-action;
+                clicked => { root.action-clicked(); }
+            }
+        }
+    }
+}
+
+export component LoadingState inherits Rectangle {
+    in property <string> label: @tr("Memuat data...");
+
+    min-height: Theme.state-min-height;
+    background: transparent;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: Theme.space-sm;
+        padding: Theme.space-l;
+
+        HorizontalLayout {
+            alignment: center;
+            ProgressIndicator {
+                indeterminate: true;
+                width: Theme.state-min-height;
+                height: Theme.seek-track-height;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: Theme.text-muted;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-body;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component ErrorState inherits Rectangle {
+    in property <string> title: @tr("Gagal memuat data");
+    in property <string> detail;
+    in property <string> retry-label: @tr("Coba lagi");
+    in property <string> alt-label: "";
+    callback retry-clicked;
+    callback alt-clicked;
+
+    min-height: Theme.state-min-height;
+    background: transparent;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: Theme.space-s;
+        padding: Theme.space-l;
+
+        HorizontalLayout {
+            alignment: center;
+            AppIcon {
+                icon: IconSet.CircleAlert;
+                size: Theme.icon-l;
+                stroke: Theme.status-error;
+            }
+        }
+
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-section;
+            font-weight: Theme.weight-semibold;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        if root.detail != "": Text {
+            text: root.detail;
+            color: Theme.text-muted;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-body;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: Theme.space-s;
+            padding-top: Theme.space-s;
+            ActionButton {
+                label: root.retry-label;
+                icon: IconSet.RotateCw;
+                has-icon: true;
+                clicked => { root.retry-clicked(); }
+            }
+            if root.alt-label != "": ActionButton {
+                label: root.alt-label;
+                icon: IconSet.FolderOpen;
+                has-icon: true;
+                clicked => { root.alt-clicked(); }
+            }
+        }
+    }
+}

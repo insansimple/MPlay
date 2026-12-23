@@ -1,0 +1,55 @@
+import { IconSet } from "@lucide";
+import { AppPage } from "../components/sidebar.slint";
+import { EmptyState } from "../components/state_views.slint";
+
+// Tampilan sementara halaman yang akan diaktifkan penuh pada Plan 10–19.
+export component PlaceholderPages inherits Rectangle {
+    in property <AppPage> active-page;
+    callback open-media-clicked;
+
+    if root.active-page == AppPage.library: EmptyState {
+        width: 100%;
+        height: 100%;
+        icon: IconSet.Library;
+        title: @tr("Pustaka media kosong");
+        description: @tr("Riwayat pemutaran dan playlist lokal akan ditampilkan di sini.");
+        action-label: @tr("Buka media");
+        primary-action: false;
+        action-clicked => { root.open-media-clicked(); }
+    }
+
+    if root.active-page == AppPage.radio-tv: EmptyState {
+        width: 100%;
+        height: 100%;
+        icon: IconSet.Radio;
+        title: @tr("Belum ada saluran Radio & TV");
+        description: @tr("Buka berkas playlist M3U/M3U8 untuk menyiapkan daftar saluran.");
+        action-label: @tr("Pilih playlist");
+        primary-action: false;
+        action-clicked => { root.open-media-clicked(); }
+    }
+
+    if root.active-page == AppPage.converter: EmptyState {
+        width: 100%;
+        height: 100%;
+        icon: IconSet.ArrowLeftRight;
+        title: @tr("Antrian konversi kosong");
+        description: @tr("Modul konversi FFmpeg akan diaktifkan pada Plan 13–15.");
+    }
+
+    if root.active-page == AppPage.auto-subtitle: EmptyState {
+        width: 100%;
+        height: 100%;
+        icon: IconSet.Captions;
+        title: @tr("Belum ada tugas subtitle");
+        description: @tr("Modul Auto Subtitle lokal (Whisper) akan diaktifkan pada Plan 16–18.");
+    }
+
+    if root.active-page == AppPage.settings: EmptyState {
+        width: 100%;
+        height: 100%;
+        icon: IconSet.Settings;
+        title: @tr("Pengaturan lengkap menyusul di Plan 19");
+        description: @tr("Saat ini tema gelap, terang, dan sistem dapat diubah langsung dari toolbar kanan atas.");
+    }
+}

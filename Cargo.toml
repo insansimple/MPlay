@@ -1,0 +1,56 @@
+[package]
+name = "media_player"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "GPL-3.0-only"
+description = "All-in-one desktop media suite (player, radio/TV, converter, local auto subtitle) built with Rust and Slint."
+
+[dependencies]
+# Framework UI deklaratif lintas platform (PRD §4.2, versi acuan 1.19.x).
+# Fitur unstable-winit-030 dipakai untuk menangkap event OS DroppedFile (FR-UNI-01) tanpa unsafe.
+slint = { version = "1.19.1", features = ["unstable-winit-030"] }
+# Pencatatan kejadian dan diagnostik terstruktur tanpa println!.
+tracing = "0.1.45"
+# Subscriber default untuk mengarahkan event tracing ke output diagnostik; env-filter untuk kontrol RUST_LOG.
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+# Tipe enum error domain terstruktur (aturan coding).
+thiserror = "2.0.23"
+# Penanganan error di lapisan aplikasi/main (aturan coding).
+anyhow = "1.0.105"
+# Database lokal embedded SQLite untuk riwayat, playlist, channel/EPG, antrian job, dan pengaturan (PRD §8).
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
+# Serialisasi struct konfigurasi & metadata JSON untuk kolom SQLite (PRD §8).
+serde = { version = "1.0.230", features = ["derive"] }
+# Parser/serializer JSON untuk app_settings dan parameter job/preset.
+serde_json = "1.0.157"
+# Lokasi direktori data & cache standar OS lintas platform (PRD §5.5 FR-SYS-04).
+directories = "6.0.0"
+# Dialog pemilih berkas native lintas platform untuk FR-UNI-01.
+rfd = "0.18.0"
+# Engine pemutar video/audio/streaming lintas format (PRD §4.2, spike Plan 03 terverifikasi).
+# Di Windows MSVC memakai /DELAYLOAD:libmpv-2.dll agar aplikasi tetap terbuka saat DLL belum diunduh.
+libmpv2 = "7.0.1"
+# Decoder gambar multi-format pure Rust untuk Image Viewer (Plan 09: JPEG, PNG, WebP, GIF, BMP, TIFF, ICO, HDR, EXR, AVIF).
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff", "ico", "hdr", "exr", "avif"] }
+# Pembaca metadata & orientasi EXIF (tag 1–8) pure Rust tanpa FFI eksternal (Plan 09 FR-IMG-03).
+kamadak-exif = "0.6.2"
+# Decoder JPEG XL (.jxl) pure Rust tanpa ketergantungan FFmpeg/libjxl (Plan 09 FR-IMG-01).
+jxl-oxide = { version = "0.12.6", features = ["image"] }
+
+[build-dependencies]
+# Kompilasi berkas .slint saat build melalui build.rs (aturan design §6).
+slint-build = "1.19.1"
+# Satu-satunya library ikon UI (Lucide) untuk Slint via @lucide (aturan design §3).
+lucide-slint = "1.95.0"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+todo = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+too_many_lines = "warn"

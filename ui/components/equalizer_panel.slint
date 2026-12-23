@@ -1,0 +1,190 @@
+import { ComboBox, Switch } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { Theme } from "../theme.slint";
+
+export struct EqBandUi {
+    freq-label: string,
+    db: float,
+    db-text: string,
+}
+
+// Slider vertikal studio matte yang selalu terikat pada `value` agar Preset & Reset instan
+// serta tidak memicu pergeseran layout kolom saat nilai dB berubah.
+component EqVerticalSlider inherits Rectangle {
+    in property <float> value: 0.0;
+    in property <bool> enabled: true;
+    callback value-changed(float);
+
+    property <float> clamped: Math.clamp(root.value, -12.0, 12.0);
+    property <length> pad-y: Theme.space-s;
+    property <length> track-h: Math.max(self.height - root.pad-y * 2, 1px);
+    property <length> center-y: root.pad-y + root.track-h / 2;
+    property <length> thumb-y: root.pad-y + root.track-h * (12.0 - root.clamped) / 24.0;
+
+    opacity: root.enabled ? 1.0 : 0.45;
+    background: transparent;
+
+    // Jalur latar vertikal
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.pad-y;
+        width: Theme.seek-track-height;
+        height: root.track-h;
+        border-radius: Theme.radius-small;
+        background: Theme.surface-raised;
+    }
+
+    // Garis tengah 0 dB
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.center-y - self.height / 2;
+        width: Theme.space-sm;
+        height: Theme.border-width;
+        background: Theme.line;
+    }
+
+    // Isi aksen dari garis 0 dB menuju nilai saat ini (disembunyikan saat tepat 0 dB)
+    if Math.abs(root.clamped) >= 0.05: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: Math.min(root.center-y, root.thumb-y);
+        width: Theme.seek-track-height;
+        height: Math.abs(root.thumb-y - root.center-y);
+        border-radius: Theme.radius-small;
+        background: root.enabled ? Theme.accent : Theme.text-muted;
+    }
+
+    // Handle / thumb bulat tegas
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.thumb-y - self.height / 2;
+        width: Theme.space-sm;
+        height: Theme.space-s;
+        border-radius: Theme.radius-small;
+        border-width: Theme.border-width;
+        border-color: root.enabled ? Theme.accent : Theme.line;
+        background: touch.pressed ? Theme.accent-hover : Theme.surface;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed) {
+                root.value-changed(
+                    Math.round(
+                        Math.clamp(12.0 - 24.0 * ((self.mouse-y - root.pad-y) / root.track-h), -12.0, 12.0) * 2.0
+                    ) / 2.0
+                );
+            }
+        }
+    }
+}
+
+// Panel equalizer grafis 10-band: Switch toggle, ComboBox preset, slider vertikal anti-geser, dan Reset.
+export component EqualizerPanel inherits Rectangle {
+    in property <bool> eq-enabled: false;
+    in property <string> active-preset: @tr("Datar");
+    in property <[EqBandUi]> bands: [];
+
+    callback toggle-enabled;
+    callback preset-selected(string);
+    callback band-changed(int, float);
+    callback reset-clicked;
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        padding: Theme.space-s;
+        spacing: Theme.space-s;
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Text {
+                text: @tr("Equalizer 10-band");
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-section;
+                font-weight: Theme.weight-semibold;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: root.eq-enabled ? @tr("Aktif") : @tr("Nonaktif");
+                color: root.eq-enabled ? Theme.accent : Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-body;
+                vertical-alignment: center;
+            }
+            Switch {
+                checked: root.eq-enabled;
+                toggled => { root.toggle-enabled(); }
+            }
+            ComboBox {
+                width: Theme.space-xl * 4 + Theme.space-m;
+                model: [@tr("Datar"), @tr("Rock"), @tr("Pop"), @tr("Jazz"), @tr("Klasik"), @tr("Vokal"), @tr("Bass Boost"), @tr("Kustom")];
+                current-value: root.active-preset;
+                selected(val) => { root.preset-selected(val); }
+            }
+            ActionButton {
+                label: @tr("Reset");
+                icon: IconSet.RotateCw;
+                has-icon: true;
+                clicked => { root.reset-clicked(); }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        // 10 kolom terkunci tepat 1/10 lebar container agar tidak pernah bergeser saat nilai berubah
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: Theme.state-min-height;
+
+            for band[idx] in root.bands: Rectangle {
+                x: idx * (parent.width / 10);
+                y: 0px;
+                width: parent.width / 10;
+                height: parent.height;
+
+                VerticalLayout {
+                    width: 100%;
+                    height: 100%;
+                    padding-top: Theme.space-s;
+                    padding-bottom: Theme.space-s;
+                    spacing: Theme.space-xs;
+
+                    Text {
+                        width: 100%;
+                        height: Theme.space-m;
+                        text: band.db-text;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-caption;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    EqVerticalSlider {
+                        width: 100%;
+                        vertical-stretch: 1;
+                        value: band.db;
+                        enabled: root.eq-enabled;
+                        value-changed(v) => { root.band-changed(idx, v); }
+                    }
+
+                    Text {
+                        width: 100%;
+                        height: Theme.space-m;
+                        text: band.freq-label;
+                        color: Theme.text;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-caption;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}
