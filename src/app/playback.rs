@@ -206,6 +206,7 @@ pub fn start_ui_sync_timer(ui: &MainWindow, state: &Rc<RefCell<super::AppState>>
             };
             super::input::drain_pending_dialogs(&win, &state_ref);
             super::stream_view::drain_stream_updates(&win, &state_ref);
+            super::convert_view::drain_convert_updates(&win, &state_ref);
 
             let (engine_ref, storage_ref, audio_ref) = {
                 let st = state_ref.borrow();

@@ -1,0 +1,257 @@
+// Panel opsi lanjutan Media Converter (Plan 15): resolusi, FPS, CRF, audio, trim, subtitle, encoder.
+import { ComboBox, LineEdit } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { Theme } from "../theme.slint";
+
+export struct ConvertAdvancedData {
+    output-dir-text: string,
+    conflict-label: string,
+    mode-label: string,
+    encoder-label: string,
+    scale-label: string,
+    fps-text: string,
+    crf-text: string,
+    audio-bitrate-text: string,
+    trim-start-text: string,
+    trim-end-text: string,
+    subtitle-label: string,
+}
+
+export component ConvertAdvancedPanel inherits Rectangle {
+    in-out property <ConvertAdvancedData> data;
+    callback changed-field(string, string);
+    callback pick-output-dir;
+
+    width: Theme.audio-sidebar-width;
+    background: Theme.chrome;
+
+    VerticalLayout {
+        padding: Theme.space-sm;
+        spacing: Theme.space-s;
+
+        Text {
+            text: @tr("Pengaturan konversi");
+            color: Theme.text;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-section;
+            font-weight: Theme.weight-semibold;
+        }
+
+        Rectangle {
+            height: Theme.border-width;
+            background: Theme.line;
+        }
+
+        VerticalLayout {
+            spacing: Theme.space-xs;
+            Text {
+                text: @tr("Folder output");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+            }
+            HorizontalLayout {
+                spacing: Theme.space-xs;
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.data.output-dir-text != "" ? root.data.output-dir-text : @tr("Sama dengan file sumber");
+                    color: Theme.text;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                ActionButton {
+                    label: @tr("Pilih");
+                    icon: IconSet.FolderOpen;
+                    has-icon: true;
+                    clicked => { root.pick-output-dir(); }
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: Theme.space-xs;
+            Text {
+                text: @tr("Jika file sudah ada");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+            }
+            ComboBox {
+                height: Theme.control-height;
+                model: ["Tambah akhiran", "Lewati", "Timpa"];
+                current-value: root.data.conflict-label;
+                selected(v) => { root.changed-field("conflict", v); }
+            }
+        }
+
+        Rectangle {
+            height: Theme.border-width;
+            background: Theme.line;
+        }
+
+        VerticalLayout {
+            spacing: Theme.space-xs;
+            Text {
+                text: @tr("Mode");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+            }
+            ComboBox {
+                height: Theme.control-height;
+                model: ["Transcode", "Remux"];
+                current-value: root.data.mode-label;
+                selected(v) => { root.changed-field("mode", v); }
+            }
+        }
+
+        VerticalLayout {
+            spacing: Theme.space-xs;
+            Text {
+                text: @tr("Encoder video");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+            }
+            ComboBox {
+                height: Theme.control-height;
+                model: ["Software (CPU)", "NVENC (NVIDIA)", "QSV (Intel)", "AMF (AMD)"];
+                current-value: root.data.encoder-label;
+                selected(v) => { root.changed-field("encoder", v); }
+            }
+        }
+
+        VerticalLayout {
+            spacing: Theme.space-xs;
+            Text {
+                text: @tr("Resolusi");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+            }
+            ComboBox {
+                height: Theme.control-height;
+                model: ["Asli", "2160p", "1440p", "1080p", "720p", "480p"];
+                current-value: root.data.scale-label;
+                selected(v) => { root.changed-field("scale", v); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                spacing: Theme.space-xs;
+                Text {
+                    text: @tr("FPS");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                }
+                LineEdit {
+                    min-width: 0px;
+                    height: Theme.control-height;
+                    text: root.data.fps-text;
+                    placeholder-text: @tr("Asli");
+                    edited(v) => { root.changed-field("fps", v); }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                spacing: Theme.space-xs;
+                Text {
+                    text: @tr("CRF");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                }
+                LineEdit {
+                    min-width: 0px;
+                    height: Theme.control-height;
+                    text: root.data.crf-text;
+                    placeholder-text: "22";
+                    edited(v) => { root.changed-field("crf", v); }
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: Theme.space-xs;
+            Text {
+                text: @tr("Bitrate audio (kbps)");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+            }
+            LineEdit {
+                height: Theme.control-height;
+                text: root.data.audio-bitrate-text;
+                placeholder-text: "192";
+                edited(v) => { root.changed-field("audio-br", v); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                spacing: Theme.space-xs;
+                Text {
+                    text: @tr("Mulai (detik)");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                }
+                LineEdit {
+                    min-width: 0px;
+                    height: Theme.control-height;
+                    text: root.data.trim-start-text;
+                    placeholder-text: "0";
+                    edited(v) => { root.changed-field("trim-start", v); }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                spacing: Theme.space-xs;
+                Text {
+                    text: @tr("Selesai (detik)");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                }
+                LineEdit {
+                    min-width: 0px;
+                    height: Theme.control-height;
+                    text: root.data.trim-end-text;
+                    placeholder-text: @tr("Akhir");
+                    edited(v) => { root.changed-field("trim-end", v); }
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: Theme.space-xs;
+            Text {
+                text: @tr("Subtitle");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+            }
+            ComboBox {
+                height: Theme.control-height;
+                model: ["Tidak ada", "Salin"];
+                current-value: root.data.subtitle-label;
+                selected(v) => { root.changed-field("subtitle", v); }
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+    }
+}

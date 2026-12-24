@@ -313,4 +313,55 @@ mod tests {
         assert_eq!(res, Err(FfmpegError::Canceled));
         assert!(!part_c.exists() && !out_c.exists());
     }
+
+    #[test]
+    #[ignore = "membutuhkan binary ffmpeg & ffprobe di vendor/ffmpeg atau PATH"]
+    fn integration_all_video_and_audio_presets() {
+        use crate::domain::convert::{
+            HwEncoder, PresetCategory, SubtitleHandling,
+            command_builder::{ConvertRequest, build_ffmpeg_args},
+            preset::builtin_presets,
+        };
+        let paths = locate_ffmpeg_paths(None).unwrap();
+        let dir = std::env::temp_dir().join("mplay_preset_matrix");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let src_mkv = generate_sample_mkv(&paths.ffmpeg, &dir);
+
+        for p in builtin_presets() {
+            if p.category == PresetCategory::Image {
+                continue;
+            }
+            let out = dir.join(format!("{}.{}", p.id, p.params.container));
+            let part = dir.join(format!("{}.{}.part", p.id, p.params.container));
+            let req = ConvertRequest {
+                input: src_mkv.clone(),
+                output_final: out.clone(),
+                output_part: part.clone(),
+                params: p.params.clone(),
+                hw_encoder: HwEncoder::None,
+                subtitle: SubtitleHandling::None,
+                overwrite_final: true,
+            };
+            let args = build_ffmpeg_args(&req).unwrap();
+            let res = run_ffmpeg(
+                RunOptions {
+                    ffmpeg_path: &paths.ffmpeg,
+                    args: &args,
+                    part_path: &part,
+                    final_path: &out,
+                    cancel: Arc::new(AtomicBool::new(false)),
+                    low_priority: true,
+                },
+                |_| {},
+            );
+            assert!(
+                res.is_ok() && out.is_file() && !part.exists(),
+                "preset {} gagal: {res:?}",
+                p.id
+            );
+            eprintln!("[OK] preset {} -> {}", p.id, out.display());
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

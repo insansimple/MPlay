@@ -1,0 +1,90 @@
+// Dialog log error & argumen FFmpeg untuk job konversi (Plan 15).
+import { ScrollView } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+export component ConvertLogDialog inherits Rectangle {
+    in property <string> title: @tr("Log konversi FFmpeg");
+    in property <string> log-text;
+    callback close-clicked;
+
+    background: Theme.osd-bg;
+    TouchArea {
+        clicked => { root.close-clicked(); }
+    }
+
+    Rectangle {
+        width: min(parent.width - Theme.space-xl, 680px);
+        height: min(parent.height - Theme.space-xl, 440px);
+        background: Theme.surface;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+        border-radius: Theme.radius-panel;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-offset-y;
+        drop-shadow-color: Theme.shadow-color;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: Theme.space-m;
+            spacing: Theme.space-s;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: root.title;
+                    color: Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-section;
+                    font-weight: Theme.weight-semibold;
+                    vertical-alignment: center;
+                }
+                IconButton {
+                    icon: IconSet.X;
+                    label: @tr("Tutup log");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.close-clicked(); }
+                }
+            }
+
+            Rectangle {
+                height: Theme.border-width;
+                background: Theme.line;
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                background: Theme.bg;
+                border-width: Theme.border-width;
+                border-color: Theme.line;
+                border-radius: Theme.radius-small;
+
+                ScrollView {
+                    width: 100%;
+                    height: 100%;
+                    Text {
+                        x: Theme.space-s;
+                        y: Theme.space-s;
+                        width: max(parent.width - Theme.space-m, 200px);
+                        text: root.log-text != "" ? root.log-text : @tr("Tidak ada log tercatat untuk pekerjaan ini.");
+                        color: Theme.text;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-caption;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                ActionButton {
+                    label: @tr("Tutup");
+                    clicked => { root.close-clicked(); }
+                }
+            }
+        }
+    }
+}

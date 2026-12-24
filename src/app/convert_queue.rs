@@ -34,6 +34,9 @@ pub struct QueueProgressUpdate {
 #[derive(Debug, Clone)]
 pub struct ActiveJobRequest {
     pub job_id: i64,
+    pub input_path: PathBuf,
+    pub target_ext: String,
+    pub image_quality: Option<u8>,
     pub args: Vec<String>,
     pub part_path: PathBuf,
     pub final_path: PathBuf,
@@ -70,6 +73,7 @@ impl ConvertQueueWorker {
         self.paused
     }
 
+    #[allow(dead_code)] // Dihubungkan ke layar Settings pada Plan 19.
     pub fn set_custom_ffmpeg_dir(&mut self, dir: Option<PathBuf>) {
         self.custom_ffmpeg_dir = dir;
     }
@@ -106,6 +110,12 @@ impl ConvertQueueWorker {
 
     pub fn start_job(&mut self, req: ActiveJobRequest) -> Result<(), FfmpegError> {
         if self.paused {
+            return Ok(());
+        }
+        let is_image = crate::domain::media_kind::classify_path(&req.input_path)
+            == crate::domain::media_kind::MediaKind::Image;
+        if is_image {
+            self.start_image_job(req);
             return Ok(());
         }
         let paths = locate_ffmpeg_paths(self.custom_ffmpeg_dir.as_deref())?;
@@ -156,7 +166,37 @@ impl ConvertQueueWorker {
                 },
             );
 
-            let final_update = match result {
+            let final_update = result_to_update(req.job_id, result);
+            push_update(&updates, final_update);
+        });
+        Ok(())
+    }
+
+    fn start_image_job(&mut self, req: ActiveJobRequest) {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let updates = Arc::clone(&self.updates);
+        self.active_cancel = Some(cancel);
+
+        thread::spawn(move || {
+            push_update(
+                &updates,
+                QueueProgressUpdate {
+                    job_id: req.job_id,
+                    status: JobStatus::Running,
+                    ratio: 0.1,
+                    speed: None,
+                    eta_secs: None,
+                    error_log: None,
+                },
+            );
+            let res = super::convert_image::convert_image_to_file(
+                &req.input_path,
+                &req.part_path,
+                &req.final_path,
+                &req.target_ext,
+                req.image_quality,
+            );
+            let final_update = match res {
                 Ok(()) => QueueProgressUpdate {
                     job_id: req.job_id,
                     status: JobStatus::Completed,
@@ -165,26 +205,17 @@ impl ConvertQueueWorker {
                     eta_secs: Some(0.0),
                     error_log: None,
                 },
-                Err(FfmpegError::Canceled) => QueueProgressUpdate {
-                    job_id: req.job_id,
-                    status: JobStatus::Canceled,
-                    ratio: 0.0,
-                    speed: None,
-                    eta_secs: None,
-                    error_log: None,
-                },
-                Err(err) => QueueProgressUpdate {
+                Err(msg) => QueueProgressUpdate {
                     job_id: req.job_id,
                     status: JobStatus::Failed,
                     ratio: 0.0,
                     speed: None,
                     eta_secs: None,
-                    error_log: Some(err.to_string()),
+                    error_log: Some(msg),
                 },
             };
             push_update(&updates, final_update);
         });
-        Ok(())
     }
 }
 
@@ -197,5 +228,34 @@ impl Drop for ConvertQueueWorker {
 fn push_update(slot: &Arc<Mutex<Vec<QueueProgressUpdate>>>, update: QueueProgressUpdate) {
     if let Ok(mut g) = slot.lock() {
         g.push(update);
+    }
+}
+
+fn result_to_update(job_id: i64, result: Result<(), FfmpegError>) -> QueueProgressUpdate {
+    match result {
+        Ok(()) => QueueProgressUpdate {
+            job_id,
+            status: JobStatus::Completed,
+            ratio: 1.0,
+            speed: None,
+            eta_secs: Some(0.0),
+            error_log: None,
+        },
+        Err(FfmpegError::Canceled) => QueueProgressUpdate {
+            job_id,
+            status: JobStatus::Canceled,
+            ratio: 0.0,
+            speed: None,
+            eta_secs: None,
+            error_log: None,
+        },
+        Err(err) => QueueProgressUpdate {
+            job_id,
+            status: JobStatus::Failed,
+            ratio: 0.0,
+            speed: None,
+            eta_secs: None,
+            error_log: Some(err.to_string()),
+        },
     }
 }

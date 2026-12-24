@@ -9,9 +9,10 @@ import { FilmstripItem, ImageMetaUi, ImageViewerView } from "views/image_viewer.
 import { EqBandUi, NowPlayingAudioView, QueueRow } from "views/now_playing_audio.slint";
 import { NowPlayingVideoView, VideoViewState } from "views/now_playing_video.slint";
 import { PlaceholderPages } from "views/placeholder_pages.slint";
+import { ConverterData, ConverterView, ConvertAdvancedData, ConvertJobRow } from "views/converter.slint";
 import { ChannelRow, EpgRow, RadioTvData, RadioTvView, StreamDialogMode } from "views/radio_tv.slint";
 
-export { AppPage, ChannelRow, EpgRow, EqBandUi, FilmstripItem, ImageMetaUi, QueueRow, RadioTvData, StreamDialogMode, Theme, ThemeMode, VideoViewState }
+export { AppPage, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, EpgRow, EqBandUi, FilmstripItem, ImageMetaUi, QueueRow, RadioTvData, StreamDialogMode, Theme, ThemeMode, VideoViewState }
 
 export component MainWindow inherits Window {
     title: @tr("MPlay");
@@ -98,12 +99,21 @@ export component MainWindow inherits Window {
     in-out property <[ChannelRow]> stream-channels: [];
     in-out property <[string]> stream-groups: [];
     in-out property <[EpgRow]> epg-entries: [];
+    in-out property <ConverterData> converter;
+    in-out property <[ConvertJobRow]> convert-jobs: [];
+    in-out property <[string]> convert-presets: [];
     callback stream-action(string);
     callback stream-tab-selected(int);
     callback stream-search-changed(string);
     callback stream-group-selected(string);
     callback stream-row-action(string, int);
     callback stream-dialog-submit(string, string, string, string, string);
+    callback convert-action(string);
+    callback convert-preset-selected(string);
+    callback convert-conflict-selected(string);
+    callback convert-row-action(string, int);
+    callback convert-row-preset-selected(int, string);
+    callback convert-advanced-changed(string, string);
 
     property <bool> immersive-video: root.is-fullscreen && root.active-page == AppPage.now-playing;
 
@@ -296,28 +306,18 @@ export component MainWindow inherits Window {
                         hover-time-text: root.hover-time-text;
                         resume-available: root.resume-available;
                         resume-time-text: root.resume-time-text;
-                        hwdec-label: root.hwdec-label;
-                        aspect-label: root.aspect-label;
-                        rotation-deg: root.rotation-deg;
-                        loop-file: root.loop-file;
-                        ab-label: root.ab-label;
-                        sub-color-label: root.sub-color-label;
-                        sub-delay-ms: root.sub-delay-ms;
-                        sub-font-size: root.sub-font-size;
-                        sub-pos-percent: root.sub-pos-percent;
-                        audio-delay-ms: root.audio-delay-ms;
-                        brightness: root.brightness;
-                        contrast: root.contrast;
-                        saturation: root.saturation;
-                        gamma: root.gamma;
+                        hwdec-label: root.hwdec-label; aspect-label: root.aspect-label;
+                        rotation-deg: root.rotation-deg; loop-file: root.loop-file;
+                        ab-label: root.ab-label; sub-color-label: root.sub-color-label;
+                        sub-delay-ms: root.sub-delay-ms; sub-font-size: root.sub-font-size;
+                        sub-pos-percent: root.sub-pos-percent; audio-delay-ms: root.audio-delay-ms;
+                        brightness: root.brightness; contrast: root.contrast;
+                        saturation: root.saturation; gamma: root.gamma;
                         open-media-clicked => { root.open-media-clicked(); }
                         retry-clicked => { root.retry-media-clicked(); }
-                        pointer-activity => { root.pointer-activity(); }
-                        surface-clicked => { root-focus.focus(); }
-                        resume-accepted => { root.resume-accepted(); }
-                        resume-dismissed => { root.resume-dismissed(); }
-                        quick-subtitle-clicked => { root.page-selected(AppPage.auto-subtitle); }
-                        quick-convert-clicked => { root.page-selected(AppPage.converter); }
+                        pointer-activity => { root.pointer-activity(); } surface-clicked => { root-focus.focus(); }
+                        resume-accepted => { root.resume-accepted(); } resume-dismissed => { root.resume-dismissed(); }
+                        quick-subtitle-clicked => { root.page-selected(AppPage.auto-subtitle); } quick-convert-clicked => { root.page-selected(AppPage.converter); }
                         load-subtitle-clicked => { root.load-subtitle-clicked(); }
                         toggle-pin-clicked => { root.toggle-pin-clicked(); }
                         seek-to-ratio(r) => { root.seek-to-ratio(r); }
@@ -347,9 +347,7 @@ export component MainWindow inherits Window {
                     }
 
                     if root.active-page == AppPage.library: PlaceholderPages {
-                        width: 100%;
-                        height: 100%;
-                        active-page: root.active-page;
+                        width: 100%; height: 100%; active-page: root.active-page;
                         open-media-clicked => { root.open-media-clicked(); }
                     }
 
@@ -405,10 +403,17 @@ export component MainWindow inherits Window {
                         dialog-submit(n, u, k, g, ua) => { root.stream-dialog-submit(n, u, k, g, ua); }
                     }
 
-                    if root.active-page == AppPage.converter || root.active-page == AppPage.auto-subtitle || root.active-page == AppPage.settings: PlaceholderPages {
-                        width: 100%;
-                        height: 100%;
-                        active-page: root.active-page;
+                    if root.active-page == AppPage.converter: ConverterView {
+                        data <=> root.converter; jobs: root.convert-jobs; presets: root.convert-presets;
+                        action(a) => { root.convert-action(a); }
+                        preset-selected(p) => { root.convert-preset-selected(p); }
+                        conflict-selected(c) => { root.convert-conflict-selected(c); }
+                        row-action(a, id) => { root.convert-row-action(a, id); }
+                        row-preset-selected(id, p) => { root.convert-row-preset-selected(id, p); }
+                        advanced-changed(k, v) => { root.convert-advanced-changed(k, v); }
+                    }
+                    if root.active-page == AppPage.auto-subtitle || root.active-page == AppPage.settings: PlaceholderPages {
+                        width: 100%; height: 100%; active-page: root.active-page;
                         open-media-clicked => { root.open-media-clicked(); }
                     }
                 }

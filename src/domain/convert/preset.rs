@@ -104,7 +104,7 @@ fn video_presets() -> Vec<ConvertPreset> {
         vid_preset(
             "video-mkv-av1",
             "MKV (AV1 + Opus)",
-            ("mkv", "libsvtav1", "libopus", 28, 128),
+            ("mkv", "libaom-av1", "libopus", 30, 128),
         ),
         preset(
             "video-remux-mp4",
@@ -212,14 +212,14 @@ fn audio_presets() -> Vec<ConvertPreset> {
 }
 
 fn image_presets() -> Vec<ConvertPreset> {
-    let img = |id: &str, name: &str, ext: &str, quality: Option<u8>| {
+    let img = |id: &str, name: &str, ext: &str, codec: &str, quality: Option<u8>| {
         preset(
             id,
             name,
             PresetCategory::Image,
             ConvertParams {
                 container: ext.into(),
-                video_codec: None,
+                video_codec: Some(codec.into()),
                 audio_codec: None,
                 crf: None,
                 audio_bitrate_kbps: None,
@@ -229,11 +229,22 @@ fn image_presets() -> Vec<ConvertPreset> {
         )
     };
     vec![
-        img("image-jpg", "JPEG (Kualitas 88)", "jpg", Some(88)),
-        img("image-png", "PNG (Lossless)", "png", None),
-        img("image-webp", "WebP (Kualitas 85)", "webp", Some(85)),
-        img("image-avif", "AVIF (Kualitas 75)", "avif", Some(75)),
-        img("image-jxl", "JPEG XL (JXL)", "jxl", Some(85)),
+        img("image-jpg", "JPEG (Kualitas 88)", "jpg", "mjpeg", Some(88)),
+        img("image-png", "PNG (Lossless)", "png", "png", None),
+        img(
+            "image-webp",
+            "WebP (Kualitas 85)",
+            "webp",
+            "libwebp",
+            Some(85),
+        ),
+        img(
+            "image-avif",
+            "AVIF (Kualitas 75)",
+            "avif",
+            "libaom-av1",
+            Some(75),
+        ),
     ]
 }
 

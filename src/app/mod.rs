@@ -3,9 +3,10 @@
 mod audio_eq;
 mod audio_playlist;
 mod audio_view;
-// Orchestrator antrian konversi disiapkan di Plan 14 untuk layar Converter Plan 15.
-#[allow(dead_code)]
+mod convert_image;
+mod convert_jobs;
 mod convert_queue;
+mod convert_view;
 mod image_filmstrip;
 mod image_view;
 mod input;
@@ -24,8 +25,8 @@ use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, Timer};
 
 use crate::{
     app::{
-        audio_view::AudioUiState, image_view::ImageUiState, playback::PlaybackController,
-        stream_view::StreamUiState, video_view::VideoUiState,
+        audio_view::AudioUiState, convert_view::ConvertUiState, image_view::ImageUiState,
+        playback::PlaybackController, stream_view::StreamUiState, video_view::VideoUiState,
     },
     domain::{
         media_kind::MediaKind,
@@ -44,6 +45,7 @@ pub struct AppState {
     pub audio_ui: Rc<RefCell<AudioUiState>>,
     pub image_ui: Rc<RefCell<ImageUiState>>,
     pub stream_ui: Rc<RefCell<StreamUiState>>,
+    pub convert_ui: Rc<RefCell<ConvertUiState>>,
     pub pending_dialogs: input::PendingDialogs,
     pub active_media_path: Option<PathBuf>,
 }
@@ -76,6 +78,7 @@ pub fn wire(ui: &MainWindow, settings: AppSettings, storage: StorageWorker) -> A
     let audio_ui = Rc::new(RefCell::new(AudioUiState::default()));
     let image_ui = Rc::new(RefCell::new(ImageUiState::default()));
     let stream_ui = Rc::new(RefCell::new(StreamUiState::default()));
+    let convert_ui = Rc::new(RefCell::new(ConvertUiState::default()));
 
     let state = Rc::new(RefCell::new(AppState {
         settings: settings.clone(),
@@ -86,6 +89,7 @@ pub fn wire(ui: &MainWindow, settings: AppSettings, storage: StorageWorker) -> A
         audio_ui: Rc::clone(&audio_ui),
         image_ui: Rc::clone(&image_ui),
         stream_ui: Rc::clone(&stream_ui),
+        convert_ui: Rc::clone(&convert_ui),
         pending_dialogs: input::PendingDialogs::default(),
         active_media_path: None,
     }));
@@ -97,6 +101,7 @@ pub fn wire(ui: &MainWindow, settings: AppSettings, storage: StorageWorker) -> A
     audio_view::wire_audio_view(ui, &state, &audio_ui);
     image_view::wire_image_view(ui, &state, &image_ui);
     stream_view::wire_stream_view(ui, &state, &stream_ui);
+    convert_view::wire_convert_view(ui, &state, &convert_ui);
     input::wire_file_drop(ui, &state);
     shortcuts::wire_shortcuts(ui, &state);
     wire_close_persistence(ui, &state);

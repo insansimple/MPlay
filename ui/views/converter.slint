@@ -1,0 +1,379 @@
+// Layar Media Converter & Antrian Pekerjaan (Plan 15): split dropdown Tambah, target per file,
+// pengaturan folder output, progress real-time, buka folder hasil, dan log error.
+import { ComboBox, ListView } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "../components/action_button.slint";
+import { ConvertAdvancedData, ConvertAdvancedPanel } from "../components/convert_advanced_panel.slint";
+import { ConvertLogDialog } from "../components/convert_log_dialog.slint";
+import { SplitAddButton } from "../components/split_add_button.slint";
+import { AppIcon } from "../components/icons.slint";
+import { IconButton, TooltipPlacement } from "../components/icon_button.slint";
+import { EmptyState, ErrorState, LoadingState } from "../components/state_views.slint";
+import { StatusBadge, StatusTone } from "../components/status_badge.slint";
+import { Theme } from "../theme.slint";
+import { VideoViewState } from "now_playing_video.slint";
+
+export { ConvertAdvancedData, VideoViewState }
+
+export struct ConvertJobRow {
+    id: int,
+    file-name: string,
+    detail-text: string,
+    media-kind: int,
+    has-thumb: bool,
+    thumb: image,
+    preset-name: string,
+    presets: [string],
+    status-label: string,
+    status-tone: StatusTone,
+    progress: float,
+    percent-text: string,
+    speed-text: string,
+    eta-text: string,
+    is-running: bool,
+    is-completed: bool,
+    has-log: bool,
+}
+
+export struct ConverterData {
+    view-state: VideoViewState,
+    ffmpeg-ready: bool,
+    ffmpeg-info: string,
+    output-dir-text: string,
+    active-preset: string,
+    conflict-label: string,
+    count-text: string,
+    running: bool,
+    paused: bool,
+    advanced-open: bool,
+    log-open: bool,
+    log-title: string,
+    log-text: string,
+    error-detail: string,
+    advanced: ConvertAdvancedData,
+}
+
+export component ConverterView inherits Rectangle {
+    in-out property <ConverterData> data;
+    in property <[ConvertJobRow]> jobs: [];
+    in property <[string]> presets: [];
+    callback action(string);
+    callback preset-selected(string);
+    callback conflict-selected(string);
+    callback row-action(string, int);
+    callback row-preset-selected(int, string);
+    callback advanced-changed(string, string);
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        // Toolbar: Tambah (dropdown) | Mulai Konversi | Pengaturan | Bersihkan Workspace
+        Rectangle {
+            z: 30;
+            height: Theme.toolbar-height;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-sm;
+                padding-top: Theme.space-s;
+                padding-bottom: Theme.space-s;
+                spacing: Theme.space-s;
+
+                SplitAddButton {
+                    add-file-clicked => { root.action("add-files"); }
+                    add-folder-clicked => { root.action("add-folder"); }
+                }
+                ActionButton {
+                    label: root.data.running && !root.data.paused ? @tr("Jeda antrian") : @tr("Mulai konversi");
+                    primary: true;
+                    enabled: root.data.ffmpeg-ready;
+                    clicked => { root.action(root.data.running && !root.data.paused ? "pause-queue" : "start-queue"); }
+                }
+                ActionButton {
+                    label: @tr("Pengaturan");
+                    icon: IconSet.SlidersHorizontal;
+                    has-icon: true;
+                    clicked => { root.action("toggle-advanced"); }
+                }
+                ActionButton {
+                    label: @tr("Bersihkan workspace");
+                    icon: IconSet.Trash2;
+                    has-icon: true;
+                    clicked => { root.action("clear-done"); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+
+        Rectangle {
+            height: Theme.border-width;
+            background: Theme.line;
+        }
+
+        Rectangle {
+            height: Theme.statusbar-height;
+            background: Theme.surface;
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-sm;
+                spacing: Theme.space-m;
+                Text {
+                    text: root.data.ffmpeg-ready ? root.data.ffmpeg-info : @tr("FFmpeg belum ditemukan — taruh ffmpeg.exe dan ffprobe.exe di vendor/ffmpeg atau PATH");
+                    color: root.data.ffmpeg-ready ? Theme.text-muted : Theme.status-warn;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text {
+                    text: root.data.count-text;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Rectangle {
+            height: Theme.border-width;
+            background: Theme.line;
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            z: 0;
+
+            if root.data.view-state == VideoViewState.empty: EmptyState {
+                width: 100%;
+                height: 100%;
+                icon: IconSet.ArrowLeftRight;
+                title: @tr("Antrian konversi kosong");
+                description: @tr("Tambahkan satu atau banyak berkas media, pilih format target pada setiap item, lalu mulai konversi.");
+                action-label: @tr("Tambah file");
+                action-clicked => { root.action("add-files"); }
+            }
+
+            if root.data.view-state == VideoViewState.loading: LoadingState {
+                width: 100%;
+                height: 100%;
+                label: @tr("Memeriksa metadata berkas...");
+            }
+
+            if root.data.view-state == VideoViewState.failed: ErrorState {
+                width: 100%;
+                height: 100%;
+                title: @tr("Gagal menyiapkan konversi");
+                detail: root.data.error-detail;
+                retry-label: @tr("Coba lagi");
+                alt-label: @tr("Tambah file");
+                retry-clicked => { root.action("retry-init"); }
+                alt-clicked => { root.action("add-files"); }
+            }
+
+            if root.data.view-state == VideoViewState.active: HorizontalLayout {
+                width: 100%;
+                height: 100%;
+
+                ListView {
+                    horizontal-stretch: 1;
+                    for job in root.jobs: Rectangle {
+                        height: 60px;
+                        background: row-touch.has-hover ? Theme.hover-tint : transparent;
+
+                        row-touch := TouchArea {}
+
+                        // Baris item: thumbnail | Nama file + Info Media | Target Konversi | Status | Buka Folder | Mulai/Batal | x
+                        HorizontalLayout {
+                            padding-left: Theme.space-sm;
+                            padding-right: Theme.space-sm;
+                            spacing: Theme.space-s;
+
+                            // Thumbnail
+                            Rectangle {
+                                width: 38px;
+                                height: 38px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: Theme.radius-small;
+                                background: Theme.surface;
+                                border-width: Theme.border-width;
+                                border-color: Theme.line;
+                                clip: true;
+
+                                if job.has-thumb: Image {
+                                    width: 100%;
+                                    height: 100%;
+                                    source: job.thumb;
+                                    image-fit: cover;
+                                }
+                                if !job.has-thumb: AppIcon {
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    icon: job.media-kind == 1 ? IconSet.Music
+                                        : job.media-kind == 2 ? IconSet.Image
+                                        : IconSet.Film;
+                                    size: Theme.icon-s;
+                                    stroke: Theme.text-muted;
+                                }
+                            }
+
+                            // Nama file + Info Media + Progress bar
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: Theme.space-xs;
+
+                                Text {
+                                    text: job.file-name;
+                                    color: Theme.text;
+                                    font-family: Theme.font-sans;
+                                    font-size: Theme.font-body;
+                                    font-weight: Theme.weight-medium;
+                                    overflow: elide;
+                                }
+
+                                HorizontalLayout {
+                                    spacing: Theme.space-m;
+                                    Text {
+                                        text: job.detail-text;
+                                        color: Theme.text-muted;
+                                        font-family: Theme.font-mono;
+                                        font-size: Theme.font-caption;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    if job.speed-text != "": Text {
+                                        text: job.speed-text;
+                                        color: Theme.text-muted;
+                                        font-family: Theme.font-mono;
+                                        font-size: Theme.font-caption;
+                                        horizontal-alignment: right;
+                                    }
+                                    if job.eta-text != "": Text {
+                                        text: job.eta-text;
+                                        color: Theme.text-muted;
+                                        font-family: Theme.font-mono;
+                                        font-size: Theme.font-caption;
+                                        horizontal-alignment: right;
+                                    }
+                                    if job.is-running || job.is-completed: Text {
+                                        text: job.percent-text;
+                                        color: Theme.text;
+                                        font-family: Theme.font-mono;
+                                        font-size: Theme.font-caption;
+                                        horizontal-alignment: right;
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: Theme.seek-track-height;
+                                    border-radius: Theme.radius-small;
+                                    background: Theme.line;
+                                    Rectangle {
+                                        x: 0px;
+                                        y: 0px;
+                                        width: parent.width * max(0.0, min(1.0, job.progress));
+                                        height: parent.height;
+                                        border-radius: Theme.radius-small;
+                                        background: job.status-tone == StatusTone.error ? Theme.status-error : Theme.accent;
+                                    }
+                                }
+                            }
+
+                            // Pilihan Target Konversi per file
+                            Rectangle {
+                                width: 176px;
+                                ComboBox {
+                                    x: 0px;
+                                    y: (parent.height - self.height) / 2;
+                                    width: parent.width;
+                                    height: Theme.control-height;
+                                    model: job.presets;
+                                    current-value: job.preset-name;
+                                    enabled: !job.is-running;
+                                    selected(p) => { root.row-preset-selected(job.id, p); }
+                                }
+                            }
+
+                            // Status
+                            Rectangle {
+                                width: 72px;
+                                StatusBadge {
+                                    x: parent.width - self.width;
+                                    y: (parent.height - self.height) / 2;
+                                    label: job.status-label;
+                                    tone: job.status-tone;
+                                }
+                            }
+
+                            // Buka folder (jika sukses) | Mulai/Batal | x
+                            Rectangle {
+                                width: 96px;
+                                HorizontalLayout {
+                                    alignment: end;
+                                    padding-top: (parent.height - Theme.control-height) / 2;
+                                    padding-bottom: (parent.height - Theme.control-height) / 2;
+                                    spacing: Theme.space-xs;
+
+                                    if job.is-completed: IconButton {
+                                        icon: IconSet.FolderOpen;
+                                        label: @tr("Buka folder hasil");
+                                        tooltip-placement: TooltipPlacement.bottom-end;
+                                        clicked => { root.row-action("open-folder", job.id); }
+                                    }
+                                    if !job.is-completed && job.has-log: IconButton {
+                                        icon: IconSet.FileText;
+                                        label: @tr("Lihat log");
+                                        tooltip-placement: TooltipPlacement.bottom-end;
+                                        clicked => { root.row-action("log", job.id); }
+                                    }
+                                    if !job.is-completed: IconButton {
+                                        icon: job.is-running ? IconSet.Square : IconSet.Play;
+                                        label: job.is-running ? @tr("Batalkan") : @tr("Mulai");
+                                        tooltip-placement: TooltipPlacement.bottom-end;
+                                        clicked => { root.row-action(job.is-running ? "cancel" : "start", job.id); }
+                                    }
+                                    IconButton {
+                                        icon: IconSet.X;
+                                        label: @tr("Hapus");
+                                        tooltip-placement: TooltipPlacement.bottom-end;
+                                        clicked => { root.row-action("remove", job.id); }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            y: parent.height - Theme.border-width;
+                            width: 100%;
+                            height: Theme.border-width;
+                            background: Theme.line;
+                        }
+                    }
+                }
+
+                if root.data.advanced-open: Rectangle {
+                    width: Theme.border-width;
+                    background: Theme.line;
+                }
+                if root.data.advanced-open: ConvertAdvancedPanel {
+                    data: root.data.advanced;
+                    changed-field(k, v) => { root.advanced-changed(k, v); }
+                    pick-output-dir => { root.action("pick-output-dir"); }
+                }
+            }
+        }
+    }
+
+    if root.data.log-open: ConvertLogDialog {
+        z: 100;
+        width: 100%;
+        height: 100%;
+        title: root.data.log-title;
+        log-text: root.data.log-text;
+        close-clicked => { root.action("close-log"); }
+    }
+}

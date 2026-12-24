@@ -1,0 +1,164 @@
+// Tombol split-dropdown "Tambah file" dengan menu panah bawah untuk "Tambah folder" (Plan 15).
+import { IconSet } from "@lucide";
+import { AppIcon } from "icons.slint";
+import { Theme } from "../theme.slint";
+
+export component SplitAddButton inherits Rectangle {
+    callback add-file-clicked;
+    callback add-folder-clicked;
+
+    property <bool> menu-open: false;
+
+    z: root.menu-open ? 60 : 10;
+    height: Theme.control-height;
+    width: main-btn.preferred-width + Theme.border-width + Theme.control-height;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: Theme.radius-control;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+        background: Theme.surface;
+        clip: true;
+
+        HorizontalLayout {
+            spacing: 0px;
+            main-btn := Rectangle {
+                background: main-touch.pressed ? Theme.pressed-tint
+                    : main-touch.has-hover ? Theme.hover-tint
+                    : transparent;
+                HorizontalLayout {
+                    padding-left: Theme.space-s;
+                    padding-right: Theme.space-s;
+                    spacing: Theme.space-xs;
+                    AppIcon {
+                        y: (parent.height - self.height) / 2;
+                        icon: IconSet.FilePlus;
+                        size: Theme.icon-s;
+                        stroke: Theme.text;
+                    }
+                    Text {
+                        text: @tr("Tambah file");
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        font-weight: Theme.weight-medium;
+                        vertical-alignment: center;
+                    }
+                }
+                main-touch := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.menu-open = false;
+                        root.add-file-clicked();
+                    }
+                }
+            }
+
+            Rectangle {
+                width: Theme.border-width;
+                background: Theme.line;
+            }
+
+            Rectangle {
+                width: Theme.control-height;
+                background: arrow-touch.pressed ? Theme.pressed-tint
+                    : (arrow-touch.has-hover || root.menu-open) ? Theme.hover-tint
+                    : transparent;
+                AppIcon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    icon: IconSet.ChevronDown;
+                    size: Theme.icon-s;
+                    stroke: Theme.text;
+                }
+                arrow-touch := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.menu-open = !root.menu-open; }
+                }
+            }
+        }
+    }
+
+    if root.menu-open: Rectangle {
+        x: 0px;
+        y: parent.height + Theme.space-xs;
+        width: 152px;
+        height: Theme.control-height * 2 + Theme.space-xs * 2;
+        border-radius: Theme.radius-control;
+        background: Theme.surface-raised;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-offset-y;
+        drop-shadow-color: Theme.shadow-color;
+
+        VerticalLayout {
+            padding: Theme.space-xs;
+            spacing: 0px;
+
+            Rectangle {
+                height: Theme.control-height;
+                border-radius: Theme.radius-small;
+                background: f-touch.has-hover ? Theme.hover-tint : transparent;
+                HorizontalLayout {
+                    padding-left: Theme.space-s;
+                    padding-right: Theme.space-s;
+                    spacing: Theme.space-s;
+                    AppIcon {
+                        y: (parent.height - self.height) / 2;
+                        icon: IconSet.FilePlus;
+                        size: Theme.icon-s;
+                        stroke: Theme.text;
+                    }
+                    Text {
+                        text: @tr("Tambah file");
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                    }
+                }
+                f-touch := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.menu-open = false;
+                        root.add-file-clicked();
+                    }
+                }
+            }
+
+            Rectangle {
+                height: Theme.control-height;
+                border-radius: Theme.radius-small;
+                background: d-touch.has-hover ? Theme.hover-tint : transparent;
+                HorizontalLayout {
+                    padding-left: Theme.space-s;
+                    padding-right: Theme.space-s;
+                    spacing: Theme.space-s;
+                    AppIcon {
+                        y: (parent.height - self.height) / 2;
+                        icon: IconSet.FolderPlus;
+                        size: Theme.icon-s;
+                        stroke: Theme.text;
+                    }
+                    Text {
+                        text: @tr("Tambah folder");
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                    }
+                }
+                d-touch := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.menu-open = false;
+                        root.add-folder-clicked();
+                    }
+                }
+            }
+        }
+    }
+}

@@ -94,9 +94,9 @@ pub fn resolve_video_encoder(sw_codec: &str, hw: HwEncoder) -> String {
         ("libx265", HwEncoder::Nvenc) => "hevc_nvenc".into(),
         ("libx265", HwEncoder::Amf) => "hevc_amf".into(),
         ("libx265", HwEncoder::Qsv) => "hevc_qsv".into(),
-        ("libsvtav1", HwEncoder::Nvenc) => "av1_nvenc".into(),
-        ("libsvtav1", HwEncoder::Amf) => "av1_amf".into(),
-        ("libsvtav1", HwEncoder::Qsv) => "av1_qsv".into(),
+        ("libsvtav1" | "libaom-av1", HwEncoder::Nvenc) => "av1_nvenc".into(),
+        ("libsvtav1" | "libaom-av1", HwEncoder::Amf) => "av1_amf".into(),
+        ("libsvtav1" | "libaom-av1", HwEncoder::Qsv) => "av1_qsv".into(),
         _ => sw_codec.to_string(),
     }
 }
@@ -213,6 +213,10 @@ fn append_transcode_args(args: &mut Vec<String>, req: &ConvertRequest) {
     if let Some(q) = p.image_quality {
         args.push("-q:v".into());
         args.push(q.clamp(1, 100).to_string());
+    }
+    if ffmpeg_muxer_for_container(&p.container) == Some("image2") {
+        args.push("-frames:v".into());
+        args.push("1".into());
     }
 }
 

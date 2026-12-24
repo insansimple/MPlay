@@ -29,7 +29,8 @@ use crate::{
 };
 
 use super::{
-    AppState, audio_view, image_view, playback, shell, stream_view, video_settings, video_view,
+    AppState, audio_view, convert_view, image_view, playback, shell, stream_view, video_settings,
+    video_view,
 };
 
 const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt", "ass", "ssa", "sub", "idx"];
@@ -44,6 +45,9 @@ pub struct PendingDialogs {
     picked_subtitle: Arc<Mutex<Option<PathBuf>>>,
     picked_queue_files: Arc<Mutex<Option<Vec<PathBuf>>>>,
     picked_stream_file: Arc<Mutex<Option<PathBuf>>>,
+    picked_convert_files: Arc<Mutex<Option<Vec<PathBuf>>>>,
+    picked_convert_folder: Arc<Mutex<Option<PathBuf>>>,
+    picked_output_dir: Arc<Mutex<Option<PathBuf>>>,
 }
 
 impl PendingDialogs {
@@ -136,6 +140,60 @@ pub fn pick_epg_async(state: &Rc<RefCell<AppState>>) {
     pick_stream_file_async(state, "Pilih berkas EPG XMLTV", "XMLTV", EPG_EXTENSIONS);
 }
 
+pub fn pick_convert_files_async(state: &Rc<RefCell<AppState>>) {
+    let dialogs = state.borrow().pending_dialogs.clone();
+    if !dialogs.try_begin() {
+        return;
+    }
+    let slot = Arc::clone(&dialogs.picked_convert_files);
+    let open_flag = Arc::clone(&dialogs.dialog_open);
+    thread::spawn(move || {
+        let all_exts = all_supported_extensions();
+        if let Some(files) = rfd::FileDialog::new()
+            .set_title("Pilih berkas untuk dikonversi")
+            .add_filter("Semua media", &all_exts)
+            .pick_files()
+            && let Ok(mut g) = slot.lock()
+        {
+            *g = Some(files);
+        }
+        open_flag.store(false, Ordering::SeqCst);
+    });
+}
+
+pub fn pick_convert_folder_async(state: &Rc<RefCell<AppState>>) {
+    pick_folder_into(state, "Pilih folder media", |d| {
+        Arc::clone(&d.picked_convert_folder)
+    });
+}
+
+pub fn pick_output_dir_async(state: &Rc<RefCell<AppState>>) {
+    pick_folder_into(state, "Pilih folder hasil konversi", |d| {
+        Arc::clone(&d.picked_output_dir)
+    });
+}
+
+fn pick_folder_into(
+    state: &Rc<RefCell<AppState>>,
+    title: &'static str,
+    slot_fn: impl FnOnce(&PendingDialogs) -> Arc<Mutex<Option<PathBuf>>>,
+) {
+    let dialogs = state.borrow().pending_dialogs.clone();
+    if !dialogs.try_begin() {
+        return;
+    }
+    let slot = slot_fn(&dialogs);
+    let open_flag = Arc::clone(&dialogs.dialog_open);
+    thread::spawn(move || {
+        if let Some(dir) = rfd::FileDialog::new().set_title(title).pick_folder()
+            && let Ok(mut g) = slot.lock()
+        {
+            *g = Some(dir);
+        }
+        open_flag.store(false, Ordering::SeqCst);
+    });
+}
+
 fn pick_stream_file_async(
     state: &Rc<RefCell<AppState>>,
     title: &'static str,
@@ -163,7 +221,7 @@ fn pick_stream_file_async(
 }
 
 pub fn drain_pending_dialogs(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
-    let (media, subtitle, queue_files, stream_file) = {
+    let (media, subtitle, queue_files, stream_file, conv_files, conv_folder, out_dir) = {
         let dialogs = &state.borrow().pending_dialogs;
         let media = dialogs.picked_media.lock().ok().and_then(|mut g| g.take());
         let subtitle = dialogs
@@ -181,7 +239,30 @@ pub fn drain_pending_dialogs(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
             .lock()
             .ok()
             .and_then(|mut g| g.take());
-        (media, subtitle, queue_files, stream_file)
+        let conv_files = dialogs
+            .picked_convert_files
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take());
+        let conv_folder = dialogs
+            .picked_convert_folder
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take());
+        let out_dir = dialogs
+            .picked_output_dir
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take());
+        (
+            media,
+            subtitle,
+            queue_files,
+            stream_file,
+            conv_files,
+            conv_folder,
+            out_dir,
+        )
     };
 
     if let Some(path) = media {
@@ -196,6 +277,15 @@ pub fn drain_pending_dialogs(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     }
     if let Some(path) = stream_file {
         stream_view::set_dialog_picked_path(ui, &path);
+    }
+    if let Some(files) = conv_files {
+        convert_view::enqueue_paths(ui, state, files);
+    }
+    if let Some(folder) = conv_folder {
+        convert_view::enqueue_folder(ui, state, &folder);
+    }
+    if let Some(dir) = out_dir {
+        convert_view::set_output_dir(ui, state, dir);
     }
 }
 
