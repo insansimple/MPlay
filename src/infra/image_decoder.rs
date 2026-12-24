@@ -9,6 +9,7 @@ use std::{
     fs::{self, File},
     io::BufReader,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
 };
 
 use exif::{In, Reader, Tag};
@@ -55,17 +56,16 @@ pub fn decode_image_file(path: &Path) -> Result<DecodedImage, ImageError> {
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if matches!(
-        ext.as_str(),
-        "heic" | "heif" | "cr2" | "nef" | "arw" | "dng" | "psd"
-    ) {
+    if matches!(ext.as_str(), "cr2" | "nef" | "arw" | "dng" | "psd") {
         return Err(ImageError::UnsupportedFormat(format!(
-            "format .{ext} memerlukan decoder tambahan atau sidecar FFmpeg (disiapkan di Plan 14)"
+            "format .{ext} belum didukung secara langsung"
         )));
     }
 
     let img = if ext == "jxl" {
         decode_jxl_image(path)?
+    } else if matches!(ext.as_str(), "heic" | "heif") {
+        decode_heic_via_ffmpeg(path, &ext)?
     } else {
         ImageReader::open(path)
             .map_err(|err| ImageError::DecodeFailed(err.to_string()))?
@@ -117,10 +117,7 @@ pub fn decode_thumbnail_rgba(path: &Path, max_edge: u32) -> Option<(u32, u32, Ve
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if matches!(
-        ext.as_str(),
-        "heic" | "heif" | "cr2" | "nef" | "arw" | "dng" | "psd" | "svg"
-    ) {
+    if matches!(ext.as_str(), "cr2" | "nef" | "arw" | "dng" | "psd" | "svg") {
         return None;
     }
     let meta = fs::metadata(path).ok()?;
@@ -129,6 +126,8 @@ pub fn decode_thumbnail_rgba(path: &Path, max_edge: u32) -> Option<(u32, u32, Ve
     }
     let img = if ext == "jxl" {
         decode_jxl_image(path).ok()?
+    } else if matches!(ext.as_str(), "heic" | "heif") {
+        decode_heic_via_ffmpeg(path, &ext).ok()?
     } else {
         ImageReader::open(path)
             .ok()?
@@ -167,6 +166,44 @@ fn decode_jxl_image(path: &Path) -> Result<DynamicImage, ImageError> {
         .map_err(|err| ImageError::DecodeFailed(format!("JXL: {err}")))?;
     DynamicImage::from_decoder(decoder)
         .map_err(|err| ImageError::DecodeFailed(format!("JXL: {err}")))
+}
+
+fn decode_heic_via_ffmpeg(path: &Path, ext: &str) -> Result<DynamicImage, ImageError> {
+    let paths = super::ffmpeg::locate_ffmpeg_paths(None).map_err(|_| {
+        ImageError::UnsupportedFormat(format!(
+            "format .{ext} memerlukan binary ffmpeg di vendor/ffmpeg atau PATH"
+        ))
+    })?;
+    let mut cmd = Command::new(&paths.ffmpeg);
+    cmd.args(["-hide_banner", "-loglevel", "error", "-i"])
+        .arg(path)
+        .args([
+            "-frames:v",
+            "1",
+            "-f",
+            "image2pipe",
+            "-vcodec",
+            "png",
+            "pipe:1",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    super::ffmpeg::configure_command(&mut cmd, true);
+
+    let out = cmd
+        .output()
+        .map_err(|err| ImageError::DecodeFailed(format!("HEIC/FFmpeg: {err}")))?;
+    if !out.status.success() || out.stdout.is_empty() {
+        let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        let detail = if msg.is_empty() {
+            "gagal men-decode berkas HEIC/HEIF".into()
+        } else {
+            msg
+        };
+        return Err(ImageError::DecodeFailed(detail));
+    }
+    image::load_from_memory_with_format(&out.stdout, image::ImageFormat::Png)
+        .map_err(|err| ImageError::DecodeFailed(format!("HEIC/PNG: {err}")))
 }
 
 fn read_exif_summary(path: &Path) -> Option<ExifSummary> {
@@ -299,7 +336,7 @@ mod tests {
         fs::write(&heic, b"fake").unwrap();
         assert!(matches!(
             decode_image_file(&heic),
-            Err(ImageError::UnsupportedFormat(_))
+            Err(ImageError::DecodeFailed(_) | ImageError::UnsupportedFormat(_))
         ));
 
         let _ = fs::remove_dir_all(&dir);
