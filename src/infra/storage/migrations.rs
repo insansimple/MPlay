@@ -10,10 +10,11 @@ struct Migration {
     sql: &'static str,
 }
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "initial_schema",
-    sql: r#"
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "initial_schema",
+        sql: r#"
         CREATE TABLE IF NOT EXISTS media_history (
             id               INTEGER PRIMARY KEY AUTOINCREMENT,
             path_or_url      TEXT NOT NULL UNIQUE,
@@ -136,7 +137,32 @@ const MIGRATIONS: &[Migration] = &[Migration {
         CREATE INDEX IF NOT EXISTS idx_epg_tvg_start
             ON epg_programs(tvg_id, start_ts);
     "#,
-}];
+    },
+    Migration {
+        version: 2,
+        name: "allow_document_media_type",
+        sql: r#"
+        CREATE TABLE media_history_v2 (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            path_or_url      TEXT NOT NULL UNIQUE,
+            media_type       TEXT NOT NULL CHECK (media_type IN ('video', 'audio', 'image', 'stream', 'document')),
+            title            TEXT NOT NULL,
+            last_position_ms INTEGER NOT NULL DEFAULT 0 CHECK (last_position_ms >= 0),
+            duration_ms      INTEGER NOT NULL DEFAULT 0 CHECK (duration_ms >= 0),
+            play_count       INTEGER NOT NULL DEFAULT 1 CHECK (play_count >= 1),
+            last_played_at   INTEGER NOT NULL
+        );
+        INSERT INTO media_history_v2
+            (id, path_or_url, media_type, title, last_position_ms, duration_ms, play_count, last_played_at)
+        SELECT id, path_or_url, media_type, title, last_position_ms, duration_ms, play_count, last_played_at
+        FROM media_history;
+        DROP TABLE media_history;
+        ALTER TABLE media_history_v2 RENAME TO media_history;
+        CREATE INDEX IF NOT EXISTS idx_media_history_last_played
+            ON media_history(last_played_at DESC);
+    "#,
+    },
+];
 
 pub(super) fn run_migrations(conn: &mut Connection) -> Result<(), StorageError> {
     conn.execute_batch(
@@ -243,5 +269,26 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM playlists", [], |r| r.get(0))
             .unwrap();
         assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn allows_document_media_type_in_history() {
+        let db = Database::open_in_memory().unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO media_history (path_or_url, media_type, title, last_position_ms, duration_ms, play_count, last_played_at)
+                 VALUES ('doc.pdf', 'document', 'Doc', 4, 12, 1, 100)",
+                [],
+            )
+            .unwrap();
+        let saved: String = db
+            .conn()
+            .query_row(
+                "SELECT media_type FROM media_history WHERE path_or_url = 'doc.pdf'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(saved, "document");
     }
 }

@@ -46,6 +46,11 @@ pub fn wire_shortcuts(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
         {
             return true;
         }
+        if page == crate::domain::storage::ActivePageKind::DocumentViewer
+            && handle_document_shortcut(&win, key, ctrl)
+        {
+            return true;
+        }
         let Some(cmd) = resolve_shortcut(page, ShortcutInput { key, ctrl }) else {
             return false;
         };
@@ -99,6 +104,39 @@ fn handle_subtitle_shortcut(
     }
 }
 
+fn handle_document_shortcut(ui: &MainWindow, key: ShortcutKey, ctrl: bool) -> bool {
+    match (ctrl, key) {
+        (false, ShortcutKey::Left | ShortcutKey::Up | ShortcutKey::PageUp) => {
+            ui.invoke_document_action("prev-page".into(), "".into());
+            true
+        }
+        (
+            false,
+            ShortcutKey::Right | ShortcutKey::Down | ShortcutKey::PageDown | ShortcutKey::Space,
+        ) => {
+            ui.invoke_document_action("next-page".into(), "".into());
+            true
+        }
+        (false, ShortcutKey::Char('+' | '=')) | (true, ShortcutKey::Char('+' | '=')) => {
+            ui.invoke_document_action("zoom-in".into(), "".into());
+            true
+        }
+        (false, ShortcutKey::Char('-')) | (true, ShortcutKey::Char('-')) => {
+            ui.invoke_document_action("zoom-out".into(), "".into());
+            true
+        }
+        (true, ShortcutKey::Char('0')) => {
+            ui.invoke_document_action("fit-width".into(), "".into());
+            true
+        }
+        (true, ShortcutKey::Char('g' | 'G')) => {
+            ui.invoke_document_action("focus-page".into(), "".into());
+            true
+        }
+        _ => false,
+    }
+}
+
 fn parse_slint_key(raw: &str) -> Option<ShortcutKey> {
     if raw == " " {
         return Some(ShortcutKey::Space);
@@ -113,7 +151,13 @@ fn parse_slint_key(raw: &str) -> Option<ShortcutKey> {
     let mut chars = raw.chars();
     let ch = chars.next()?;
     if chars.next().is_none() {
-        Some(ShortcutKey::Char(ch))
+        if ch == char::from(slint::platform::Key::PageUp) {
+            Some(ShortcutKey::PageUp)
+        } else if ch == char::from(slint::platform::Key::PageDown) {
+            Some(ShortcutKey::PageDown)
+        } else {
+            Some(ShortcutKey::Char(ch))
+        }
     } else {
         None
     }

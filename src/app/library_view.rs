@@ -365,6 +365,7 @@ pub fn filter_history<'a>(
             "video" => e.media_type == MediaType::Video,
             "audio" => e.media_type == MediaType::Audio,
             "image" => e.media_type == MediaType::Image,
+            "document" => e.media_type == MediaType::Document,
             _ => true,
         })
         .filter(|e| {
@@ -376,6 +377,31 @@ pub fn filter_history<'a>(
 }
 
 fn to_history_row(e: &MediaHistoryEntry) -> HistoryItemRow {
+    if e.media_type == MediaType::Document {
+        let page = e.last_position_ms.max(1);
+        let ratio = if e.duration_ms > 0 {
+            (page as f32 / e.duration_ms as f32).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let progress_text = if e.duration_ms > 0 {
+            format!("Halaman {page} / {}", e.duration_ms)
+        } else {
+            format!("Halaman {page}")
+        };
+        return HistoryItemRow {
+            path: e.path_or_url.clone().into(),
+            title: if e.title.trim().is_empty() {
+                e.path_or_url.clone().into()
+            } else {
+                e.title.clone().into()
+            },
+            media_type: e.media_type.as_str().into(),
+            progress_text: progress_text.into(),
+            progress_ratio: ratio,
+            play_count: i32::try_from(e.play_count.max(1)).unwrap_or(i32::MAX),
+        };
+    }
     let ratio = if e.duration_ms > 0 {
         (e.last_position_ms as f32 / e.duration_ms as f32).clamp(0.0, 1.0)
     } else {

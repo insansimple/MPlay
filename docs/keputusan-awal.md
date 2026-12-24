@@ -46,3 +46,4 @@ Hasil pemeriksaan pada 23 Desember 2026:
 - `anyhow = "1.0.105"`
 - `tracing = "0.1.45"`
 - `tracing-subscriber = "0.3.24"`
+- `hayro = "0.10.0"` (`Apache-2.0 OR MIT`, pure-Rust PDF renderer tanpa sidecar biner; kompatibel GPLv3)

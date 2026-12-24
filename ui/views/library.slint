@@ -104,6 +104,12 @@ export component LibraryView inherits Rectangle {
                         primary: root.data.filter-kind == "image";
                         clicked => { root.action("filter", "image"); }
                     }
+                    ActionButton {
+                        label: @tr("PDF");
+                        quiet: root.data.filter-kind != "document";
+                        primary: root.data.filter-kind == "document";
+                        clicked => { root.action("filter", "document"); }
+                    }
                 }
 
                 Rectangle { horizontal-stretch: 1; }
@@ -217,6 +223,7 @@ export component LibraryView inherits Rectangle {
                                 icon: item.media-type == "audio" ? IconSet.Music
                                     : item.media-type == "image" ? IconSet.Image
                                     : item.media-type == "stream" ? IconSet.Radio
+                                    : item.media-type == "document" ? IconSet.FileText
                                     : IconSet.Film;
                                 size: Theme.icon-s;
                                 stroke: Theme.accent;

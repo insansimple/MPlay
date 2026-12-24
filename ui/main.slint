@@ -12,9 +12,10 @@ import { NowPlayingVideoView, VideoViewState } from "views/now_playing_video.sli
 import { AutoSubtitleData, AutoSubtitleView, CueRow, ModelItemRow, TickMark } from "views/auto_subtitle.slint";
 import { ConverterData, ConverterView, ConvertAdvancedData, ConvertJobRow } from "views/converter.slint";
 import { RadioTvData, RadioTvView, ChannelRow, EpgRow, StreamDialogMode } from "views/radio_tv.slint";
+import { DocumentData, DocumentViewerView, PdfNavRow, PdfPageRow } from "views/document_viewer.slint";
 import { SettingsData, SettingsView, ShortcutDocRow } from "views/settings.slint";
 
-export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, ModelItemRow, PlaylistSummaryRow, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, Theme, ThemeMode, TickMark, VideoViewState }
+export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, DocumentData, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, ModelItemRow, PdfNavRow, PdfPageRow, PlaylistSummaryRow, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, Theme, ThemeMode, TickMark, VideoViewState }
 
 export component MainWindow inherits Window {
     title: @tr("MPlay");
@@ -87,6 +88,11 @@ export component MainWindow inherits Window {
     in-out property <[HistoryItemRow]> library-history: [];
     in-out property <[PlaylistSummaryRow]> library-playlists: [];
     in-out property <SettingsData> app-settings;
+    in-out property <DocumentData> document;
+    in-out property <image> document-page-image;
+    in-out property <[PdfNavRow]> doc-nav-items: []; in-out property <[PdfPageRow]> doc-scroll-pages: [];
+    in-out property <length> document-page-w: 0px; in-out property <length> document-page-h: 0px;
+    in-out property <length> doc-canvas-w: 800px; in-out property <length> doc-canvas-h: 600px;
     in-out property <VideoViewState> image-view-state: VideoViewState.empty;
     in-out property <image> image-display;
     in-out property <ImageMetaUi> image-meta;
@@ -122,7 +128,8 @@ export component MainWindow inherits Window {
     callback subtitle-cue-timeline-op(int, string, float); callback subtitle-cue-action(string, int);
     callback subtitle-seek-requested(float); callback subtitle-volume-changed(int);
     callback library-action(string, string); callback library-search-changed(string);
-    callback settings-action(string, string);
+    callback settings-action(string, string); callback document-action(string, string);
+    callback doc-scroll-viewport-changed(length, length); callback doc-nav-viewport-changed(length, length);
     callback bg-job-clicked;
 
     property <bool> immersive-video: root.is-fullscreen && root.active-page == AppPage.now-playing;
@@ -138,49 +145,22 @@ export component MainWindow inherits Window {
     out property <length> video-w: viewport.width;
     out property <length> video-h: viewport.height;
 
-    callback open-media-clicked;
-    callback retry-media-clicked;
-    callback pointer-activity;
-    callback resume-accepted;
-    callback resume-dismissed;
-    callback load-subtitle-clicked;
-    callback toggle-pin-clicked;
-    callback seek-to-ratio(float);
-    callback seek-hover-ratio(float);
-    callback skip-relative(int);
-    callback speed-step-clicked(int);
-    callback toggle-settings-clicked;
-    callback cycle-hwdec;
-    callback cycle-aspect;
-    callback rotate-clicked;
-    callback toggle-loop;
-    callback cycle-ab-repeat;
-    callback cycle-sub-color;
-    callback adjust-sub-delay(int);
-    callback adjust-sub-size(int);
-    callback adjust-sub-pos(int);
-    callback adjust-audio-delay(int);
-    callback adjust-visual(string, int);
-    callback reset-visual;
-    callback screenshot-clicked(string);
-    callback image-action(string);
-    callback image-pan-delta(length, length);
-    callback filmstrip-selected(int);
-    callback queue-add-files-clicked;
-    callback queue-save-playlist-clicked;
-    callback queue-clear-clicked;
-    callback queue-toggle-shuffle;
-    callback queue-cycle-repeat;
-    callback queue-play-row(int);
-    callback queue-move-up(int);
-    callback queue-move-down(int);
-    callback queue-remove-row(int);
-    callback eq-toggle-enabled;
-    callback eq-preset-selected(string);
-    callback eq-band-changed(int, float);
-    callback eq-reset-clicked;
-    callback page-selected(AppPage);
-    callback toggle-sidebar-clicked;
+    callback open-media-clicked; callback retry-media-clicked; callback pointer-activity;
+    callback resume-accepted; callback resume-dismissed; callback load-subtitle-clicked;
+    callback toggle-pin-clicked; callback seek-to-ratio(float); callback seek-hover-ratio(float);
+    callback skip-relative(int); callback speed-step-clicked(int); callback toggle-settings-clicked;
+    callback cycle-hwdec; callback cycle-aspect; callback rotate-clicked; callback toggle-loop;
+    callback cycle-ab-repeat; callback cycle-sub-color; callback adjust-sub-delay(int);
+    callback adjust-sub-size(int); callback adjust-sub-pos(int); callback adjust-audio-delay(int);
+    callback adjust-visual(string, int); callback reset-visual; callback screenshot-clicked(string);
+    callback image-action(string); callback image-pan-delta(length, length);
+    callback filmstrip-selected(int); callback queue-add-files-clicked;
+    callback queue-save-playlist-clicked; callback queue-clear-clicked;
+    callback queue-toggle-shuffle; callback queue-cycle-repeat; callback queue-play-row(int);
+    callback queue-move-up(int); callback queue-move-down(int); callback queue-remove-row(int);
+    callback eq-toggle-enabled; callback eq-preset-selected(string);
+    callback eq-band-changed(int, float); callback eq-reset-clicked;
+    callback page-selected(AppPage); callback toggle-sidebar-clicked;
     callback theme-selected(ThemeMode);
     callback window-drag-started;
     callback window-resize-started(string);
@@ -228,6 +208,7 @@ export component MainWindow inherits Window {
                         : root.active-page == AppPage.radio-tv ? @tr("Radio & TV")
                         : root.active-page == AppPage.converter ? @tr("Konverter")
                         : root.active-page == AppPage.auto-subtitle ? @tr("Subtitle Studio")
+                        : root.active-page == AppPage.document-viewer ? (root.document.file-name != "" ? root.document.file-name : @tr("Penampil PDF"))
                         : @tr("Pengaturan");
                     open-media-clicked => { root.open-media-clicked(); }
                     theme-selected(mode) => { root.theme-selected(mode); }
@@ -437,6 +418,15 @@ export component MainWindow inherits Window {
                         cue-action(a, i) => { root.subtitle-cue-action(a, i); }
                         seek-requested(r) => { root.subtitle-seek-requested(r); } volume-changed(v) => { root.subtitle-volume-changed(v); }
                     }
+                    if root.active-page == AppPage.document-viewer: DocumentViewerView {
+                        width: 100%; height: 100%; data <=> root.document; page-image: root.document-page-image;
+                        page-image-w: root.document-page-w; page-image-h: root.document-page-h;
+                        nav-items: root.doc-nav-items; scroll-pages: root.doc-scroll-pages;
+                        canvas-w <=> root.doc-canvas-w; canvas-h <=> root.doc-canvas-h;
+                        action(a, p) => { root.document-action(a, p); }
+                        scroll-viewport-changed(y, h) => { root.doc-scroll-viewport-changed(y, h); }
+                        nav-viewport-changed(y, h) => { root.doc-nav-viewport-changed(y, h); }
+                    }
                     if root.active-page == AppPage.settings: SettingsView {
                         width: 100%; height: 100%;
                         data <=> root.app-settings;
@@ -448,31 +438,19 @@ export component MainWindow inherits Window {
 
             BottomChrome {
                 z: 20;
-                immersive-video: root.immersive-video;
-                active-page: root.active-page;
-                has-playback-media: root.has-playback-media;
-                active-media-title: root.active-media-title;
-                playing: root.playing;
-                muted: root.muted;
-                volume: root.volume;
-                time-text: root.time-text;
-                speed-text: root.speed-text;
-                progress: root.progress;
-                hover-time-text: root.hover-time-text;
-                settings-open: root.settings-open;
-                status-text: root.status-text;
-                status-tone: root.status-tone;
-                hwdec-text: root.hwdec-text;
-                prev-clicked => { root.prev-clicked(); }
-                toggle-play-clicked => { root.toggle-play-clicked(); }
-                stop-clicked => { root.stop-clicked(); }
-                next-clicked => { root.next-clicked(); }
-                toggle-mute-clicked => { root.toggle-mute-clicked(); }
-                toggle-settings-clicked => { root.toggle-settings-clicked(); }
+                immersive-video: root.immersive-video; active-page: root.active-page;
+                has-playback-media: root.has-playback-media; active-media-title: root.active-media-title;
+                playing: root.playing; muted: root.muted; volume: root.volume;
+                time-text: root.time-text; speed-text: root.speed-text;
+                progress: root.progress; hover-time-text: root.hover-time-text;
+                settings-open: root.settings-open; status-text: root.status-text;
+                status-tone: root.status-tone; hwdec-text: root.hwdec-text;
+                prev-clicked => { root.prev-clicked(); } toggle-play-clicked => { root.toggle-play-clicked(); }
+                stop-clicked => { root.stop-clicked(); } next-clicked => { root.next-clicked(); }
+                toggle-mute-clicked => { root.toggle-mute-clicked(); } toggle-settings-clicked => { root.toggle-settings-clicked(); }
                 toggle-fullscreen-clicked => { root.toggle-fullscreen-clicked(); }
                 open-now-playing-clicked => { root.page-selected(AppPage.now-playing); }
-                seek-to-ratio(r) => { root.seek-to-ratio(r); }
-                seek-hover-ratio(r) => { root.seek-hover-ratio(r); }
+                seek-to-ratio(r) => { root.seek-to-ratio(r); } seek-hover-ratio(r) => { root.seek-hover-ratio(r); }
             }
         }
     }

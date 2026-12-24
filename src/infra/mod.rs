@@ -16,6 +16,8 @@ pub mod logo_cache;
 #[allow(dead_code)]
 pub mod model_manager;
 pub mod mpv;
+pub mod pdf_renderer;
+pub mod pdf_worker;
 // Repository history & playlist disiapkan di Plan 04 dan dihubungkan penuh di Plan 07 dan 08.
 #[allow(dead_code)]
 pub mod storage;

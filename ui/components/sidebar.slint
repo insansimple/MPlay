@@ -10,6 +10,7 @@ export enum AppPage {
     radio-tv,
     converter,
     auto-subtitle,
+    document-viewer,
     settings,
 }
 
@@ -193,6 +194,13 @@ export component Sidebar inherits Rectangle {
             expanded: root.expanded;
             active: root.active-page == AppPage.auto-subtitle;
             clicked => { root.page-selected(AppPage.auto-subtitle); }
+        }
+        SidebarItem {
+            icon: IconSet.FileText;
+            label: @tr("PDF");
+            expanded: root.expanded;
+            active: root.active-page == AppPage.document-viewer;
+            clicked => { root.page-selected(AppPage.document-viewer); }
         }
 
         Rectangle { vertical-stretch: 1; }

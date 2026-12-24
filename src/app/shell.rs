@@ -389,6 +389,7 @@ pub fn page_to_ui(page: ActivePageKind) -> AppPage {
         ActivePageKind::RadioTv => AppPage::RadioTv,
         ActivePageKind::Converter => AppPage::Converter,
         ActivePageKind::AutoSubtitle => AppPage::AutoSubtitle,
+        ActivePageKind::DocumentViewer => AppPage::DocumentViewer,
         ActivePageKind::Settings => AppPage::Settings,
     }
 }
@@ -401,6 +402,7 @@ pub fn page_from_ui(page: AppPage) -> ActivePageKind {
         AppPage::RadioTv => ActivePageKind::RadioTv,
         AppPage::Converter => ActivePageKind::Converter,
         AppPage::AutoSubtitle => ActivePageKind::AutoSubtitle,
+        AppPage::DocumentViewer => ActivePageKind::DocumentViewer,
         AppPage::Settings => ActivePageKind::Settings,
     }
 }

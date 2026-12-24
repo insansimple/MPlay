@@ -1,0 +1,138 @@
+// Panel navigasi halaman PDF di sisi kiri (Plan 21): virtualized ListView & thumbnail hemat memori.
+import { ListView } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+export struct PdfNavRow {
+    page-number: int,
+    label: string,
+    thumbnail: image,
+    has-thumb: bool,
+    thumb-w: length,
+    thumb-h: length,
+    active: bool,
+}
+
+export component PdfNavPanel inherits Rectangle {
+    in property <[PdfNavRow]> items: [];
+    in property <int> current-page: 1;
+    in property <int> page-count: 0;
+    in property <int> jump-seq: 0;
+    callback page-selected(int);
+    callback close-clicked;
+    callback viewport-changed(length, length);
+
+    width: 184px;
+    background: Theme.surface;
+
+    VerticalLayout {
+        // Tajuk ringkas panel navigasi dengan tombol sembunyikan
+        Rectangle {
+            height: Theme.control-height + Theme.space-s;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-xs;
+                spacing: Theme.space-xs;
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: @tr("Halaman (") + root.page-count + ")";
+                    color: Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-body;
+                    font-weight: Theme.weight-semibold;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: IconSet.PanelLeftClose;
+                    label: @tr("Sembunyikan navigasi halaman");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.close-clicked(); }
+                }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        nav-list := ListView {
+            vertical-stretch: 1;
+            property <int> sync-seq: root.jump-seq;
+            changed sync-seq => {
+                if root.current-page >= 1 && root.current-page <= root.items.length {
+                    self.ensure-row-visible(root.current-page - 1, ScrollBehavior.instant);
+                }
+            }
+            scrolled => {
+                root.viewport-changed(self.content-y, self.visible-height);
+            }
+
+            for item in root.items: Rectangle {
+                height: 122px;
+                background: item.active ? Theme.selected-bg
+                    : row-touch.has-hover ? Theme.hover-tint
+                    : transparent;
+                animate background { duration: Theme.quick; }
+
+                row-touch := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.page-selected(item.page-number); }
+                }
+
+                VerticalLayout {
+                    padding: Theme.space-s;
+                    spacing: Theme.space-xs;
+                    alignment: center;
+
+                    Rectangle {
+                        height: 82px;
+                        border-radius: Theme.radius-small;
+                        border-width: item.active ? Theme.focus-ring-width : Theme.border-width;
+                        border-color: item.active ? Theme.accent : Theme.line;
+                        background: Theme.viewport-bg;
+
+                        Rectangle {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            width: item.thumb-w;
+                            height: item.thumb-h;
+                            background: item.has-thumb ? Theme.text-on-accent : Theme.surface;
+                            border-width: Theme.border-width;
+                            border-color: Theme.line;
+
+                            if item.has-thumb: Image {
+                                width: 100%;
+                                height: 100%;
+                                source: item.thumbnail;
+                                image-fit: contain;
+                            }
+
+                            if !item.has-thumb: Text {
+                                text: item.page-number;
+                                color: Theme.text-muted;
+                                font-family: Theme.font-mono;
+                                font-size: Theme.font-caption;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: item.label;
+                        color: item.active ? Theme.text : Theme.text-muted;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-caption;
+                        font-weight: item.active ? Theme.weight-semibold : Theme.weight-regular;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

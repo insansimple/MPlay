@@ -42,7 +42,10 @@ quick-xml = "0.43.0"
 # Client HTTP dengan timeout, batas ukuran download, dan User-Agent kustom (Plan 10 FR-STR-01/02/08).
 # Memakai native-tls (Windows SChannel) agar tidak butuh nasm/aws-lc-sys saat build.
 reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "native-tls", "charset", "gzip"] }
+# Verifikasi checksum SHA-256 model AI lokal (Plan 17).
 sha2 = "0.11.3"
+# Renderer PDF pure-Rust berlisensi MIT/Apache-2.0 tanpa sidecar DLL eksternal (Plan 21).
+hayro = "0.10.0"
 
 [build-dependencies]
 # Kompilasi berkas .slint saat build melalui build.rs (aturan design §6).
@@ -60,3 +63,33 @@ todo = "deny"
 dbg_macro = "deny"
 print_stdout = "deny"
 too_many_lines = "warn"
+
+# Aktifkan optimasi rasterizer PDF pure-Rust pada build debug (`cargo run`) agar render halaman instan.
+[profile.dev.package.hayro]
+opt-level = 3
+[profile.dev.package.hayro-interpret]
+opt-level = 3
+[profile.dev.package.hayro-syntax]
+opt-level = 3
+[profile.dev.package.hayro-font]
+opt-level = 3
+[profile.dev.package.hayro-ccitt]
+opt-level = 3
+[profile.dev.package.hayro-jbig2]
+opt-level = 3
+[profile.dev.package.hayro-jpeg2000]
+opt-level = 3
+[profile.dev.package.hayro-postscript]
+opt-level = 3
+[profile.dev.package.vello_cpu]
+opt-level = 3
+[profile.dev.package.vello_common]
+opt-level = 3
+[profile.dev.package.skrifa]
+opt-level = 3
+[profile.dev.package.pic-scale]
+opt-level = 3
+[profile.dev.package.moxcms]
+opt-level = 3
+[profile.dev.package.fearless_simd]
+opt-level = 3

@@ -19,6 +19,7 @@ pub const IMAGE_EXTENSIONS: &[&str] = &[
 ];
 
 pub const PLAYLIST_EXTENSIONS: &[&str] = &["m3u", "m3u8"];
+pub const DOCUMENT_EXTENSIONS: &[&str] = &["pdf"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MediaKind {
@@ -26,6 +27,7 @@ pub enum MediaKind {
     Audio,
     Image,
     Playlist,
+    Document,
     Unsupported,
 }
 
@@ -37,6 +39,7 @@ impl MediaKind {
             Self::Audio => "Audio",
             Self::Image => "Gambar",
             Self::Playlist => "Playlist",
+            Self::Document => "Dokumen PDF",
             Self::Unsupported => "Tidak didukung",
         }
     }
@@ -47,6 +50,7 @@ impl MediaKind {
             Self::Video | Self::Audio => Some(ActivePage::NowPlaying),
             Self::Image => Some(ActivePage::ImageViewer),
             Self::Playlist => Some(ActivePage::RadioTv),
+            Self::Document => Some(ActivePage::DocumentViewer),
             Self::Unsupported => None,
         }
     }
@@ -71,6 +75,8 @@ pub fn classify_extension(ext: &str) -> MediaKind {
         MediaKind::Image
     } else if PLAYLIST_EXTENSIONS.contains(&lower.as_str()) {
         MediaKind::Playlist
+    } else if DOCUMENT_EXTENSIONS.contains(&lower.as_str()) {
+        MediaKind::Document
     } else {
         MediaKind::Unsupported
     }
@@ -82,12 +88,14 @@ pub fn all_supported_extensions() -> Vec<&'static str> {
         VIDEO_EXTENSIONS.len()
             + AUDIO_EXTENSIONS.len()
             + IMAGE_EXTENSIONS.len()
-            + PLAYLIST_EXTENSIONS.len(),
+            + PLAYLIST_EXTENSIONS.len()
+            + DOCUMENT_EXTENSIONS.len(),
     );
     out.extend_from_slice(VIDEO_EXTENSIONS);
     out.extend_from_slice(AUDIO_EXTENSIONS);
     out.extend_from_slice(IMAGE_EXTENSIONS);
     out.extend_from_slice(PLAYLIST_EXTENSIONS);
+    out.extend_from_slice(DOCUMENT_EXTENSIONS);
     out
 }
 
@@ -99,6 +107,8 @@ pub enum ShortcutKey {
     Right,
     Up,
     Down,
+    PageUp,
+    PageDown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,9 +199,11 @@ mod tests {
     fn handles_missing_and_unsupported_extensions() {
         assert_eq!(classify_path(Path::new("README")), MediaKind::Unsupported);
         assert_eq!(
-            classify_path(Path::new("dokumen.pdf")),
+            classify_path(Path::new("arsip.zip")),
             MediaKind::Unsupported
         );
+        assert_eq!(classify_path(Path::new("dokumen.pdf")), MediaKind::Document);
+        assert_eq!(classify_path(Path::new("LAPORAN.PDF")), MediaKind::Document);
         assert_eq!(classify_path(Path::new("clip.MKV")), MediaKind::Video);
         assert_eq!(MediaKind::Video.target_page(), Some(ActivePage::NowPlaying));
         assert_eq!(
@@ -199,6 +211,10 @@ mod tests {
             Some(ActivePage::ImageViewer)
         );
         assert_eq!(MediaKind::Playlist.target_page(), Some(ActivePage::RadioTv));
+        assert_eq!(
+            MediaKind::Document.target_page(),
+            Some(ActivePage::DocumentViewer)
+        );
         assert_eq!(MediaKind::Unsupported.target_page(), None);
     }
 

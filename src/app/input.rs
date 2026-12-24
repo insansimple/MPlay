@@ -20,8 +20,8 @@ use slint::{
 use crate::{
     domain::{
         media_kind::{
-            AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MediaKind, PLAYLIST_EXTENSIONS, VIDEO_EXTENSIONS,
-            all_supported_extensions, classify_path,
+            AUDIO_EXTENSIONS, DOCUMENT_EXTENSIONS, IMAGE_EXTENSIONS, MediaKind,
+            PLAYLIST_EXTENSIONS, VIDEO_EXTENSIONS, all_supported_extensions, classify_path,
         },
         playback::PlaybackEngine,
     },
@@ -29,8 +29,8 @@ use crate::{
 };
 
 use super::{
-    AppState, audio_view, convert_view, image_view, playback, shell, stream_view, subtitle_dialogs,
-    video_settings, video_view,
+    AppState, audio_view, convert_view, document_view, image_view, playback, shell, stream_view,
+    subtitle_dialogs, video_settings, video_view,
 };
 
 const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt", "ass", "ssa", "sub", "idx"];
@@ -81,6 +81,7 @@ pub fn pick_and_open_media(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
             .add_filter("Video", VIDEO_EXTENSIONS)
             .add_filter("Audio", AUDIO_EXTENSIONS)
             .add_filter("Gambar", IMAGE_EXTENSIONS)
+            .add_filter("Dokumen PDF", DOCUMENT_EXTENSIONS)
             .add_filter("Playlist", PLAYLIST_EXTENSIONS)
             .pick_file();
         if let Some(path) = picked
@@ -153,6 +154,16 @@ pub fn pick_epg_async(state: &Rc<RefCell<AppState>>) {
         "XMLTV",
         EPG_EXTENSIONS,
         |d| Arc::clone(&d.picked_stream_file),
+    );
+}
+
+pub fn pick_document_async(state: &Rc<RefCell<AppState>>) {
+    pick_file_into(
+        state,
+        "Pilih dokumen PDF",
+        "Dokumen PDF",
+        DOCUMENT_EXTENSIONS,
+        |d| Arc::clone(&d.picked_media),
     );
 }
 
@@ -327,6 +338,9 @@ pub fn open_media_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: Pat
     } else if kind == MediaKind::Playlist {
         drop(st);
         stream_view::import_local_m3u(ui, state, &path);
+    } else if kind == MediaKind::Document {
+        drop(st);
+        document_view::open_document(ui, state, &path, None);
     } else {
         shell::set_status(
             ui,

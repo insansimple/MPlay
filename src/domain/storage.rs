@@ -45,6 +45,7 @@ pub enum ActivePageKind {
     RadioTv,
     Converter,
     AutoSubtitle,
+    DocumentViewer,
     Settings,
 }
 
@@ -141,6 +142,7 @@ pub enum MediaType {
     Audio,
     Image,
     Stream,
+    Document,
 }
 
 impl MediaType {
@@ -151,6 +153,7 @@ impl MediaType {
             Self::Audio => "audio",
             Self::Image => "image",
             Self::Stream => "stream",
+            Self::Document => "document",
         }
     }
 
@@ -160,6 +163,7 @@ impl MediaType {
             "audio" => Ok(Self::Audio),
             "image" => Ok(Self::Image),
             "stream" => Ok(Self::Stream),
+            "document" => Ok(Self::Document),
             other => Err(StorageError::InvalidData(format!(
                 "tipe media tidak dikenal: {other}"
             ))),

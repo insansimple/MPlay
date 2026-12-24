@@ -82,6 +82,7 @@ impl<E: PlaybackEngine> PlaybackController<E> {
         self.last_media_type = match kind {
             MediaKind::Audio => MediaType::Audio,
             MediaKind::Image => MediaType::Image,
+            MediaKind::Document => MediaType::Document,
             MediaKind::Playlist => MediaType::Stream,
             MediaKind::Video | MediaKind::Unsupported => MediaType::Video,
         };
@@ -128,6 +129,7 @@ pub fn start_ui_sync_timer(ui: &MainWindow, state: &Rc<RefCell<super::AppState>>
                 return;
             };
             super::input::drain_pending_dialogs(&win, &state_ref);
+            super::document_view::drain_document_updates(&win, &state_ref);
             super::library_view::drain_library_updates(&win, &state_ref);
             super::settings_view::drain_settings_updates(&win, &state_ref);
             super::stream_view::drain_stream_updates(&win, &state_ref);
