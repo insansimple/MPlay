@@ -59,10 +59,12 @@ pub fn open_media_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: Pat
         .unwrap_or("Media")
         .to_string();
 
-    ui.set_has_active_media(true);
-    ui.set_active_media_title(display_name.clone().into());
-    ui.set_resume_available(false);
-    ui.set_error_detail("".into());
+    if matches!(kind, MediaKind::Video | MediaKind::Audio) {
+        ui.set_has_active_media(true);
+        ui.set_active_media_title(display_name.clone().into());
+        ui.set_resume_available(false);
+        ui.set_error_detail("".into());
+    }
     shell::apply_page(ui, target_page);
 
     let mut st = state.borrow_mut();

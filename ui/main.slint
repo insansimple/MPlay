@@ -190,7 +190,7 @@ export component MainWindow inherits Window {
                 z: 20;
                 theme-mode: Theme.mode;
                 is-maximized: root.is-maximized;
-                context-title: root.has-active-media && root.active-page == AppPage.now-playing
+                context-title: root.has-playback-media && root.active-page == AppPage.now-playing
                     ? root.active-media-title
                     : root.active-page == AppPage.now-playing ? @tr("Belum ada media dibuka")
                     : root.active-page == AppPage.library ? @tr("Pustaka")
@@ -409,8 +409,8 @@ export component MainWindow inherits Window {
             if !root.immersive-video && (root.active-page == AppPage.now-playing || root.has-playback-media): MiniPlayer {
                 z: 20;
                 compact-mode: root.active-page != AppPage.now-playing;
-                has-media: root.has-active-media;
-                media-title: root.active-media-title;
+                has-media: root.has-playback-media;
+                media-title: root.has-playback-media ? root.active-media-title : "";
                 playing: root.playing;
                 muted: root.muted;
                 volume: root.volume;
