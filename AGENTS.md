@@ -11,3 +11,9 @@ Setiap AI agent yang bekerja di proyek ini WAJIB membaca dan mematuhi aturan ber
 - DILARANG melompat ke plan selanjutnya jika masih ada checkbox `[ ]` yang tertunda.
 - DILARANG mencentang checkbox tanpa bukti eksekusi/verifikasi nyata. Jika suatu pengujian tidak dapat dijalankan otomatis oleh agent (mis. cek visual langsung, perangkat fisik, multi-monitor, atau input manual), agent HARUS menjalankannya sejauh yang dimungkinkan lalu meminta konfirmasi/bantuan pengguna hingga seluruh checklist benar-benar selesai.
 - Status plan di `plans/00.plan00-indeks_roadmap.md` hanya boleh diubah menjadi `Selesai` ketika **seluruh** checkbox di file plan terkait sudah `[x]`.
+
+## Commit & Push per Plan (Wajib)
+
+- Setiap kali seluruh checklist pada suatu plan sudah terisi (`[x]`) dan statusnya diubah menjadi `Selesai` di `plans/00.plan00-indeks_roadmap.md`, agent WAJIB segera melakukan **commit** dengan pesan yang jelas dan ringkas (mis. `feat(plan-10): ...`), lalu menjalankan **push** ke remote.
+- Pastikan tidak ada berkas sementara, rahasia, artifact build (`/target/`), binary sidecar (`/vendor/*`), atau sampel media lokal (`/video_samples/`, `/sound_samples/`) yang ikut ter-commit.
+- Jika repositori belum memiliki remote (`git remote -v` kosong), lakukan `git commit` lokal dan laporkan dengan jelas kepada pengguna bahwa `git push` menunggu konfigurasi remote.
