@@ -1,0 +1,98 @@
+//! Model domain murni untuk modul Auto Subtitle (Plan 16): tanpa `whisper-rs`, `reqwest`, SQLite, atau Slint.
+
+pub mod cleanup;
+pub mod editor;
+pub mod engine;
+pub mod format;
+pub mod model_catalog;
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubtitleCue {
+    pub index: usize,
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubtitleDocument {
+    pub cues: Vec<SubtitleCue>,
+}
+
+impl SubtitleDocument {
+    #[must_use]
+    pub fn new(mut cues: Vec<SubtitleCue>) -> Self {
+        editor::reindex_cues(&mut cues);
+        Self { cues }
+    }
+
+    pub fn validate(&self) -> Result<(), SubtitleError> {
+        format::validate_monotonic(&self.cues)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SubtitleFormat {
+    Srt,
+    Vtt,
+    Txt,
+    Ass,
+}
+
+impl SubtitleFormat {
+    #[must_use]
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Srt => "srt",
+            Self::Vtt => "vtt",
+            Self::Txt => "txt",
+            Self::Ass => "ass",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum SubtitleTask {
+    #[default]
+    Transcribe,
+    TranslateToEnglish,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ComputeBackend {
+    #[default]
+    Auto,
+    Gpu,
+    Cpu {
+        threads: u16,
+    },
+}
+
+#[derive(Debug, Error, Clone, PartialEq, Eq)]
+pub enum SubtitleError {
+    #[error("format timestamp subtitle tidak valid: {0}")]
+    InvalidTimestamp(String),
+    #[error("rentang waktu segmen tidak valid pada cue #{index}: {start_ms}ms >= {end_ms}ms")]
+    InvalidRange {
+        index: usize,
+        start_ms: u64,
+        end_ms: u64,
+    },
+    #[error(
+        "urutan timestamp tidak monotonik pada cue #{index}: mulai {start_ms}ms < akhir sebelumnya {prev_end_ms}ms"
+    )]
+    NonMonotonic {
+        index: usize,
+        start_ms: u64,
+        prev_end_ms: u64,
+    },
+    #[error("indeks segmen di luar batas: {0}")]
+    InvalidIndex(usize),
+    #[error("format subtitle rusak: {0}")]
+    Malformed(String),
+    #[error("operasi edit segmen tidak valid: {0}")]
+    InvalidEdit(String),
+}
