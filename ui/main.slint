@@ -194,7 +194,7 @@ export component MainWindow inherits Window {
                     ? root.active-media-title
                     : root.active-page == AppPage.now-playing ? @tr("Belum ada media dibuka")
                     : root.active-page == AppPage.library ? @tr("Pustaka")
-                    : root.active-page == AppPage.image-viewer ? @tr("Penampil Gambar")
+                    : root.active-page == AppPage.image-viewer ? (root.image-meta.file-name != "" ? root.image-meta.file-name : @tr("Penampil Gambar"))
                     : root.active-page == AppPage.radio-tv ? @tr("Radio & TV")
                     : root.active-page == AppPage.converter ? @tr("Konverter")
                     : root.active-page == AppPage.auto-subtitle ? @tr("Auto Subtitle")
