@@ -37,6 +37,11 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 kamadak-exif = "0.6.2"
 # Decoder JPEG XL (.jxl) pure Rust tanpa ketergantungan FFmpeg/libjxl (Plan 09 FR-IMG-01).
 jxl-oxide = { version = "0.12.6", features = ["image"] }
+# Parser XMLTV streaming hemat memori untuk EPG Radio & TV (Plan 10 FR-STR-05).
+quick-xml = "0.43.0"
+# Client HTTP dengan timeout, batas ukuran download, dan User-Agent kustom (Plan 10 FR-STR-01/02/08).
+# Memakai native-tls (Windows SChannel) agar tidak butuh nasm/aws-lc-sys saat build.
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "native-tls", "charset", "gzip"] }
 
 [build-dependencies]
 # Kompilasi berkas .slint saat build melalui build.rs (aturan design §6).
