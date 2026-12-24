@@ -4,21 +4,21 @@ use std::path::Path;
 
 pub use crate::domain::storage::ActivePageKind as ActivePage;
 
-const VIDEO_EXTENSIONS: &[&str] = &[
+pub const VIDEO_EXTENSIONS: &[&str] = &[
     "mp4", "mkv", "webm", "avi", "mov", "flv", "wmv", "ts", "m2ts", "ogv",
 ];
 
-const AUDIO_EXTENSIONS: &[&str] = &[
+pub const AUDIO_EXTENSIONS: &[&str] = &[
     "mp3", "flac", "wav", "aac", "m4a", "ogg", "opus", "alac", "wma", "ape", "aiff", "mka",
 ];
 
 // Termasuk format profesional PSD, EXR, dan HDR sesuai docs/keputusan-awal.md (#4).
-const IMAGE_EXTENSIONS: &[&str] = &[
+pub const IMAGE_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "webp", "gif", "bmp", "tiff", "tif", "ico", "avif", "heic", "heif",
     "jxl", "svg", "cr2", "nef", "arw", "dng", "psd", "exr", "hdr",
 ];
 
-const PLAYLIST_EXTENSIONS: &[&str] = &["m3u", "m3u8"];
+pub const PLAYLIST_EXTENSIONS: &[&str] = &["m3u", "m3u8"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MediaKind {

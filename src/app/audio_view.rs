@@ -28,10 +28,6 @@ use super::{AppState, audio_eq, audio_playlist, shell};
 
 pub use audio_playlist::drain_loaded_queue;
 
-const AUDIO_FILTER_EXTS: &[&str] = &[
-    "mp3", "flac", "wav", "aac", "m4a", "ogg", "opus", "alac", "wma", "ape", "aiff", "mka",
-];
-
 static NEXT_TEMP_ID: AtomicI64 = AtomicI64::new(1);
 
 pub struct AudioUiState {
@@ -177,24 +173,10 @@ fn wire_queue_actions(
     audio: &Rc<RefCell<AudioUiState>>,
 ) {
     let weak = ui.as_weak();
-    let aud = Rc::clone(audio);
+    let st = Rc::clone(state);
     ui.on_queue_add_files_clicked(move || {
-        if weak.upgrade().is_none() {
-            return;
-        }
-        let Some(files) = rfd::FileDialog::new()
-            .set_title("Tambah lagu ke antrian")
-            .add_filter("Audio", AUDIO_FILTER_EXTS)
-            .pick_files()
-        else {
-            return;
-        };
-        let mut a = aud.borrow_mut();
-        for path in files {
-            let it = make_queue_item(&path);
-            let is_active = a.queue.is_empty();
-            a.queue.push(it.clone());
-            a.queue_model.push(to_queue_row(&it, is_active));
+        if weak.upgrade().is_some() {
+            super::input::pick_audio_files_async(&st);
         }
     });
 
@@ -356,6 +338,16 @@ fn apply_queue_selection(
         } else {
             load_metadata_async(ui, &item.path);
         }
+    }
+}
+
+pub fn append_queue_files(audio: &Rc<RefCell<AudioUiState>>, files: Vec<std::path::PathBuf>) {
+    let mut a = audio.borrow_mut();
+    for path in files {
+        let it = make_queue_item(&path);
+        let is_active = a.queue.is_empty();
+        a.queue.push(it.clone());
+        a.queue_model.push(to_queue_row(&it, is_active));
     }
 }
 

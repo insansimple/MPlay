@@ -192,17 +192,10 @@ pub fn wire_mpv_rendering(
     }
 }
 
-pub fn start_ui_sync_timer(
-    ui: &MainWindow,
-    engine: &Rc<RefCell<PlaybackController<MpvEngine>>>,
-    storage: &Rc<StorageWorker>,
-    audio_ui: &Rc<RefCell<super::audio_view::AudioUiState>>,
-) -> Timer {
+pub fn start_ui_sync_timer(ui: &MainWindow, state: &Rc<RefCell<super::AppState>>) -> Timer {
     let timer = Timer::default();
     let weak = ui.as_weak();
-    let engine_ref = Rc::clone(engine);
-    let storage_ref = Rc::clone(storage);
-    let audio_ref = Rc::clone(audio_ui);
+    let state_ref = Rc::clone(state);
 
     timer.start(
         TimerMode::Repeated,
@@ -210,6 +203,16 @@ pub fn start_ui_sync_timer(
         move || {
             let Some(win) = weak.upgrade() else {
                 return;
+            };
+            super::input::drain_pending_dialogs(&win, &state_ref);
+
+            let (engine_ref, storage_ref, audio_ref) = {
+                let st = state_ref.borrow();
+                (
+                    Rc::clone(&st.playback),
+                    Rc::clone(&st.storage),
+                    Rc::clone(&st.audio_ui),
+                )
             };
             super::audio_view::drain_loaded_queue(&audio_ref);
             let (snap, resume_entry, transient) = {

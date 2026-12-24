@@ -37,6 +37,7 @@ pub struct AppState {
     pub video_ui: Rc<RefCell<VideoUiState>>,
     pub audio_ui: Rc<RefCell<AudioUiState>>,
     pub image_ui: Rc<RefCell<ImageUiState>>,
+    pub pending_dialogs: input::PendingDialogs,
     pub active_media_path: Option<PathBuf>,
 }
 
@@ -76,6 +77,7 @@ pub fn wire(ui: &MainWindow, settings: AppSettings, storage: StorageWorker) -> A
         video_ui: Rc::clone(&video_ui),
         audio_ui: Rc::clone(&audio_ui),
         image_ui: Rc::clone(&image_ui),
+        pending_dialogs: input::PendingDialogs::default(),
         active_media_path: None,
     }));
 
@@ -93,7 +95,7 @@ pub fn wire(ui: &MainWindow, settings: AppSettings, storage: StorageWorker) -> A
         input::open_media_path(ui, &state, cli_path);
     }
 
-    let sync_timer = playback::start_ui_sync_timer(ui, &playback, &storage, &audio_ui);
+    let sync_timer = playback::start_ui_sync_timer(ui, &state);
     AppHandles {
         _sync_timer: sync_timer,
     }

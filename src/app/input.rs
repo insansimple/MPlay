@@ -1,6 +1,16 @@
 //! Input universal (FR-UNI-01 & FR-UNI-02): argumen CLI, dialog berkas native, dan drag-and-drop OS.
 
-use std::{cell::RefCell, env, path::PathBuf, rc::Rc};
+use std::{
+    cell::RefCell,
+    env,
+    path::PathBuf,
+    rc::Rc,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+};
 
 use slint::{
     ComponentHandle,
@@ -9,27 +19,137 @@ use slint::{
 
 use crate::{
     domain::{
-        media_kind::{MediaKind, all_supported_extensions, classify_path},
+        media_kind::{
+            AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MediaKind, PLAYLIST_EXTENSIONS, VIDEO_EXTENSIONS,
+            all_supported_extensions, classify_path,
+        },
         playback::PlaybackEngine,
     },
     ui::{MainWindow, StatusTone},
 };
 
-use super::{AppState, audio_view, image_view, playback, shell, video_view};
+use super::{AppState, audio_view, image_view, playback, shell, video_settings, video_view};
+
+const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt", "ass", "ssa", "sub", "idx"];
+
+/// Menampung hasil dialog berkas native yang dijalankan di thread terpisah agar tidak
+/// bentrok dengan message loop COM/STA saat `libmpv` aktif memutar media.
+#[derive(Clone, Default)]
+pub struct PendingDialogs {
+    dialog_open: Arc<AtomicBool>,
+    picked_media: Arc<Mutex<Option<PathBuf>>>,
+    picked_subtitle: Arc<Mutex<Option<PathBuf>>>,
+    picked_queue_files: Arc<Mutex<Option<Vec<PathBuf>>>>,
+}
+
+impl PendingDialogs {
+    fn try_begin(&self) -> bool {
+        !self.dialog_open.swap(true, Ordering::SeqCst)
+    }
+}
 
 pub fn cli_media_arg() -> Option<PathBuf> {
     env::args_os().nth(1).map(PathBuf::from)
 }
 
 pub fn pick_and_open_media(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
-    let extensions = all_supported_extensions();
-    let picked = rfd::FileDialog::new()
-        .set_title("Pilih media untuk MPlay")
-        .add_filter("Media yang didukung", &extensions)
-        .pick_file();
+    let dialogs = state.borrow().pending_dialogs.clone();
+    if !dialogs.try_begin() {
+        shell::set_status(ui, "Dialog berkas masih terbuka", StatusTone::Info);
+        return;
+    }
 
-    if let Some(path) = picked {
+    let slot = Arc::clone(&dialogs.picked_media);
+    let open_flag = Arc::clone(&dialogs.dialog_open);
+    thread::spawn(move || {
+        let all_exts = all_supported_extensions();
+        let picked = rfd::FileDialog::new()
+            .set_title("Pilih media untuk MPlay")
+            .add_filter("Semua media", &all_exts)
+            .add_filter("Video", VIDEO_EXTENSIONS)
+            .add_filter("Audio", AUDIO_EXTENSIONS)
+            .add_filter("Gambar", IMAGE_EXTENSIONS)
+            .add_filter("Playlist", PLAYLIST_EXTENSIONS)
+            .pick_file();
+        if let Some(path) = picked
+            && let Ok(mut guard) = slot.lock()
+        {
+            *guard = Some(path);
+        }
+        open_flag.store(false, Ordering::SeqCst);
+    });
+}
+
+pub fn pick_subtitle_async(state: &Rc<RefCell<AppState>>) {
+    let dialogs = state.borrow().pending_dialogs.clone();
+    if !dialogs.try_begin() {
+        return;
+    }
+
+    let slot = Arc::clone(&dialogs.picked_subtitle);
+    let open_flag = Arc::clone(&dialogs.dialog_open);
+    thread::spawn(move || {
+        let picked = rfd::FileDialog::new()
+            .set_title("Pilih berkas subtitle")
+            .add_filter("Subtitle", SUBTITLE_EXTENSIONS)
+            .pick_file();
+        if let Some(path) = picked
+            && let Ok(mut guard) = slot.lock()
+        {
+            *guard = Some(path);
+        }
+        open_flag.store(false, Ordering::SeqCst);
+    });
+}
+
+pub fn pick_audio_files_async(state: &Rc<RefCell<AppState>>) {
+    let dialogs = state.borrow().pending_dialogs.clone();
+    if !dialogs.try_begin() {
+        return;
+    }
+
+    let slot = Arc::clone(&dialogs.picked_queue_files);
+    let open_flag = Arc::clone(&dialogs.dialog_open);
+    thread::spawn(move || {
+        let picked = rfd::FileDialog::new()
+            .set_title("Tambah lagu ke antrian")
+            .add_filter("Audio", AUDIO_EXTENSIONS)
+            .pick_files();
+        if let Some(files) = picked
+            && let Ok(mut guard) = slot.lock()
+        {
+            *guard = Some(files);
+        }
+        open_flag.store(false, Ordering::SeqCst);
+    });
+}
+
+pub fn drain_pending_dialogs(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
+    let (media, subtitle, queue_files) = {
+        let dialogs = &state.borrow().pending_dialogs;
+        let media = dialogs.picked_media.lock().ok().and_then(|mut g| g.take());
+        let subtitle = dialogs
+            .picked_subtitle
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take());
+        let queue_files = dialogs
+            .picked_queue_files
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take());
+        (media, subtitle, queue_files)
+    };
+
+    if let Some(path) = media {
         open_media_path(ui, state, path);
+    }
+    if let Some(path) = subtitle {
+        video_settings::add_subtitle_path(ui, state, path);
+    }
+    if let Some(files) = queue_files {
+        let audio = Rc::clone(&state.borrow().audio_ui);
+        audio_view::append_queue_files(&audio, files);
     }
 }
 
@@ -132,4 +252,18 @@ pub fn wire_file_drop(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
         }
         EventResult::Propagate
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pending_dialogs_guard_blocks_concurrent_open_until_reset() {
+        let dialogs = PendingDialogs::default();
+        assert!(dialogs.try_begin());
+        assert!(!dialogs.try_begin());
+        dialogs.dialog_open.store(false, Ordering::SeqCst);
+        assert!(dialogs.try_begin());
+    }
 }

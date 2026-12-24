@@ -3,6 +3,7 @@
 
 use std::{
     cell::RefCell,
+    path::PathBuf,
     rc::Rc,
     sync::{Arc, Mutex},
 };
@@ -19,7 +20,6 @@ use crate::{
 
 use super::{AppState, video_view};
 
-const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt", "ass", "ssa", "sub", "idx"];
 const ASPECT_OPTIONS: &[(&str, &str)] = &[
     ("Otomatis", "no"),
     ("16:9", "16:9"),
@@ -198,33 +198,30 @@ fn wire_load_subtitle(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let weak = ui.as_weak();
     let st = Rc::clone(state);
     ui.on_load_subtitle_clicked(move || {
-        let Some(win) = weak.upgrade() else {
-            return;
-        };
-        let picked = rfd::FileDialog::new()
-            .set_title("Pilih berkas subtitle")
-            .add_filter("Subtitle", SUBTITLE_EXTENSIONS)
-            .pick_file();
-        if let Some(path) = picked {
-            match st
-                .borrow()
-                .playback
-                .borrow_mut()
-                .send(PlaybackCommand::AddSubtitle(path.clone()))
-            {
-                Ok(()) => video_view::notify_status(
-                    &win,
-                    &st,
-                    format!(
-                        "Subtitle dimuat: {}",
-                        path.file_name().and_then(|n| n.to_str()).unwrap_or("")
-                    ),
-                    StatusTone::Ok,
-                ),
-                Err(err) => video_view::notify_status(&win, &st, err.to_string(), StatusTone::Warn),
-            }
+        if weak.upgrade().is_some() {
+            super::input::pick_subtitle_async(&st);
         }
     });
+}
+
+pub fn add_subtitle_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: PathBuf) {
+    match state
+        .borrow()
+        .playback
+        .borrow_mut()
+        .send(PlaybackCommand::AddSubtitle(path.clone()))
+    {
+        Ok(()) => video_view::notify_status(
+            ui,
+            state,
+            format!(
+                "Subtitle dimuat: {}",
+                path.file_name().and_then(|n| n.to_str()).unwrap_or("")
+            ),
+            StatusTone::Ok,
+        ),
+        Err(err) => video_view::notify_status(ui, state, err.to_string(), StatusTone::Warn),
+    }
 }
 
 fn wire_subtitle_options(
