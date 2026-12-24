@@ -4,6 +4,7 @@ mod history_repo;
 mod migrations;
 mod playlist_repo;
 mod settings_repo;
+pub mod stream_repo;
 
 use std::{
     fs,

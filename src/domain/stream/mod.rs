@@ -3,6 +3,7 @@
 pub mod epg;
 pub mod filter;
 pub mod m3u;
+pub mod reconnect;
 
 use thiserror::Error;
 
