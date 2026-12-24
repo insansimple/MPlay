@@ -1,0 +1,64 @@
+import { IconSet } from "@lucide";
+import { AppIcon } from "icons.slint";
+import { Theme } from "../theme.slint";
+
+export struct FilmstripItem {
+    index: int,
+    name: string,
+    has-thumb: bool,
+    thumb: image,
+    active: bool,
+}
+
+// Strip thumbnail horizontal opsional (P2 FR-IMG-06) dengan pemuatan lazy dari thread background.
+export component Filmstrip inherits Rectangle {
+    in property <[FilmstripItem]> items: [];
+    callback item-selected(int);
+
+    height: Theme.filmstrip-height;
+    background: Theme.chrome;
+
+    Flickable {
+        width: 100%;
+        height: 100%;
+        content-width: strip-layout.preferred-width;
+        content-height: parent.height;
+
+        strip-layout := HorizontalLayout {
+            padding-left: Theme.space-s;
+            padding-right: Theme.space-s;
+            padding-top: Theme.space-s;
+            padding-bottom: Theme.space-s;
+            spacing: Theme.space-xs;
+            alignment: start;
+
+            for item in root.items: Rectangle {
+                width: Theme.thumb-size;
+                height: Theme.thumb-size;
+                border-radius: Theme.radius-small;
+                border-width: item.active ? Theme.focus-ring-width : Theme.border-width;
+                border-color: item.active ? Theme.accent : (thumb-touch.has-hover ? Theme.text-muted : Theme.line);
+                background: Theme.surface;
+                clip: true;
+
+                if item.has-thumb: Image {
+                    width: 100%;
+                    height: 100%;
+                    source: item.thumb;
+                    image-fit: cover;
+                }
+
+                if !item.has-thumb: AppIcon {
+                    icon: IconSet.Image;
+                    size: Theme.icon-m;
+                    stroke: Theme.text-muted;
+                }
+
+                thumb-touch := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.item-selected(item.index); }
+                }
+            }
+        }
+    }
+}

@@ -5,12 +5,12 @@ import { StatusBadge, StatusTone } from "components/status_badge.slint";
 import { TopToolbar } from "components/top_toolbar.slint";
 import { WindowResizeHandles } from "components/window_resize_handles.slint";
 import { Theme, ThemeMode } from "theme.slint";
-import { ImageMetaUi, ImageViewerView } from "views/image_viewer.slint";
+import { FilmstripItem, ImageMetaUi, ImageViewerView } from "views/image_viewer.slint";
 import { EqBandUi, NowPlayingAudioView, QueueRow } from "views/now_playing_audio.slint";
 import { NowPlayingVideoView, VideoViewState } from "views/now_playing_video.slint";
 import { PlaceholderPages } from "views/placeholder_pages.slint";
 
-export { AppPage, EqBandUi, ImageMetaUi, QueueRow, Theme, ThemeMode, VideoViewState }
+export { AppPage, EqBandUi, FilmstripItem, ImageMetaUi, QueueRow, Theme, ThemeMode, VideoViewState }
 
 export component MainWindow inherits Window {
     title: @tr("MPlay");
@@ -91,6 +91,7 @@ export component MainWindow inherits Window {
     in-out property <bool> image-slideshow-active: false;
     in-out property <bool> image-info-open: false;
     in-out property <string> image-error-detail: "";
+    in-out property <[FilmstripItem]> filmstrip-items: [];
 
     property <bool> immersive-video: root.is-fullscreen && root.active-page == AppPage.now-playing;
 
@@ -144,6 +145,7 @@ export component MainWindow inherits Window {
     callback screenshot-clicked(string);
     callback image-action(string);
     callback image-pan-delta(length, length);
+    callback filmstrip-selected(int);
     callback queue-add-files-clicked;
     callback queue-save-playlist-clicked;
     callback queue-clear-clicked;
@@ -368,8 +370,10 @@ export component MainWindow inherits Window {
                         flip-v: root.image-flip-v;
                         slideshow-active: root.image-slideshow-active;
                         info-open: root.image-info-open;
+                        filmstrip-items: root.filmstrip-items;
                         open-image-clicked => { root.open-media-clicked(); }
                         retry-clicked => { root.image-action("retry"); }
+                        filmstrip-selected(i) => { root.filmstrip-selected(i); }
                         prev-clicked => { root.image-action("prev"); }
                         next-clicked => { root.image-action("next"); }
                         zoom-in-clicked => { root.image-action("zoom-in"); }

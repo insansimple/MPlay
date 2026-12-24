@@ -5,29 +5,55 @@ use std::{
     cell::RefCell,
     path::{Path, PathBuf},
     rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     thread,
     time::Duration,
 };
 
-use slint::{ComponentHandle, Image, SharedPixelBuffer, Timer, TimerMode};
+use slint::{
+    ComponentHandle, Image, Model, ModelRc, SharedPixelBuffer, Timer, TimerMode, VecModel,
+};
 
 use crate::{
     domain::image::{
         FolderGallery, ImageMetadata, ImageViewTransform, SlideshowConfig, format_file_size,
     },
     infra::image_decoder::{self, DecodedImage},
-    ui::{ImageMetaUi, MainWindow, StatusTone, VideoViewState},
+    ui::{FilmstripItem, ImageMetaUi, MainWindow, StatusTone, VideoViewState},
 };
 
 use super::{AppState, shell};
 
-#[derive(Default)]
+const THUMB_MAX_EDGE: u32 = 96;
+const MAX_FILMSTRIP_THUMBS: usize = 60;
+
 pub struct ImageUiState {
     pub gallery: FolderGallery,
     pub transform: ImageViewTransform,
     pub slideshow: SlideshowConfig,
     pub slideshow_timer: Timer,
     pub active_path: Option<PathBuf>,
+    pub filmstrip_model: Rc<VecModel<FilmstripItem>>,
+    pub gallery_dir: Option<PathBuf>,
+    pub thumb_gen: Arc<AtomicU64>,
+}
+
+impl Default for ImageUiState {
+    fn default() -> Self {
+        Self {
+            gallery: FolderGallery::default(),
+            transform: ImageViewTransform::default(),
+            slideshow: SlideshowConfig::default(),
+            slideshow_timer: Timer::default(),
+            active_path: None,
+            filmstrip_model: Rc::new(VecModel::default()),
+            gallery_dir: None,
+            thumb_gen: Arc::new(AtomicU64::new(0)),
+        }
+    }
 }
 
 pub fn wire_image_view(
@@ -35,12 +61,28 @@ pub fn wire_image_view(
     state: &Rc<RefCell<AppState>>,
     img_ui: &Rc<RefCell<ImageUiState>>,
 ) {
+    ui.set_filmstrip_items(ModelRc::from(img_ui.borrow().filmstrip_model.clone()));
+
     let weak = ui.as_weak();
     let st = Rc::clone(state);
     let iu = Rc::clone(img_ui);
     ui.on_image_action(move |action| {
         if let Some(win) = weak.upgrade() {
             handle_action(&win, &st, &iu, action.as_str());
+        }
+    });
+
+    let weak = ui.as_weak();
+    let st = Rc::clone(state);
+    let iu = Rc::clone(img_ui);
+    ui.on_filmstrip_selected(move |idx| {
+        let (Some(win), Ok(u)) = (weak.upgrade(), usize::try_from(idx)) else {
+            return;
+        };
+        stop_slideshow(&win, &iu);
+        let target = iu.borrow_mut().gallery.set_current(u).cloned();
+        if let Some(path) = target {
+            open_image(&win, &st, &path);
         }
     });
 
@@ -61,15 +103,24 @@ pub fn wire_image_view(
 pub fn open_image(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: &Path) {
     let iu = Rc::clone(&state.borrow().image_ui);
     let path_buf = path.to_path_buf();
-    {
+    let dir = path_buf.parent().map(Path::to_path_buf);
+    let needs_filmstrip_rebuild = {
         let mut s = iu.borrow_mut();
         s.active_path = Some(path_buf.clone());
         s.transform.reset();
-        let siblings = image_decoder::scan_sibling_images(&path_buf);
-        s.gallery = FolderGallery::from_paths(siblings, &path_buf);
+        let rebuild = s.gallery_dir != dir || s.gallery.is_empty();
+        if rebuild {
+            let siblings = image_decoder::scan_sibling_images(&path_buf);
+            s.gallery = FolderGallery::from_paths(siblings, &path_buf);
+            s.gallery_dir = dir;
+        } else if let Some(idx) = s.gallery.items().iter().position(|p| p == &path_buf) {
+            s.gallery.set_current(idx);
+        }
         update_gallery_label(ui, &s.gallery);
         apply_transform_to_ui(ui, &s.transform);
-    }
+        rebuild
+    };
+    sync_filmstrip(ui, &iu, needs_filmstrip_rebuild);
 
     let name = path_buf
         .file_name()
@@ -274,6 +325,94 @@ fn apply_transform_to_ui(ui: &MainWindow, t: &ImageViewTransform) {
     ui.set_image_pan_x(t.pan_x as f32);
     ui.set_image_pan_y(t.pan_y as f32);
     ui.set_image_rotation(t.rotation.degrees() as f32);
+}
+
+fn sync_filmstrip(ui: &MainWindow, iu: &Rc<RefCell<ImageUiState>>, rebuild: bool) {
+    let (paths, active_idx, generation, model) = {
+        let s = iu.borrow();
+        let cur = s.gallery.current_index();
+        if !rebuild {
+            update_filmstrip_active(&s.filmstrip_model, cur);
+            return;
+        }
+        let paths: Vec<PathBuf> = s
+            .gallery
+            .items()
+            .iter()
+            .take(MAX_FILMSTRIP_THUMBS)
+            .cloned()
+            .collect();
+        let generation = s.thumb_gen.fetch_add(1, Ordering::Relaxed) + 1;
+        (paths, cur, generation, Rc::clone(&s.filmstrip_model))
+    };
+    let placeholders: Vec<FilmstripItem> = paths
+        .iter()
+        .enumerate()
+        .map(|(i, p)| FilmstripItem {
+            index: i32::try_from(i).unwrap_or(0),
+            name: p.file_name().and_then(|n| n.to_str()).unwrap_or("").into(),
+            has_thumb: false,
+            thumb: Image::default(),
+            active: Some(i) == active_idx,
+        })
+        .collect();
+    model.set_vec(placeholders);
+    spawn_thumbnail_loader(
+        ui.as_weak(),
+        Arc::clone(&iu.borrow().thumb_gen),
+        generation,
+        paths,
+    );
+}
+
+fn update_filmstrip_active(model: &Rc<VecModel<FilmstripItem>>, active: Option<usize>) {
+    for i in 0..model.row_count() {
+        if let Some(mut row) = model.row_data(i) {
+            let is_active = Some(i) == active;
+            if row.active != is_active {
+                row.active = is_active;
+                model.set_row_data(i, row);
+            }
+        }
+    }
+}
+
+fn spawn_thumbnail_loader(
+    weak: slint::Weak<MainWindow>,
+    thumb_gen: Arc<AtomicU64>,
+    generation: u64,
+    paths: Vec<PathBuf>,
+) {
+    thread::spawn(move || {
+        for (i, path) in paths.into_iter().enumerate() {
+            if thumb_gen.load(Ordering::Relaxed) != generation {
+                break;
+            }
+            let Some((w, h, rgba)) = image_decoder::decode_thumbnail_rgba(&path, THUMB_MAX_EDGE)
+            else {
+                continue;
+            };
+            let weak_row = weak.clone();
+            let generation_check = Arc::clone(&thumb_gen);
+            let dispatch = slint::invoke_from_event_loop(move || {
+                if generation_check.load(Ordering::Relaxed) != generation {
+                    return;
+                }
+                let Some(win) = weak_row.upgrade() else {
+                    return;
+                };
+                let model = win.get_filmstrip_items();
+                if let Some(mut row) = model.row_data(i) {
+                    row.thumb = Image::from_rgba8(SharedPixelBuffer::clone_from_slice(&rgba, w, h));
+                    row.has_thumb = true;
+                    model.set_row_data(i, row);
+                }
+            });
+            if dispatch.is_err() {
+                break;
+            }
+        }
+    });
 }
 
 fn update_gallery_label(ui: &MainWindow, gallery: &FolderGallery) {

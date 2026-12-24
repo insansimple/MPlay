@@ -1,12 +1,13 @@
 import { IconSet } from "@lucide";
 import { ActionButton } from "../components/action_button.slint";
+import { Filmstrip, FilmstripItem } from "../components/filmstrip.slint";
 import { IconButton, TooltipPlacement } from "../components/icon_button.slint";
 import { ImageInfoPanel, ImageMetaUi } from "../components/image_info_panel.slint";
 import { EmptyState, ErrorState, LoadingState } from "../components/state_views.slint";
 import { Theme } from "../theme.slint";
 import { VideoViewState } from "now_playing_video.slint";
 
-export { ImageMetaUi }
+export { FilmstripItem, ImageMetaUi }
 
 // Layar Penampil Gambar (Plan 09): 4 keadaan wajib, zoom/pan/rotasi/flip, slideshow, dan panel EXIF.
 export component ImageViewerView inherits Rectangle {
@@ -24,9 +25,11 @@ export component ImageViewerView inherits Rectangle {
     in property <bool> flip-v: false;
     in property <bool> slideshow-active: false;
     in property <bool> info-open: false;
+    in property <[FilmstripItem]> filmstrip-items: [];
 
     callback open-image-clicked;
     callback retry-clicked;
+    callback filmstrip-selected(int);
     callback prev-clicked;
     callback next-clicked;
     callback zoom-in-clicked;
@@ -214,6 +217,12 @@ export component ImageViewerView inherits Rectangle {
                 meta: root.meta;
                 close-clicked => { root.toggle-info(); }
             }
+        }
+
+        if root.filmstrip-items.length > 1: Rectangle { height: Theme.border-width; background: Theme.line; }
+        if root.filmstrip-items.length > 1: Filmstrip {
+            items: root.filmstrip-items;
+            item-selected(idx) => { root.filmstrip-selected(idx); }
         }
     }
 }

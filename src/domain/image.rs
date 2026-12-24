@@ -207,6 +207,24 @@ impl FolderGallery {
     }
 
     #[must_use]
+    pub fn items(&self) -> &[PathBuf] {
+        &self.items
+    }
+
+    #[must_use]
+    pub fn get(&self, index: usize) -> Option<&PathBuf> {
+        self.items.get(index)
+    }
+
+    pub fn set_current(&mut self, index: usize) -> Option<&PathBuf> {
+        if index >= self.items.len() {
+            return None;
+        }
+        self.current_index = Some(index);
+        self.items.get(index)
+    }
+
+    #[must_use]
     pub fn len(&self) -> usize {
         self.items.len()
     }
