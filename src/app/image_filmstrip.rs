@@ -44,12 +44,18 @@ pub fn sync_filmstrip(ui: &MainWindow, iu: &Rc<RefCell<ImageUiState>>, rebuild: 
     let placeholders: Vec<FilmstripItem> = paths
         .iter()
         .enumerate()
-        .map(|(i, p)| FilmstripItem {
-            index: i32::try_from(i).unwrap_or(0),
-            name: p.file_name().and_then(|n| n.to_str()).unwrap_or("").into(),
-            has_thumb: false,
-            thumb: Image::default(),
-            active: Some(i) == active_idx,
+        .map(|(i, p)| {
+            let svg_thumb = is_svg_path(p)
+                .then(|| Image::load_from_path(p).ok())
+                .flatten();
+            let has_thumb = svg_thumb.is_some();
+            FilmstripItem {
+                index: i32::try_from(i).unwrap_or(0),
+                name: p.file_name().and_then(|n| n.to_str()).unwrap_or("").into(),
+                has_thumb,
+                thumb: svg_thumb.unwrap_or_default(),
+                active: Some(i) == active_idx,
+            }
         })
         .collect();
     model.set_vec(placeholders);
@@ -59,6 +65,12 @@ pub fn sync_filmstrip(ui: &MainWindow, iu: &Rc<RefCell<ImageUiState>>, rebuild: 
         generation,
         paths,
     );
+}
+
+fn is_svg_path(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
 }
 
 fn update_filmstrip_active(model: &Rc<VecModel<FilmstripItem>>, active: Option<usize>) {
@@ -83,6 +95,9 @@ fn spawn_thumbnail_loader(
         for (i, path) in paths.into_iter().enumerate() {
             if thumb_gen.load(Ordering::Relaxed) != generation {
                 break;
+            }
+            if is_svg_path(&path) {
+                continue;
             }
             let Some((w, h, rgba)) = image_decoder::decode_thumbnail_rgba(&path, THUMB_MAX_EDGE)
             else {
@@ -109,4 +124,17 @@ fn spawn_thumbnail_loader(
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_svg_paths_case_insensitively() {
+        assert!(is_svg_path(std::path::Path::new("logo.svg")));
+        assert!(is_svg_path(std::path::Path::new("C:\\Icons\\play.SVG")));
+        assert!(!is_svg_path(std::path::Path::new("photo.png")));
+        assert!(!is_svg_path(std::path::Path::new("README")));
+    }
 }

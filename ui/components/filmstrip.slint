@@ -15,6 +15,10 @@ export component Filmstrip inherits Rectangle {
     in property <[FilmstripItem]> items: [];
     callback item-selected(int);
 
+    property <string> hovered-name: "";
+    property <length> hovered-center-x: 0px;
+
+    z: root.hovered-name != "" ? 30 : 5;
     height: Theme.filmstrip-height;
     background: Theme.chrome;
 
@@ -32,7 +36,7 @@ export component Filmstrip inherits Rectangle {
             spacing: Theme.space-xs;
             alignment: start;
 
-            for item in root.items: Rectangle {
+            for item in root.items: thumb := Rectangle {
                 width: Theme.thumb-size;
                 height: Theme.thumb-size;
                 border-radius: Theme.radius-small;
@@ -57,8 +61,43 @@ export component Filmstrip inherits Rectangle {
                 thumb-touch := TouchArea {
                     mouse-cursor: MouseCursor.pointer;
                     clicked => { root.item-selected(item.index); }
+                    changed has-hover => {
+                        if self.has-hover {
+                            root.hovered-name = item.name;
+                            root.hovered-center-x = thumb.absolute-position.x - root.absolute-position.x + thumb.width / 2;
+                        } else if root.hovered-name == item.name {
+                            root.hovered-name = "";
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    // Tooltip melayang di atas bar agar tidak terpotong oleh clip horizontal Flickable.
+    if root.hovered-name != "": Rectangle {
+        z: 40;
+        x: Math.max(Theme.space-s, Math.min(root.width - self.width - Theme.space-s, root.hovered-center-x - self.width / 2));
+        y: -self.height - Theme.space-xs;
+        width: min(tip-text.preferred-width + Theme.space-m, root.width - Theme.space-m);
+        height: tip-text.preferred-height + Theme.space-s;
+        border-radius: Theme.radius-control;
+        background: Theme.surface-raised;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-offset-y;
+        drop-shadow-color: Theme.shadow-color;
+
+        tip-text := Text {
+            x: Theme.space-s;
+            y: Theme.space-xs;
+            width: parent.width - Theme.space-m;
+            text: root.hovered-name;
+            color: Theme.text;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-caption;
+            overflow: elide;
         }
     }
 }
