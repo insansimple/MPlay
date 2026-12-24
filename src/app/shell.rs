@@ -9,13 +9,17 @@ use slint::{
 
 use crate::{
     domain::{
+        convert::JobStatus,
         playback::{PlaybackCommand, PlaybackEngine},
         storage::{ActivePageKind, ThemePreference, clamp_volume},
     },
     ui::{AppPage, MainWindow, StatusTone, Theme, ThemeMode},
 };
 
-use super::{AppState, audio_view, image_view, input, playback, stream_view, video_view};
+use super::{
+    AppState, audio_view, image_view, input, library_view, playback, settings_view, stream_view,
+    video_view,
+};
 
 pub fn wire_shell(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     wire_navigation(ui, state);
@@ -52,6 +56,12 @@ fn wire_navigation(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
                     .send(PlaybackCommand::SetPaused(true));
             }
             apply_page(&win, kind);
+            if kind == ActivePageKind::Library {
+                library_view::refresh_library_async(&state_page);
+            } else if kind == ActivePageKind::Settings {
+                settings_view::sync_settings_to_ui(&win, &state_page);
+                settings_view::refresh_diagnostics_async(&state_page);
+            }
             let mut st = state_page.borrow_mut();
             st.settings.active_page = kind;
             st.persist_settings();
@@ -62,6 +72,31 @@ fn wire_navigation(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     ui.on_toggle_sidebar_clicked(move || {
         if let Some(win) = weak_sb.upgrade() {
             win.set_sidebar_expanded(!win.get_sidebar_expanded());
+        }
+    });
+
+    let weak_bg = ui.as_weak();
+    let state_bg = Rc::clone(state);
+    ui.on_bg_job_clicked(move || {
+        if let Some(win) = weak_bg.upgrade() {
+            let target = {
+                let st = state_bg.borrow();
+                let conv_running = st
+                    .convert_ui
+                    .borrow()
+                    .jobs
+                    .iter()
+                    .any(|j| matches!(j.status, JobStatus::Running | JobStatus::Queued));
+                if conv_running {
+                    ActivePageKind::Converter
+                } else {
+                    ActivePageKind::AutoSubtitle
+                }
+            };
+            apply_page(&win, target);
+            let mut st = state_bg.borrow_mut();
+            st.settings.active_page = target;
+            st.persist_settings();
         }
     });
 }
@@ -263,6 +298,64 @@ pub fn set_status(ui: &MainWindow, text: &str, tone: StatusTone) {
     ui.set_status_tone(tone);
 }
 
+pub fn update_bg_job_indicator(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
+    let (conv_active, conv_progress) = {
+        let st = state.borrow();
+        let cu = st.convert_ui.borrow();
+        let running: Vec<f32> = cu
+            .jobs
+            .iter()
+            .filter(|j| matches!(j.status, JobStatus::Running | JobStatus::Queued))
+            .map(|j| j.progress as f32)
+            .collect();
+        if running.is_empty() {
+            (false, 0.0)
+        } else {
+            let avg = running.iter().sum::<f32>() / (running.len() as f32);
+            (true, avg.clamp(0.0, 1.0))
+        }
+    };
+    let sub = ui.get_auto_subtitle();
+    let sub_active = sub.running;
+    let sub_progress = sub.progress.clamp(0.0, 1.0);
+
+    match (conv_active, sub_active) {
+        (true, true) => {
+            ui.set_bg_job_active(true);
+            ui.set_bg_job_progress((conv_progress + sub_progress) * 0.5);
+            ui.set_bg_job_label(
+                format!(
+                    "Konversi {}%, Subtitle {}%",
+                    (conv_progress * 100.0).round() as i32,
+                    (sub_progress * 100.0).round() as i32
+                )
+                .into(),
+            );
+        }
+        (true, false) => {
+            ui.set_bg_job_active(true);
+            ui.set_bg_job_progress(conv_progress);
+            ui.set_bg_job_label(
+                format!("Konversi {}%", (conv_progress * 100.0).round() as i32).into(),
+            );
+        }
+        (false, true) => {
+            ui.set_bg_job_active(true);
+            ui.set_bg_job_progress(sub_progress);
+            ui.set_bg_job_label(
+                format!("Subtitle {}%", (sub_progress * 100.0).round() as i32).into(),
+            );
+        }
+        (false, false) => {
+            if ui.get_bg_job_active() {
+                ui.set_bg_job_active(false);
+                ui.set_bg_job_progress(0.0);
+                ui.set_bg_job_label("".into());
+            }
+        }
+    }
+}
+
 pub fn apply_theme(ui: &MainWindow, pref: ThemePreference) {
     let mode = match pref {
         ThemePreference::Dark => ThemeMode::Dark,
@@ -275,6 +368,17 @@ pub fn apply_theme(ui: &MainWindow, pref: ThemePreference) {
 
 pub fn apply_page(ui: &MainWindow, page: ActivePageKind) {
     ui.set_active_page(page_to_ui(page));
+}
+
+pub fn apply_native_window_corners(ui: &MainWindow) {
+    #[cfg(target_os = "windows")]
+    ui.window().with_winit_window(|w| {
+        use slint::winit_030::winit::platform::windows::{CornerPreference, WindowExtWindows};
+        w.set_corner_preference(CornerPreference::Round);
+        w.set_undecorated_shadow(true);
+    });
+    #[cfg(not(target_os = "windows"))]
+    let _ = ui;
 }
 
 pub fn page_to_ui(page: ActivePageKind) -> AppPage {

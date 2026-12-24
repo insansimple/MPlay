@@ -1,0 +1,94 @@
+// Bilah bawah MPlay (Plan 05/19): pemisah hairline, mini-player transport, dan status bar.
+import { MiniPlayer } from "mini_player.slint";
+import { AppPage } from "sidebar.slint";
+import { StatusBadge, StatusTone } from "status_badge.slint";
+import { Theme } from "../theme.slint";
+
+export component BottomChrome inherits VerticalLayout {
+    in property <bool> immersive-video: false;
+    in property <AppPage> active-page: AppPage.now-playing;
+    in property <bool> has-playback-media: false;
+    in property <string> active-media-title: "";
+    in property <bool> playing: false;
+    in property <bool> muted: false;
+    in property <int> volume: 80;
+    in property <string> time-text: "00:00:00 / 00:00:00";
+    in property <string> speed-text: "1.0x";
+    in property <float> progress: 0.0;
+    in property <string> hover-time-text: "00:00:00";
+    in property <bool> settings-open: false;
+    in property <string> status-text: @tr("Siap");
+    in property <StatusTone> status-tone: StatusTone.neutral;
+    in property <string> hwdec-text: "";
+
+    callback prev-clicked;
+    callback toggle-play-clicked;
+    callback stop-clicked;
+    callback next-clicked;
+    callback toggle-mute-clicked;
+    callback toggle-settings-clicked;
+    callback toggle-fullscreen-clicked;
+    callback open-now-playing-clicked;
+    callback seek-to-ratio(float);
+    callback seek-hover-ratio(float);
+
+    if !root.immersive-video && (root.active-page == AppPage.now-playing || root.has-playback-media): Rectangle {
+        height: Theme.border-width;
+        background: Theme.line;
+    }
+
+    // z lebih tinggi dari viewport agar tooltip tombol transport ke atas tidak tertutup.
+    if !root.immersive-video && (root.active-page == AppPage.now-playing || root.has-playback-media): MiniPlayer {
+        z: 20;
+        compact-mode: root.active-page != AppPage.now-playing;
+        has-media: root.has-playback-media;
+        media-title: root.has-playback-media ? root.active-media-title : "";
+        playing: root.playing;
+        muted: root.muted;
+        volume: root.volume;
+        time-text: root.time-text;
+        speed-text: root.speed-text;
+        progress: root.progress;
+        hover-time-text: root.hover-time-text;
+        settings-open: root.settings-open;
+        prev-clicked => { root.prev-clicked(); }
+        toggle-play-clicked => { root.toggle-play-clicked(); }
+        stop-clicked => { root.stop-clicked(); }
+        next-clicked => { root.next-clicked(); }
+        toggle-mute-clicked => { root.toggle-mute-clicked(); }
+        toggle-settings-clicked => { root.toggle-settings-clicked(); }
+        toggle-fullscreen-clicked => { root.toggle-fullscreen-clicked(); }
+        open-now-playing-clicked => { root.open-now-playing-clicked(); }
+        seek-to-ratio(r) => { root.seek-to-ratio(r); }
+        seek-hover-ratio(r) => { root.seek-hover-ratio(r); }
+    }
+
+    if !root.immersive-video: Rectangle {
+        height: Theme.border-width;
+        background: Theme.line;
+    }
+
+    if !root.immersive-video: Rectangle {
+        height: Theme.statusbar-height;
+        background: Theme.bg;
+
+        HorizontalLayout {
+            padding-left: Theme.space-sm;
+            padding-right: Theme.space-sm;
+            spacing: Theme.space-m;
+
+            StatusBadge {
+                label: root.status-text;
+                tone: root.status-tone;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: root.hwdec-text;
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-caption;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

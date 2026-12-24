@@ -32,6 +32,9 @@ pub fn wire_mpv_rendering(
         .window()
         .set_rendering_notifier(move |render_state, api| match render_state {
             RenderingState::RenderingSetup => {
+                if let Some(win) = weak.upgrade() {
+                    shell::apply_native_window_corners(&win);
+                }
                 setup_gl_instance(api, &weak, &engine_ref, &pending_ref);
                 setup_sub_gl_instance(api, &weak, &sub_ref, &pending_sub_ref);
             }

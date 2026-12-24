@@ -1,19 +1,20 @@
-// Shell utama MPlay (Plan 05): toolbar, sidebar collapsible, panggung konten, mini-player, dan status bar.
-import { MiniPlayer } from "components/mini_player.slint";
+// Shell utama MPlay (Plan 05/19): sudut membulat 15px, toolbar, sidebar, panggung konten, dan bilah bawah.
+import { BottomChrome } from "components/bottom_chrome.slint";
 import { AppPage, Sidebar } from "components/sidebar.slint";
-import { StatusBadge, StatusTone } from "components/status_badge.slint";
+import { StatusTone } from "components/status_badge.slint";
 import { TopToolbar } from "components/top_toolbar.slint";
 import { WindowResizeHandles } from "components/window_resize_handles.slint";
 import { Theme, ThemeMode } from "theme.slint";
 import { FilmstripItem, ImageMetaUi, ImageViewerView } from "views/image_viewer.slint";
+import { HistoryItemRow, LibraryData, LibraryView, PlaylistSummaryRow } from "views/library.slint";
 import { EqBandUi, NowPlayingAudioView, QueueRow } from "views/now_playing_audio.slint";
 import { NowPlayingVideoView, VideoViewState } from "views/now_playing_video.slint";
-import { PlaceholderPages } from "views/placeholder_pages.slint";
 import { AutoSubtitleData, AutoSubtitleView, CueRow, ModelItemRow, TickMark } from "views/auto_subtitle.slint";
 import { ConverterData, ConverterView, ConvertAdvancedData, ConvertJobRow } from "views/converter.slint";
-import { ChannelRow, EpgRow, RadioTvData, RadioTvView, StreamDialogMode } from "views/radio_tv.slint";
+import { RadioTvData, RadioTvView, ChannelRow, EpgRow, StreamDialogMode } from "views/radio_tv.slint";
+import { SettingsData, SettingsView, ShortcutDocRow } from "views/settings.slint";
 
-export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, EpgRow, EqBandUi, FilmstripItem, ImageMetaUi, ModelItemRow, QueueRow, RadioTvData, StreamDialogMode, Theme, ThemeMode, TickMark, VideoViewState }
+export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, ModelItemRow, PlaylistSummaryRow, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, Theme, ThemeMode, TickMark, VideoViewState }
 
 export component MainWindow inherits Window {
     title: @tr("MPlay");
@@ -81,6 +82,11 @@ export component MainWindow inherits Window {
     in-out property <int> gamma: 0;
     in-out property <bool> bg-job-active: false;
     in-out property <string> bg-job-label: "";
+    in-out property <float> bg-job-progress: 0.0;
+    in-out property <LibraryData> library;
+    in-out property <[HistoryItemRow]> library-history: [];
+    in-out property <[PlaylistSummaryRow]> library-playlists: [];
+    in-out property <SettingsData> app-settings;
     in-out property <VideoViewState> image-view-state: VideoViewState.empty;
     in-out property <image> image-display;
     in-out property <ImageMetaUi> image-meta;
@@ -115,6 +121,9 @@ export component MainWindow inherits Window {
     callback subtitle-cue-text-changed(int, string); callback subtitle-cue-time-changed(int, string, string);
     callback subtitle-cue-timeline-op(int, string, float); callback subtitle-cue-action(string, int);
     callback subtitle-seek-requested(float); callback subtitle-volume-changed(int);
+    callback library-action(string, string); callback library-search-changed(string);
+    callback settings-action(string, string);
+    callback bg-job-clicked;
 
     property <bool> immersive-video: root.is-fullscreen && root.active-page == AppPage.now-playing;
 
@@ -186,56 +195,69 @@ export component MainWindow inherits Window {
     callback toggle-fullscreen-clicked;
     callback shortcut-pressed(string, bool) -> bool;
 
-    root-focus := FocusScope {
-        key-pressed(event) => {
-            if event.text != "" && root.shortcut-pressed(event.text, event.modifiers.control) {
-                return accept;
-            }
-            reject
-        }
+    shell-frame := Rectangle {
+        width: 100%;
+        height: 100%;
+        property <length> frame-radius: (root.is-maximized || root.immersive-video) ? 0px : Theme.window-radius;
+        border-radius: self.frame-radius;
+        clip: true;
+        background: (root.active-page == AppPage.now-playing && !root.is-audio-mode && root.video-surface-active)
+            || (root.active-page == AppPage.auto-subtitle && root.sub-preview-surface-active)
+            ? transparent
+            : Theme.bg;
 
-        VerticalLayout {
-            // z lebih tinggi dari area tengah agar tooltip toolbar tidak tertutup viewport.
-            if !root.immersive-video: TopToolbar {
-                z: 20;
-                theme-mode: Theme.mode;
-                is-maximized: root.is-maximized;
-                context-title: root.has-playback-media && root.active-page == AppPage.now-playing
-                    ? root.active-media-title
-                    : root.active-page == AppPage.now-playing ? @tr("Belum ada media dibuka")
-                    : root.active-page == AppPage.library ? @tr("Pustaka")
-                    : root.active-page == AppPage.image-viewer ? (root.image-meta.file-name != "" ? root.image-meta.file-name : @tr("Penampil Gambar"))
-                    : root.active-page == AppPage.radio-tv ? @tr("Radio & TV")
-                    : root.active-page == AppPage.converter ? @tr("Konverter")
-                    : root.active-page == AppPage.auto-subtitle ? @tr("Subtitle Studio")
-                    : @tr("Pengaturan");
-                open-media-clicked => { root.open-media-clicked(); }
-                theme-selected(mode) => { root.theme-selected(mode); }
-                window-drag-started => { root.window-drag-started(); }
-                window-minimize-clicked => { root.window-minimize-clicked(); }
-                window-maximize-clicked => { root.window-maximize-clicked(); }
-                window-close-clicked => { root.window-close-clicked(); }
-            }
-
-            if !root.immersive-video: Rectangle {
-                height: Theme.border-width;
-                background: Theme.line;
-            }
-
-            // Area kerja utama: sidebar kiri collapsible + panggung konten aktif
-            HorizontalLayout {
-                vertical-stretch: 1;
-
-                // z lebih tinggi dari viewport agar tooltip sidebar collapsed tampil di atas.
-                if !root.immersive-video: Sidebar {
-                    z: 10;
-                    active-page: root.active-page;
-                    expanded: root.sidebar-expanded;
-                    bg-job-active: root.bg-job-active;
-                    bg-job-label: root.bg-job-label;
-                    page-selected(page) => { root.page-selected(page); }
-                    toggle-expanded => { root.toggle-sidebar-clicked(); }
+        root-focus := FocusScope {
+            key-pressed(event) => {
+                if event.text != "" && root.shortcut-pressed(event.text, event.modifiers.control) {
+                    return accept;
                 }
+                reject
+            }
+
+            VerticalLayout {
+                // z lebih tinggi dari area tengah agar tooltip toolbar tidak tertutup viewport.
+                if !root.immersive-video: TopToolbar {
+                    z: 20;
+                    theme-mode: Theme.mode;
+                    is-maximized: root.is-maximized;
+                    context-title: root.has-playback-media && root.active-page == AppPage.now-playing
+                        ? root.active-media-title
+                        : root.active-page == AppPage.now-playing ? @tr("Belum ada media dibuka")
+                        : root.active-page == AppPage.library ? @tr("Pustaka")
+                        : root.active-page == AppPage.image-viewer ? (root.image-meta.file-name != "" ? root.image-meta.file-name : @tr("Penampil Gambar"))
+                        : root.active-page == AppPage.radio-tv ? @tr("Radio & TV")
+                        : root.active-page == AppPage.converter ? @tr("Konverter")
+                        : root.active-page == AppPage.auto-subtitle ? @tr("Subtitle Studio")
+                        : @tr("Pengaturan");
+                    open-media-clicked => { root.open-media-clicked(); }
+                    theme-selected(mode) => { root.theme-selected(mode); }
+                    window-drag-started => { root.window-drag-started(); }
+                    window-minimize-clicked => { root.window-minimize-clicked(); }
+                    window-maximize-clicked => { root.window-maximize-clicked(); }
+                    window-close-clicked => { root.window-close-clicked(); }
+                }
+
+                if !root.immersive-video: Rectangle {
+                    height: Theme.border-width;
+                    background: Theme.line;
+                }
+
+                // Area kerja utama: sidebar kiri collapsible + panggung konten aktif
+                HorizontalLayout {
+                    vertical-stretch: 1;
+
+                    // z lebih tinggi dari viewport agar tooltip sidebar collapsed tampil di atas.
+                    if !root.immersive-video: Sidebar {
+                        z: 10;
+                        active-page: root.active-page;
+                        expanded: root.sidebar-expanded;
+                        bg-job-active: root.bg-job-active;
+                        bg-job-label: root.bg-job-label;
+                        bg-job-progress: root.bg-job-progress;
+                        page-selected(page) => { root.page-selected(page); }
+                        toggle-expanded => { root.toggle-sidebar-clicked(); }
+                        bg-job-clicked => { root.bg-job-clicked(); }
+                    }
 
                 if !root.immersive-video: Rectangle {
                     width: Theme.border-width;
@@ -346,9 +368,13 @@ export component MainWindow inherits Window {
                         screenshot-clicked(fmt) => { root.screenshot-clicked(fmt); }
                     }
 
-                    if root.active-page == AppPage.library: PlaceholderPages {
-                        width: 100%; height: 100%; active-page: root.active-page;
-                        open-media-clicked => { root.open-media-clicked(); }
+                    if root.active-page == AppPage.library: LibraryView {
+                        width: 100%; height: 100%;
+                        data <=> root.library;
+                        history-items: root.library-history;
+                        playlist-items: root.library-playlists;
+                        action(a, p) => { root.library-action(a, p); }
+                        search-changed(q) => { root.library-search-changed(q); }
                     }
 
                     if root.active-page == AppPage.image-viewer: ImageViewerView {
@@ -411,24 +437,21 @@ export component MainWindow inherits Window {
                         cue-action(a, i) => { root.subtitle-cue-action(a, i); }
                         seek-requested(r) => { root.subtitle-seek-requested(r); } volume-changed(v) => { root.subtitle-volume-changed(v); }
                     }
-                    if root.active-page == AppPage.settings: PlaceholderPages {
-                        width: 100%; height: 100%; active-page: root.active-page;
-                        open-media-clicked => { root.open-media-clicked(); }
+                    if root.active-page == AppPage.settings: SettingsView {
+                        width: 100%; height: 100%;
+                        data <=> root.app-settings;
+                        action(a, p) => { root.settings-action(a, p); }
+                        theme-selected(m) => { root.theme-selected(m); }
                     }
                 }
             }
 
-            if !root.immersive-video && (root.active-page == AppPage.now-playing || root.has-playback-media): Rectangle {
-                height: Theme.border-width;
-                background: Theme.line;
-            }
-
-            // z lebih tinggi dari viewport agar tooltip tombol transport ke atas tidak tertutup.
-            if !root.immersive-video && (root.active-page == AppPage.now-playing || root.has-playback-media): MiniPlayer {
+            BottomChrome {
                 z: 20;
-                compact-mode: root.active-page != AppPage.now-playing;
-                has-media: root.has-playback-media;
-                media-title: root.has-playback-media ? root.active-media-title : "";
+                immersive-video: root.immersive-video;
+                active-page: root.active-page;
+                has-playback-media: root.has-playback-media;
+                active-media-title: root.active-media-title;
                 playing: root.playing;
                 muted: root.muted;
                 volume: root.volume;
@@ -437,6 +460,9 @@ export component MainWindow inherits Window {
                 progress: root.progress;
                 hover-time-text: root.hover-time-text;
                 settings-open: root.settings-open;
+                status-text: root.status-text;
+                status-tone: root.status-tone;
+                hwdec-text: root.hwdec-text;
                 prev-clicked => { root.prev-clicked(); }
                 toggle-play-clicked => { root.toggle-play-clicked(); }
                 stop-clicked => { root.stop-clicked(); }
@@ -448,44 +474,17 @@ export component MainWindow inherits Window {
                 seek-to-ratio(r) => { root.seek-to-ratio(r); }
                 seek-hover-ratio(r) => { root.seek-hover-ratio(r); }
             }
-
-            if !root.immersive-video: Rectangle {
-                height: Theme.border-width;
-                background: Theme.line;
-            }
-
-            if !root.immersive-video: Rectangle {
-                height: Theme.statusbar-height;
-                background: Theme.bg;
-
-                HorizontalLayout {
-                    padding-left: Theme.space-sm;
-                    padding-right: Theme.space-sm;
-                    spacing: Theme.space-m;
-
-                    StatusBadge {
-                        label: root.status-text;
-                        tone: root.status-tone;
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                    Text {
-                        text: root.hwdec-text;
-                        color: Theme.text-muted;
-                        font-family: Theme.font-mono;
-                        font-size: Theme.font-caption;
-                        vertical-alignment: center;
-                    }
-                }
-            }
         }
     }
+    }
 
-    // Bingkai luar 1px tegas agar jendela frameless tidak terasa terpotong di atas latar lain.
+    // Bingkai luar 1px membulat 8px agar jendela frameless rapi dan tidak terasa terpotong.
     if !root.immersive-video && !root.is-maximized: Rectangle {
         z: 190;
         width: 100%;
         height: 100%;
         background: transparent;
+        border-radius: Theme.window-radius;
         border-width: Theme.border-width;
         border-color: Theme.line;
     }

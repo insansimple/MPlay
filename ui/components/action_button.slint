@@ -7,6 +7,7 @@ export component ActionButton inherits Rectangle {
     in property <Icon> icon;
     in property <bool> has-icon: false;
     in property <bool> primary: false;
+    in property <bool> secondary: false;
     in property <bool> quiet: false;
     in property <bool> on-dark: false;
     in property <bool> enabled: true;
@@ -24,12 +25,16 @@ export component ActionButton inherits Rectangle {
     height: Theme.control-height;
     horizontal-stretch: 0;
     border-radius: Theme.radius-control;
-    border-width: focus.has-focus ? Theme.focus-ring-width : (root.primary || root.quiet ? 0px : Theme.border-width);
-    border-color: focus.has-focus ? (root.primary ? Theme.text : Theme.accent) : Theme.line;
+    border-width: focus.has-focus ? Theme.focus-ring-width : (root.primary || root.secondary || root.quiet ? 0px : Theme.border-width);
+    border-color: focus.has-focus ? (root.primary || root.secondary ? Theme.text : Theme.accent) : Theme.line;
     background: root.primary ? (
         touch.pressed ? Theme.accent-pressed
         : touch.has-hover ? Theme.accent-hover
         : Theme.accent
+    ) : root.secondary ? (
+        touch.pressed ? Theme.secondary-pressed
+        : touch.has-hover ? Theme.secondary-hover
+        : Theme.secondary
     ) : (
         touch.pressed ? (root.on-dark ? Theme.osd-line : Theme.pressed-tint)
         : touch.has-hover ? (root.on-dark ? Theme.osd-line : Theme.hover-tint)
@@ -47,13 +52,13 @@ export component ActionButton inherits Rectangle {
         if root.has-icon: AppIcon {
             icon: root.icon;
             size: Theme.icon-s;
-            stroke: root.primary ? Theme.text-on-accent : (root.on-dark ? Theme.osd-text : Theme.text);
+            stroke: (root.primary || root.secondary) ? Theme.text-on-accent : (root.on-dark ? Theme.osd-text : Theme.text);
             y: (parent.height - self.height) / 2;
         }
 
         Text {
             text: root.label;
-            color: root.primary ? Theme.text-on-accent : (root.on-dark ? Theme.osd-text : Theme.text);
+            color: (root.primary || root.secondary) ? Theme.text-on-accent : (root.on-dark ? Theme.osd-text : Theme.text);
             font-family: Theme.font-sans;
             font-size: Theme.font-body;
             font-weight: Theme.weight-medium;

@@ -29,8 +29,8 @@ pub enum StorageError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemePreference {
-    #[default]
     Dark,
+    #[default]
     Light,
     System,
 }
@@ -90,18 +90,26 @@ pub struct AppSettings {
     pub convert_output_dir: Option<String>,
     pub cache_dir: Option<String>,
     pub models_dir: Option<String>,
+    pub ffmpeg_dir: Option<String>,
+    pub default_hwdec: Option<String>,
+    pub worker_threads: u16,
+    pub ui_language: String,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            theme: ThemePreference::Dark,
+            theme: ThemePreference::Light,
             volume: DEFAULT_VOLUME,
             active_page: ActivePageKind::NowPlaying,
             window: WindowGeometry::default(),
             convert_output_dir: None,
             cache_dir: None,
             models_dir: None,
+            ffmpeg_dir: None,
+            default_hwdec: Some("auto-safe".into()),
+            worker_threads: 0,
+            ui_language: "id".into(),
         }
     }
 }
@@ -111,8 +119,20 @@ impl AppSettings {
     pub fn normalized(mut self) -> Self {
         self.volume = clamp_volume(self.volume);
         self.window = self.window.clamped();
+        self.worker_threads = self.worker_threads.min(64);
+        self.convert_output_dir = clean_opt_path(self.convert_output_dir);
+        self.cache_dir = clean_opt_path(self.cache_dir);
+        self.models_dir = clean_opt_path(self.models_dir);
+        self.ffmpeg_dir = clean_opt_path(self.ffmpeg_dir);
+        if self.ui_language.trim().is_empty() {
+            self.ui_language = "id".into();
+        }
         self
     }
+}
+
+fn clean_opt_path(raw: Option<String>) -> Option<String> {
+    raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

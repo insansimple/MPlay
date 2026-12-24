@@ -10,8 +10,10 @@ mod convert_view;
 mod image_filmstrip;
 mod image_view;
 mod input;
+mod library_view;
 mod mpv_router;
 mod playback;
+mod settings_view;
 mod shell;
 mod shortcuts;
 mod stream_list;
@@ -35,19 +37,23 @@ use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, Timer};
 use crate::{
     app::{
         audio_view::AudioUiState, convert_view::ConvertUiState, image_view::ImageUiState,
-        playback::PlaybackController, stream_view::StreamUiState, subtitle_view::SubtitleUiState,
-        video_view::VideoUiState,
+        library_view::LibraryUiState, playback::PlaybackController, settings_view::SettingsUiState,
+        stream_view::StreamUiState, subtitle_view::SubtitleUiState, video_view::VideoUiState,
     },
     domain::{
         media_kind::MediaKind,
         storage::{AppSettings, SettingsRepository, WindowGeometry},
     },
-    infra::{mpv::MpvEngine, storage::StorageWorker},
+    infra::{
+        mpv::MpvEngine,
+        storage::{AppPaths, StorageWorker},
+    },
     ui::MainWindow,
 };
 
 pub struct AppState {
     pub settings: AppSettings,
+    pub paths: AppPaths,
     pub storage: Rc<StorageWorker>,
     pub playback: Rc<RefCell<PlaybackController<MpvEngine>>>,
     pub subtitle_player: Rc<RefCell<PlaybackController<MpvEngine>>>,
@@ -56,6 +62,8 @@ pub struct AppState {
     pub video_ui: Rc<RefCell<VideoUiState>>,
     pub audio_ui: Rc<RefCell<AudioUiState>>,
     pub image_ui: Rc<RefCell<ImageUiState>>,
+    pub library_ui: Rc<RefCell<LibraryUiState>>,
+    pub settings_ui: Rc<RefCell<SettingsUiState>>,
     pub stream_ui: Rc<RefCell<StreamUiState>>,
     pub convert_ui: Rc<RefCell<ConvertUiState>>,
     pub subtitle_ui: Rc<RefCell<SubtitleUiState>>,
@@ -82,10 +90,18 @@ pub struct AppHandles {
     _sync_timer: Timer,
 }
 
-pub fn wire(ui: &MainWindow, settings: AppSettings, storage: StorageWorker) -> AppHandles {
+pub fn wire(
+    ui: &MainWindow,
+    settings: AppSettings,
+    storage: StorageWorker,
+    paths: AppPaths,
+) -> AppHandles {
     let storage = Rc::new(storage);
+    let hwdec =
+        settings_view::parse_hwdec_mode(settings.default_hwdec.as_deref().unwrap_or("auto-safe"));
     let playback = Rc::new(RefCell::new(playback::create_mpv_controller(
         settings.volume,
+        hwdec,
     )));
     let subtitle_player = Rc::new(RefCell::new(playback::create_subtitle_preview_controller(
         settings.volume,
@@ -95,12 +111,18 @@ pub fn wire(ui: &MainWindow, settings: AppSettings, storage: StorageWorker) -> A
     let video_ui = Rc::new(RefCell::new(VideoUiState::default()));
     let audio_ui = Rc::new(RefCell::new(AudioUiState::default()));
     let image_ui = Rc::new(RefCell::new(ImageUiState::default()));
+    let library_ui = Rc::new(RefCell::new(LibraryUiState::default()));
+    let settings_ui = Rc::new(RefCell::new(SettingsUiState::default()));
     let stream_ui = Rc::new(RefCell::new(StreamUiState::default()));
     let convert_ui = Rc::new(RefCell::new(ConvertUiState::default()));
+    if let Some(out) = settings.convert_output_dir.as_deref() {
+        convert_ui.borrow_mut().output_dir = Some(PathBuf::from(out));
+    }
     let subtitle_ui = Rc::new(RefCell::new(SubtitleUiState::default()));
 
     let state = Rc::new(RefCell::new(AppState {
         settings: settings.clone(),
+        paths,
         storage: Rc::clone(&storage),
         playback: Rc::clone(&playback),
         subtitle_player: Rc::clone(&subtitle_player),
@@ -109,6 +131,8 @@ pub fn wire(ui: &MainWindow, settings: AppSettings, storage: StorageWorker) -> A
         video_ui: Rc::clone(&video_ui),
         audio_ui: Rc::clone(&audio_ui),
         image_ui: Rc::clone(&image_ui),
+        library_ui: Rc::clone(&library_ui),
+        settings_ui: Rc::clone(&settings_ui),
         stream_ui: Rc::clone(&stream_ui),
         convert_ui: Rc::clone(&convert_ui),
         subtitle_ui: Rc::clone(&subtitle_ui),
@@ -129,6 +153,8 @@ pub fn wire(ui: &MainWindow, settings: AppSettings, storage: StorageWorker) -> A
     video_view::wire_video_view(ui, &state, &video_ui);
     audio_view::wire_audio_view(ui, &state, &audio_ui);
     image_view::wire_image_view(ui, &state, &image_ui);
+    library_view::wire_library_view(ui, &state, &library_ui);
+    settings_view::wire_settings_view(ui, &state, &settings_ui);
     stream_view::wire_stream_view(ui, &state, &stream_ui);
     convert_view::wire_convert_view(ui, &state, &convert_ui);
     subtitle_view::wire_subtitle_view(ui, &state, &subtitle_ui);
@@ -157,6 +183,7 @@ fn apply_initial_window_state(ui: &MainWindow, settings: &AppSettings) {
         win.set_maximized(true);
         ui.set_is_maximized(true);
     }
+    shell::apply_native_window_corners(ui);
     shell::apply_theme(ui, settings.theme);
     shell::apply_page(ui, settings.active_page);
     ui.set_volume(i32::from(settings.volume));

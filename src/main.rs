@@ -41,7 +41,7 @@ fn main() -> anyhow::Result<()> {
     );
 
     let window = MainWindow::new().context("gagal membuat jendela utama Slint")?;
-    let _app_handles = app::wire(&window, settings, storage_worker);
+    let _app_handles = app::wire(&window, settings, storage_worker, paths);
     window
         .run()
         .context("event loop Slint berakhir dengan galat")?;

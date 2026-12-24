@@ -7,6 +7,7 @@ use std::{
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
+        mpsc,
     },
     thread,
     time::Duration,
@@ -61,13 +62,27 @@ pub fn check_channels_batch(
     max_concurrency: usize,
     cancel: Arc<AtomicBool>,
 ) -> Vec<(i64, StreamStatus)> {
+    let (tx, rx) = mpsc::channel();
+    check_channels_streaming(channels, max_concurrency, cancel, &tx);
+    drop(tx);
+    rx.into_iter().collect()
+}
+
+/// Memeriksa status saluran paralel sambil mengirim hasil `(id, StreamStatus)` satu per satu
+/// ke `tx` segera setelah setiap saluran selesai diperiksa.
+pub fn check_channels_streaming(
+    channels: &[Channel],
+    max_concurrency: usize,
+    cancel: Arc<AtomicBool>,
+    tx: &mpsc::Sender<(i64, StreamStatus)>,
+) {
     let Ok(client) = Client::builder()
         .connect_timeout(Duration::from_secs(HEALTH_TIMEOUT_SECS))
         .timeout(Duration::from_secs(HEALTH_TIMEOUT_SECS))
         .user_agent(DEFAULT_USER_AGENT)
         .build()
     else {
-        return Vec::new();
+        return;
     };
 
     let workers = max_concurrency.clamp(1, 8);
@@ -76,14 +91,13 @@ pub fn check_channels_batch(
         .map(|c| (c.id, c.stream_url.clone()))
         .collect();
     let queue = Arc::new(Mutex::new(jobs));
-    let results = Arc::new(Mutex::new(Vec::new()));
 
     thread::scope(|scope| {
         for _ in 0..workers {
             let q = Arc::clone(&queue);
-            let res = Arc::clone(&results);
             let cancel_flag = Arc::clone(&cancel);
             let cli = client.clone();
+            let sender = tx.clone();
             scope.spawn(move || {
                 loop {
                     if cancel_flag.load(Ordering::Relaxed) {
@@ -94,15 +108,13 @@ pub fn check_channels_batch(
                         break;
                     };
                     let status = probe_stream_status(&cli, &url);
-                    if let Ok(mut out) = res.lock() {
-                        out.push((id, status));
+                    if sender.send((id, status)).is_err() {
+                        break;
                     }
                 }
             });
         }
     });
-
-    results.lock().map(|g| g.clone()).unwrap_or_default()
 }
 
 fn probe_stream_status(client: &Client, url: &str) -> StreamStatus {
@@ -113,11 +125,20 @@ fn probe_stream_status(client: &Client, url: &str) -> StreamStatus {
         Ok(resp) if resp.status().is_success() || resp.status().is_redirection() => {
             StreamStatus::Live
         }
-        Ok(resp) if resp.status().as_u16() == 405 => match client.get(url).send() {
-            Ok(g) if g.status().is_success() => StreamStatus::Live,
-            Ok(_) => StreamStatus::Offline,
-            Err(_) => StreamStatus::Error,
-        },
+        Ok(resp) if matches!(resp.status().as_u16(), 400 | 403 | 405 | 501) => {
+            // Banyak server IPTV/HLS/Icecast menolak HEAD; cukup baca header GET dengan Range ringan.
+            match client
+                .get(url)
+                .header(reqwest::header::RANGE, "bytes=0-1023")
+                .send()
+            {
+                Ok(g) if g.status().is_success() || g.status().is_redirection() => {
+                    StreamStatus::Live
+                }
+                Ok(_) => StreamStatus::Offline,
+                Err(_) => StreamStatus::Error,
+            }
+        }
         Ok(_) => StreamStatus::Offline,
         Err(_) => StreamStatus::Error,
     }
@@ -164,6 +185,46 @@ mod tests {
         ));
         policy.cancel();
         assert_eq!(policy.on_disconnect(), ReconnectDecision::Cancelled);
+    }
+
+    #[test]
+    fn streaming_probe_handles_get_fallback_and_emits_incrementally() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = thread::spawn(move || {
+            for _ in 0..3 {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    let mut buf = [0u8; 512];
+                    let n = stream.read(&mut buf).unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let resp = if req.starts_with("HEAD /fallback") {
+                        "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"
+                    } else if req.starts_with("GET /fallback") || req.starts_with("HEAD /ok") {
+                        "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"
+                    } else {
+                        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"
+                    };
+                    let _ = stream.write_all(resp.as_bytes());
+                }
+            }
+        });
+
+        let channels = vec![
+            sample_channel(1, StreamKind::Tv, &format!("http://{addr}/ok.m3u8")),
+            sample_channel(2, StreamKind::Tv, &format!("http://{addr}/fallback.m3u8")),
+        ];
+        let (tx, rx) = mpsc::channel();
+        check_channels_streaming(&channels, 2, Arc::new(AtomicBool::new(false)), &tx);
+        drop(tx);
+        let got: Vec<(i64, StreamStatus)> = rx.into_iter().collect();
+        let _ = srv.join();
+
+        assert_eq!(got.len(), 2);
+        assert!(got.contains(&(1, StreamStatus::Live)));
+        assert!(got.contains(&(2, StreamStatus::Live)));
     }
 
     #[test]

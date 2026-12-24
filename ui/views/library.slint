@@ -1,0 +1,410 @@
+// Layar Pustaka Media (Plan 19): riwayat pemutaran (`media_history`) & playlist lokal (`playlists`) via ListView.
+import { LineEdit, ListView } from "std-widgets.slint";
+import { IconDisplay, IconSet } from "@lucide";
+import { ActionButton } from "../components/action_button.slint";
+import { IconButton, TooltipPlacement } from "../components/icon_button.slint";
+import { EmptyState, ErrorState, LoadingState } from "../components/state_views.slint";
+import { Theme } from "../theme.slint";
+import { VideoViewState } from "now_playing_video.slint";
+
+export struct HistoryItemRow {
+    path: string,
+    title: string,
+    media-type: string,
+    progress-text: string,
+    progress-ratio: float,
+    play-count: int,
+}
+
+export struct PlaylistSummaryRow {
+    id: int,
+    name: string,
+    kind-label: string,
+    item-count: int,
+}
+
+export struct LibraryData {
+    view-state: VideoViewState,
+    active-tab: int,
+    filter-kind: string,
+    search-query: string,
+    confirm-clear: bool,
+    summary-text: string,
+    error-detail: string,
+}
+
+export component LibraryView inherits Rectangle {
+    in-out property <LibraryData> data;
+    in property <[HistoryItemRow]> history-items: [];
+    in property <[PlaylistSummaryRow]> playlist-items: [];
+    callback action(string, string);
+    callback search-changed(string);
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        // Bilah toolbar atas rapat menempel tepi.
+        Rectangle {
+            z: 20;
+            height: Theme.toolbar-height;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-sm;
+                padding-top: Theme.space-s;
+                padding-bottom: Theme.space-s;
+                spacing: Theme.space-s;
+
+                ActionButton {
+                    label: @tr("Riwayat");
+                    icon: IconSet.Clock;
+                    has-icon: true;
+                    primary: root.data.active-tab == 0;
+                    clicked => { root.action("tab-history", ""); }
+                }
+                ActionButton {
+                    label: @tr("Playlist");
+                    icon: IconSet.ListMusic;
+                    has-icon: true;
+                    primary: root.data.active-tab == 1;
+                    clicked => { root.action("tab-playlists", ""); }
+                }
+
+                Rectangle {
+                    width: Theme.border-width;
+                    height: Theme.space-m;
+                    y: (parent.height - self.height) / 2;
+                    background: Theme.line;
+                }
+
+                if root.data.active-tab == 0: HorizontalLayout {
+                    spacing: Theme.space-xs;
+                    ActionButton {
+                        label: @tr("Semua");
+                        quiet: root.data.filter-kind != "all";
+                        primary: root.data.filter-kind == "all";
+                        clicked => { root.action("filter", "all"); }
+                    }
+                    ActionButton {
+                        label: @tr("Video");
+                        quiet: root.data.filter-kind != "video";
+                        primary: root.data.filter-kind == "video";
+                        clicked => { root.action("filter", "video"); }
+                    }
+                    ActionButton {
+                        label: @tr("Audio");
+                        quiet: root.data.filter-kind != "audio";
+                        primary: root.data.filter-kind == "audio";
+                        clicked => { root.action("filter", "audio"); }
+                    }
+                    ActionButton {
+                        label: @tr("Gambar");
+                        quiet: root.data.filter-kind != "image";
+                        primary: root.data.filter-kind == "image";
+                        clicked => { root.action("filter", "image"); }
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                if root.data.active-tab == 0: LineEdit {
+                    width: 196px;
+                    height: Theme.control-height;
+                    placeholder-text: @tr("Cari judul atau berkas...");
+                    text: root.data.search-query;
+                    edited(txt) => { root.search-changed(txt); }
+                }
+
+                IconButton {
+                    icon: IconSet.RefreshCw;
+                    label: @tr("Muat ulang pustaka");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.action("refresh", ""); }
+                }
+
+                if root.data.active-tab == 0 && root.history-items.length > 0 && !root.data.confirm-clear: ActionButton {
+                    label: @tr("Bersihkan");
+                    icon: IconSet.Trash2;
+                    has-icon: true;
+                    clicked => { root.action("ask-clear", ""); }
+                }
+
+                if root.data.active-tab == 0 && root.data.confirm-clear: HorizontalLayout {
+                    spacing: Theme.space-xs;
+                    ActionButton {
+                        label: @tr("Ya, hapus semua");
+                        primary: true;
+                        clicked => { root.action("confirm-clear", ""); }
+                    }
+                    ActionButton {
+                        label: @tr("Batal");
+                        clicked => { root.action("cancel-clear", ""); }
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        // Konten utama 4 keadaan (Memuat, Gagal, Kosong, Berisi ListView).
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.bg;
+
+            if root.data.view-state == VideoViewState.loading: LoadingState {
+                width: 100%;
+                height: 100%;
+                label: @tr("Memuat pustaka media...");
+            }
+
+            if root.data.view-state == VideoViewState.failed: ErrorState {
+                width: 100%;
+                height: 100%;
+                title: @tr("Gagal membaca pustaka media");
+                detail: root.data.error-detail;
+                retry-label: @tr("Coba lagi");
+                retry-clicked => { root.action("refresh", ""); }
+            }
+
+            if root.data.view-state == VideoViewState.empty && root.data.active-tab == 0: EmptyState {
+                width: 100%;
+                height: 100%;
+                icon: IconSet.Library;
+                title: @tr("Belum ada riwayat pemutaran");
+                description: @tr("Media yang Anda putar atau buka akan tercatat di sini untuk dilanjutkan kapan saja.");
+                action-label: @tr("Buka media");
+                action-clicked => { root.action("open-media", ""); }
+            }
+
+            if root.data.view-state == VideoViewState.empty && root.data.active-tab == 1: EmptyState {
+                width: 100%;
+                height: 100%;
+                icon: IconSet.ListMusic;
+                title: @tr("Belum ada playlist tersimpan");
+                description: @tr("Simpan antrian musik dari pemutar audio untuk mengakses playlist lokal di sini.");
+                action-label: @tr("Buka pemutar");
+                action-clicked => { root.action("open-media", ""); }
+            }
+
+            if root.data.view-state == VideoViewState.active && root.data.active-tab == 0: ListView {
+                width: 100%;
+                height: 100%;
+
+                for item[idx] in root.history-items: Rectangle {
+                    height: 60px;
+                    background: row-touch.has-hover ? Theme.selected-bg : Theme.surface;
+
+                    row-touch := TouchArea {
+                        double-clicked => { root.action("play-history", item.path); }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-m;
+                        padding-right: Theme.space-m;
+                        padding-top: Theme.space-s;
+                        padding-bottom: Theme.space-s;
+                        spacing: Theme.space-sm;
+
+                        Rectangle {
+                            width: 34px;
+                            height: 34px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: Theme.radius-control;
+                            background: Theme.selected-bg;
+
+                            IconDisplay {
+                                icon: item.media-type == "audio" ? IconSet.Music
+                                    : item.media-type == "image" ? IconSet.Image
+                                    : item.media-type == "stream" ? IconSet.Radio
+                                    : IconSet.Film;
+                                size: Theme.icon-s;
+                                stroke: Theme.accent;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: Theme.space-xs;
+
+                            Text {
+                                text: item.title;
+                                color: Theme.text;
+                                font-family: Theme.font-sans;
+                                font-size: Theme.font-body;
+                                font-weight: Theme.weight-semibold;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: item.path;
+                                color: Theme.text-muted;
+                                font-family: Theme.font-mono;
+                                font-size: Theme.font-caption;
+                                overflow: elide;
+                            }
+                        }
+
+                        VerticalLayout {
+                            width: 168px;
+                            alignment: center;
+                            spacing: Theme.space-xs;
+
+                            HorizontalLayout {
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: item.progress-text;
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.font-caption;
+                                    horizontal-alignment: right;
+                                }
+                            }
+                            Rectangle {
+                                height: Theme.seek-track-height;
+                                border-radius: Theme.radius-small;
+                                background: Theme.line;
+                                Rectangle {
+                                    x: 0px;
+                                    y: 0px;
+                                    width: parent.width * max(0.0, min(1.0, item.progress-ratio));
+                                    height: parent.height;
+                                    border-radius: Theme.radius-small;
+                                    background: Theme.accent;
+                                }
+                            }
+                        }
+
+                        Text {
+                            width: 56px;
+                            text: item.play-count + "x";
+                            color: Theme.text-muted;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-caption;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+
+                        ActionButton {
+                            label: @tr("Putar");
+                            icon: IconSet.Play;
+                            has-icon: true;
+                            secondary: true;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.action("play-history", item.path); }
+                        }
+
+                        IconButton {
+                            icon: IconSet.X;
+                            label: @tr("Hapus riwayat ini");
+                            tooltip-placement: TooltipPlacement.bottom-end;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.action("delete-history", item.path); }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 0px;
+                        y: parent.height - Theme.border-width;
+                        width: parent.width;
+                        height: Theme.border-width;
+                        background: Theme.line;
+                    }
+                }
+            }
+
+            if root.data.view-state == VideoViewState.active && root.data.active-tab == 1: ListView {
+                width: 100%;
+                height: 100%;
+
+                for pl[idx] in root.playlist-items: Rectangle {
+                    height: 58px;
+                    background: pl-touch.has-hover ? Theme.selected-bg : Theme.surface;
+
+                    pl-touch := TouchArea {
+                        double-clicked => { root.action("play-playlist", pl.id); }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-m;
+                        padding-right: Theme.space-m;
+                        spacing: Theme.space-sm;
+
+                        Rectangle {
+                            width: 34px;
+                            height: 34px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: Theme.radius-control;
+                            background: Theme.selected-bg;
+
+                            IconDisplay {
+                                icon: IconSet.ListMusic;
+                                size: Theme.icon-s;
+                                stroke: Theme.accent;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: Theme.space-xs;
+                            Text {
+                                text: pl.name;
+                                color: Theme.text;
+                                font-family: Theme.font-sans;
+                                font-size: Theme.font-body;
+                                font-weight: Theme.weight-semibold;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: pl.kind-label;
+                                color: Theme.text-muted;
+                                font-family: Theme.font-sans;
+                                font-size: Theme.font-caption;
+                            }
+                        }
+
+                        Text {
+                            width: 84px;
+                            text: pl.item-count + " " + @tr("item");
+                            color: Theme.text-muted;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-caption;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+
+                        ActionButton {
+                            label: @tr("Putar playlist");
+                            icon: IconSet.Play;
+                            has-icon: true;
+                            secondary: true;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.action("play-playlist", pl.id); }
+                        }
+
+                        IconButton {
+                            icon: IconSet.Trash2;
+                            label: @tr("Hapus playlist");
+                            tooltip-placement: TooltipPlacement.bottom-end;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.action("delete-playlist", pl.id); }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 0px;
+                        y: parent.height - Theme.border-width;
+                        width: parent.width;
+                        height: Theme.border-width;
+                        background: Theme.line;
+                    }
+                }
+            }
+        }
+    }
+}

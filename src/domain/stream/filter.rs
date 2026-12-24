@@ -2,11 +2,12 @@
 
 use std::collections::BTreeSet;
 
-use super::{Channel, StreamKind};
+use super::{Channel, StreamKind, StreamStatus};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ChannelFilter {
     pub kind: Option<StreamKind>,
+    pub status: Option<StreamStatus>,
     pub group: Option<String>,
     pub country: Option<String>,
     pub favorites_only: bool,
@@ -18,6 +19,11 @@ impl ChannelFilter {
     pub fn matches(&self, ch: &Channel, normalized_query: &str) -> bool {
         if let Some(k) = self.kind
             && ch.kind != k
+        {
+            return false;
+        }
+        if let Some(st) = self.status
+            && ch.status != st
         {
             return false;
         }
@@ -118,6 +124,7 @@ mod tests {
 
         let f = ChannelFilter {
             kind: Some(StreamKind::Radio),
+            status: None,
             group: Some("Berita".into()),
             country: Some("ID".into()),
             favorites_only: true,
@@ -130,6 +137,32 @@ mod tests {
             assert_eq!(c.kind, StreamKind::Radio);
             assert_eq!(c.group_title, "Berita");
             assert!(c.is_favorite);
+        }
+
+        let mut tagged = make_channels(6);
+        tagged[0].status = StreamStatus::Live;
+        tagged[1].status = StreamStatus::Offline;
+        tagged[2].status = StreamStatus::Error;
+        tagged[3].status = StreamStatus::Checking;
+        tagged[4].status = StreamStatus::Buffering;
+        tagged[5].status = StreamStatus::Unknown;
+        for st in [
+            StreamStatus::Live,
+            StreamStatus::Offline,
+            StreamStatus::Error,
+            StreamStatus::Checking,
+            StreamStatus::Buffering,
+            StreamStatus::Unknown,
+        ] {
+            let res = filter_channel_indices(
+                &tagged,
+                &ChannelFilter {
+                    status: Some(st),
+                    ..ChannelFilter::default()
+                },
+            );
+            assert_eq!(res.len(), 1);
+            assert_eq!(tagged[res[0]].status, st);
         }
     }
 }

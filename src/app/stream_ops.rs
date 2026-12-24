@@ -2,14 +2,19 @@
 //! tambah saluran manual, segarkan sumber, dan batch health check.
 
 use std::{
+    cell::RefCell,
+    collections::HashSet,
     rc::Rc,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
+        mpsc,
     },
     thread,
     time::{SystemTime, UNIX_EPOCH},
 };
+
+use slint::Model;
 
 use crate::{
     domain::stream::{Channel, EpgProgram, StreamKind, StreamStatus},
@@ -17,12 +22,14 @@ use crate::{
         http::HttpClient,
         storage::{StorageWorker, stream_repo::NewStreamSource},
         stream_sync::{
-            DEFAULT_HEALTH_CONCURRENCY, check_channels_batch, fetch_and_parse_epg,
+            DEFAULT_HEALTH_CONCURRENCY, check_channels_streaming, fetch_and_parse_epg,
             fetch_and_parse_m3u,
         },
     },
-    ui::{ChannelRow, EpgRow, StatusTone},
+    ui::{ChannelRow, EpgRow, MainWindow, StatusTone},
 };
+
+use super::{AppState, shell, stream_list, stream_view::StreamUiState};
 
 pub const ALL_GROUPS_LABEL: &str = "Semua grup";
 const MANUAL_SOURCE_LOC: &str = "mplay://manual";
@@ -33,8 +40,13 @@ pub struct LoadedStreamState {
     pub notice: Option<(String, StatusTone)>,
 }
 
+pub enum HealthUpdate {
+    Item(i64, StreamStatus),
+    Finished { canceled: bool },
+}
+
 type LoadedSlot = Arc<Mutex<Option<Result<LoadedStreamState, String>>>>;
-type HealthSlot = Arc<Mutex<Option<Vec<(i64, StreamStatus)>>>>;
+type HealthSlot = Arc<Mutex<Vec<HealthUpdate>>>;
 
 #[derive(Default)]
 pub struct AsyncStreamSlots {
@@ -238,13 +250,154 @@ pub fn start_health_check(
     slots: &AsyncStreamSlots,
 ) {
     cancel.store(false, Ordering::SeqCst);
+    if let Ok(mut g) = slots.health.lock() {
+        g.clear();
+    }
     let slot = Arc::clone(&slots.health);
     thread::spawn(move || {
-        let results = check_channels_batch(&channels, DEFAULT_HEALTH_CONCURRENCY, cancel);
+        let (tx, rx) = mpsc::channel();
+        let cancel_worker = Arc::clone(&cancel);
+        let slot_forward = Arc::clone(&slot);
+        let forwarder = thread::spawn(move || {
+            for (id, status) in rx {
+                if let Ok(mut g) = slot_forward.lock() {
+                    g.push(HealthUpdate::Item(id, status));
+                }
+            }
+        });
+        check_channels_streaming(&channels, DEFAULT_HEALTH_CONCURRENCY, cancel_worker, &tx);
+        drop(tx);
+        let _ = forwarder.join();
+        let canceled = cancel.load(Ordering::SeqCst);
         if let Ok(mut g) = slot.lock() {
-            *g = Some(results);
+            g.push(HealthUpdate::Finished { canceled });
         }
     });
+}
+
+pub fn start_channel_check(ui: &MainWindow, stream: &Rc<RefCell<StreamUiState>>) {
+    let channels: Vec<Channel> = {
+        let mut s = stream.borrow_mut();
+        let target_ids: HashSet<i64> = s.filtered_ids.iter().copied().collect();
+        let list: Vec<Channel> = if target_ids.is_empty() {
+            s.all_channels.clone()
+        } else {
+            s.all_channels
+                .iter()
+                .filter(|c| target_ids.contains(&c.id))
+                .cloned()
+                .collect()
+        };
+        if list.is_empty() {
+            return;
+        }
+        for ch in &mut s.all_channels {
+            if target_ids.is_empty() || target_ids.contains(&ch.id) {
+                ch.status = StreamStatus::Checking;
+            }
+        }
+        for idx in 0..s.channels_model.row_count() {
+            if let Some(mut row) = s.channels_model.row_data(idx) {
+                row.status_label = StreamStatus::Checking.label_id().into();
+                row.status_tone = status_tone(StreamStatus::Checking);
+                s.channels_model.set_row_data(idx, row);
+            }
+        }
+        s.checking = true;
+        s.check_done = 0;
+        s.check_total = list.len();
+        list
+    };
+    let total = channels.len();
+    let label = format!("Diperiksa 0/{total}");
+    let mut d = ui.get_radio_tv();
+    d.checking = true;
+    d.count_text = label.clone().into();
+    ui.set_radio_tv(d);
+    let cancel = Arc::clone(&stream.borrow().health_cancel);
+    start_health_check(channels, cancel, &stream.borrow().slots);
+    shell::set_status(ui, &label, StatusTone::Info);
+}
+
+pub fn cancel_channel_check(ui: &MainWindow, stream: &Rc<RefCell<StreamUiState>>) {
+    stream.borrow().health_cancel.store(true, Ordering::SeqCst);
+    let (done, total) = {
+        let mut s = stream.borrow_mut();
+        s.checking = false;
+        (s.check_done, s.check_total)
+    };
+    let mut d = ui.get_radio_tv();
+    d.checking = false;
+    ui.set_radio_tv(d);
+    stream_list::apply_filter_to_ui(ui, stream);
+    shell::set_status(
+        ui,
+        &format!("Pemeriksaan dibatalkan ({done}/{total})"),
+        StatusTone::Neutral,
+    );
+}
+
+pub fn apply_health_results(
+    ui: &MainWindow,
+    state: &Rc<RefCell<AppState>>,
+    stream: &Rc<RefCell<StreamUiState>>,
+    updates: Vec<HealthUpdate>,
+) {
+    let mut persisted = Vec::new();
+    let mut finished_canceled = None;
+    let (done, total, shown, all_total, still_checking) = {
+        let mut s = stream.borrow_mut();
+        for upd in updates {
+            match upd {
+                HealthUpdate::Item(id, st) => {
+                    s.check_done = s.check_done.saturating_add(1).min(s.check_total);
+                    if let Some(ch) = s.all_channels.iter_mut().find(|c| c.id == id) {
+                        ch.status = st;
+                    }
+                    if let Some(idx) = s.filtered_ids.iter().position(|cid| *cid == id)
+                        && let Some(mut row) = s.channels_model.row_data(idx)
+                    {
+                        row.status_label = st.label_id().into();
+                        row.status_tone = status_tone(st);
+                        s.channels_model.set_row_data(idx, row);
+                    }
+                    persisted.push((id, st));
+                }
+                HealthUpdate::Finished { canceled } => {
+                    s.checking = false;
+                    finished_canceled = Some(canceled);
+                }
+            }
+        }
+        (
+            s.check_done,
+            s.check_total,
+            s.filtered_ids.len(),
+            s.all_channels.len(),
+            s.checking,
+        )
+    };
+    if !persisted.is_empty() {
+        persist_health_results_async(&state.borrow().storage, persisted);
+    }
+    let mut d = ui.get_radio_tv();
+    d.checking = still_checking;
+    if finished_canceled.is_some() {
+        d.count_text = format!("{shown} / {all_total} saluran").into();
+        ui.set_radio_tv(d);
+        shell::set_status(
+            ui,
+            &format!("Selesai diperiksa {done}/{total}"),
+            StatusTone::Ok,
+        );
+    } else if still_checking {
+        let label = format!("Diperiksa {done}/{total}");
+        d.count_text = label.clone().into();
+        ui.set_radio_tv(d);
+        shell::set_status(ui, &label, StatusTone::Info);
+    } else {
+        ui.set_radio_tv(d);
+    }
 }
 
 pub fn persist_favorite_async(storage: &Rc<StorageWorker>, id: i64, fav: bool) {

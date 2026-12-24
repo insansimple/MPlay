@@ -228,7 +228,7 @@ fn probe_and_send_metadata(
             let lang = s.language.as_deref().unwrap_or("und");
             (
                 i as u32,
-                format!("Track {} ({lang} · {})", i + 1, s.codec_name),
+                format!("Track {} ({lang}, {})", i + 1, s.codec_name),
             )
         })
         .collect();
@@ -332,14 +332,14 @@ fn apply_preview_update(win: &MainWindow, sref: &Rc<RefCell<SubtitleUiState>>, u
 
 fn render_waveform_image(peaks: &WaveformPeaks, dark: bool) -> Image {
     let bar = if dark {
-        [85, 180, 163, 215]
+        [120, 143, 240, 220]
     } else {
-        [19, 107, 94, 210]
+        [100, 125, 232, 215]
     };
     let mid = if dark {
-        [54, 54, 54, 255]
+        [45, 56, 80, 255]
     } else {
-        [204, 204, 204, 255]
+        [227, 232, 240, 255]
     };
     let rgba = render_waveform_rgba(peaks, WAVEFORM_IMG_WIDTH, WAVEFORM_IMG_HEIGHT, bar, mid);
     Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(

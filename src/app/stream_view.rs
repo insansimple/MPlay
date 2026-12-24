@@ -6,10 +6,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, atomic::AtomicBool},
     time::Duration,
 };
 
@@ -39,6 +36,8 @@ pub struct StreamUiState {
     pub active_channel_id: Option<i64>,
     pub health_cancel: Arc<AtomicBool>,
     pub checking: bool,
+    pub check_done: usize,
+    pub check_total: usize,
     pub search_timer: Timer,
     pub slots: stream_ops::AsyncStreamSlots,
 }
@@ -58,6 +57,8 @@ impl Default for StreamUiState {
             active_channel_id: None,
             health_cancel: Arc::new(AtomicBool::new(false)),
             checking: false,
+            check_done: 0,
+            check_total: 0,
             search_timer: Timer::default(),
             slots: stream_ops::AsyncStreamSlots::default(),
         }
@@ -76,6 +77,7 @@ pub fn wire_stream_view(
         ui.set_epg_entries(ModelRc::from(Rc::clone(&s.epg_model)));
         let mut data = ui.get_radio_tv();
         data.selected_group = stream_ops::ALL_GROUPS_LABEL.into();
+        data.selected_status = "Semua status".into();
         data.dialog_kind = "TV".into();
         data.view_state = VideoViewState::Loading;
         ui.set_radio_tv(data);
@@ -133,13 +135,19 @@ pub fn play_adjacent_channel(ui: &MainWindow, state: &Rc<RefCell<AppState>>, del
 
 pub fn drain_stream_updates(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let stream = Rc::clone(&state.borrow().stream_ui);
-    let (loaded, health, epg, err_msg) = {
+    let (loaded, health_batch, epg, err_msg) = {
         let s = stream.borrow();
         let loaded = s.slots.loaded.lock().ok().and_then(|mut g| g.take());
-        let health = s.slots.health.lock().ok().and_then(|mut g| g.take());
+        let health_batch = s
+            .slots
+            .health
+            .lock()
+            .ok()
+            .map(|mut g| std::mem::take(&mut *g))
+            .unwrap_or_default();
         let epg = s.slots.epg.lock().ok().and_then(|mut g| g.take());
         let err_msg = s.slots.error.lock().ok().and_then(|mut g| g.take());
-        (loaded, health, epg, err_msg)
+        (loaded, health_batch, epg, err_msg)
     };
 
     if let Some(res) = loaded {
@@ -161,8 +169,8 @@ pub fn drain_stream_updates(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
         }
     }
 
-    if let Some(results) = health {
-        apply_health_results(ui, state, &stream, results);
+    if !health_batch.is_empty() {
+        stream_ops::apply_health_results(ui, state, &stream, health_batch);
     }
 
     if let Some(programs) = epg {
@@ -311,26 +319,28 @@ fn handle_stream_action(
             ui.set_radio_tv(d);
             stream_ops::load_from_db_async(&state.borrow().storage, &stream.borrow().slots);
         }
-        "check-status" => {
-            let channels = stream.borrow().all_channels.clone();
-            if channels.is_empty() {
-                return;
+        "check-status" => stream_ops::start_channel_check(ui, stream),
+        "cancel-check" => stream_ops::cancel_channel_check(ui, stream),
+        other => {
+            if let Some(label) = other.strip_prefix("status:") {
+                stream.borrow_mut().filter.status = parse_status_filter(label);
+                d.selected_status = label.into();
+                ui.set_radio_tv(d);
+                stream_list::apply_filter_to_ui(ui, stream);
             }
-            stream.borrow_mut().checking = true;
-            d.checking = true;
-            ui.set_radio_tv(d);
-            let cancel = Arc::clone(&stream.borrow().health_cancel);
-            stream_ops::start_health_check(channels, cancel, &stream.borrow().slots);
-            shell::set_status(ui, "Memeriksa status saluran...", StatusTone::Info);
         }
-        "cancel-check" => {
-            stream.borrow().health_cancel.store(true, Ordering::SeqCst);
-            stream.borrow_mut().checking = false;
-            d.checking = false;
-            ui.set_radio_tv(d);
-            shell::set_status(ui, "Pemeriksaan status dibatalkan", StatusTone::Neutral);
-        }
-        _ => {}
+    }
+}
+
+fn parse_status_filter(label: &str) -> Option<StreamStatus> {
+    match label {
+        "Aktif" => Some(StreamStatus::Live),
+        "Gagal" => Some(StreamStatus::Error),
+        "Offline" => Some(StreamStatus::Offline),
+        "Belum dicek" => Some(StreamStatus::Unknown),
+        "Memeriksa" => Some(StreamStatus::Checking),
+        "Buffering" => Some(StreamStatus::Buffering),
+        _ => None,
     }
 }
 
@@ -441,41 +451,4 @@ fn play_channel(
     } else {
         shell::set_status(ui, "Engine pemutar belum siap", StatusTone::Warn);
     }
-}
-
-fn apply_health_results(
-    ui: &MainWindow,
-    state: &Rc<RefCell<AppState>>,
-    stream: &Rc<RefCell<StreamUiState>>,
-    results: Vec<(i64, StreamStatus)>,
-) {
-    {
-        let mut s = stream.borrow_mut();
-        s.checking = false;
-        let map: HashMap<i64, StreamStatus> = results.iter().copied().collect();
-        for ch in &mut s.all_channels {
-            if let Some(st) = map.get(&ch.id) {
-                ch.status = *st;
-            }
-        }
-        for (idx, cid) in s.filtered_ids.iter().enumerate() {
-            if let Some(st) = map.get(cid)
-                && let Some(mut row) = s.channels_model.row_data(idx)
-            {
-                row.status_label = st.label_id().into();
-                row.status_tone = stream_ops::status_tone(*st);
-                s.channels_model.set_row_data(idx, row);
-            }
-        }
-    }
-    let mut d = ui.get_radio_tv();
-    d.checking = false;
-    ui.set_radio_tv(d);
-    let count = results.len();
-    stream_ops::persist_health_results_async(&state.borrow().storage, results);
-    shell::set_status(
-        ui,
-        &format!("Status diperiksa ({count} saluran)"),
-        StatusTone::Ok,
-    );
 }

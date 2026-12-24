@@ -123,19 +123,28 @@ pub fn apply_filter_to_ui(ui: &MainWindow, stream: &Rc<RefCell<StreamUiState>>) 
         }
         (rows, ids, s.all_channels.len(), s.all_channels.is_empty())
     };
-    let shown = rows.len();
-    {
+    let (shown, checking, done, check_total) = {
         let mut s = stream.borrow_mut();
         s.filtered_ids = ids;
         s.channels_model.set_vec(rows);
-    }
+        (
+            s.filtered_ids.len(),
+            s.checking,
+            s.check_done,
+            s.check_total,
+        )
+    };
     let mut d = ui.get_radio_tv();
     d.view_state = if empty_all {
         VideoViewState::Empty
     } else {
         VideoViewState::Active
     };
-    d.count_text = format!("{shown} / {total} saluran").into();
+    d.count_text = if checking {
+        format!("Diperiksa {done}/{check_total}").into()
+    } else {
+        format!("{shown} / {total} saluran").into()
+    };
     ui.set_radio_tv(d);
 }
 

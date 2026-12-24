@@ -32,6 +32,7 @@ export struct RadioTvData {
     filter-tab: int,
     search-text: string,
     selected-group: string,
+    selected-status: string,
     error-detail: string,
     count-text: string,
     checking: bool,
@@ -152,6 +153,7 @@ export component RadioTvView inherits Rectangle {
 
                 LineEdit {
                     horizontal-stretch: 1;
+                    min-width: 96px;
                     height: Theme.control-height;
                     text: root.data.search-text;
                     placeholder-text: @tr("Cari saluran...");
@@ -159,11 +161,19 @@ export component RadioTvView inherits Rectangle {
                 }
 
                 ComboBox {
-                    width: 148px;
+                    width: 132px;
                     height: Theme.control-height;
                     model: root.groups;
                     current-value: root.data.selected-group;
                     selected(g) => { root.group-selected(g); }
+                }
+
+                ComboBox {
+                    width: 118px;
+                    height: Theme.control-height;
+                    model: ["Semua status", "Aktif", "Gagal", "Offline", "Belum dicek", "Memeriksa", "Buffering"];
+                    current-value: root.data.selected-status != "" ? root.data.selected-status : "Semua status";
+                    selected(s) => { root.action("status:" + s); }
                 }
 
                 IconButton {

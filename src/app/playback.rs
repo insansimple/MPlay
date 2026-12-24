@@ -128,9 +128,12 @@ pub fn start_ui_sync_timer(ui: &MainWindow, state: &Rc<RefCell<super::AppState>>
                 return;
             };
             super::input::drain_pending_dialogs(&win, &state_ref);
+            super::library_view::drain_library_updates(&win, &state_ref);
+            super::settings_view::drain_settings_updates(&win, &state_ref);
             super::stream_view::drain_stream_updates(&win, &state_ref);
             super::convert_view::drain_convert_updates(&win, &state_ref);
             super::subtitle_models::drain_model_updates(&win, &state_ref);
+            shell::update_bg_job_indicator(&win, &state_ref);
 
             let (engine_ref, storage_ref, audio_ref) = {
                 let st = state_ref.borrow();
@@ -268,8 +271,8 @@ fn apply_snapshot_to_ui(
     }
 }
 
-pub fn create_mpv_controller(volume: u8) -> PlaybackController<MpvEngine> {
-    PlaybackController::new(MpvEngine::new(volume, HwDecMode::AutoSafe))
+pub fn create_mpv_controller(volume: u8, hwdec: HwDecMode) -> PlaybackController<MpvEngine> {
+    PlaybackController::new(MpvEngine::new(volume, hwdec))
 }
 
 pub fn create_subtitle_preview_controller(volume: u8) -> PlaybackController<MpvEngine> {

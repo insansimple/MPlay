@@ -13,7 +13,7 @@ export enum ThemeMode {
 }
 
 export global Theme {
-    in-out property <ThemeMode> mode: ThemeMode.dark;
+    in-out property <ThemeMode> mode: ThemeMode.light;
     out property <bool> dark: mode == ThemeMode.dark || (mode == ThemeMode.system && Palette.color-scheme == ColorScheme.dark);
     changed mode => {
         if self.mode == ThemeMode.dark {
@@ -25,32 +25,37 @@ export global Theme {
         }
     }
 
-    // Palet Dek Studio Matte: arang netral tanpa biru dashboard (kontras WCAG AA di docs/brief-desain.md)
-    out property <color> viewport-bg: dark ? #0e0e0e : #dcdcdc;
-    out property <color> bg: dark ? #161616 : #e6e6e6;
-    out property <color> chrome: dark ? #1f1f1f : #f2f2f2;
-    out property <color> surface: dark ? #262626 : #ffffff;
-    out property <color> surface-raised: dark ? #2f2f2f : #eaeaea;
-    out property <color> line: dark ? #363636 : #cccccc;
-    out property <color> text: dark ? #e6e6e6 : #1c1c1c;
-    out property <color> text-muted: dark ? #a3a3a3 : #545454;
+    // Palet utama: latar #F5F7FC, panel #FFFFFF, primary/progress #647DE8, secondary/success #16A899,
+    // selected #E8ECFC, border #E3E8F0, heading #25334A, secondary text #718096, error #E36D75 (+ varian gelap serasi).
+    out property <color> viewport-bg: dark ? #0e121b : #eaedf6;
+    out property <color> bg: dark ? #131722 : #f5f7fc;
+    out property <color> chrome: dark ? #192030 : #ffffff;
+    out property <color> surface: dark ? #1e273a : #ffffff;
+    out property <color> surface-raised: dark ? #253047 : #eef2fa;
+    out property <color> selected-bg: dark ? #273352 : #e8ecfc;
+    out property <color> line: dark ? #2d3850 : #e3e8f0;
+    out property <color> text: dark ? #edf1fa : #25334a;
+    out property <color> text-muted: dark ? #9aa7bd : #718096;
 
-    // Aksen tunggal (teal-petrol redup) — hanya untuk aksi utama, pilihan aktif, dan fokus
-    out property <color> accent: dark ? #55b4a3 : #136b5e;
-    out property <color> accent-hover: dark ? #65c0b0 : #0f5a4f;
-    out property <color> accent-pressed: dark ? #47a191 : #0c483f;
-    out property <color> accent-soft: dark ? #55b4a322 : #136b5e18;
-    out property <color> text-on-accent: dark ? #101f1c : #ffffff;
+    // Aksi utama & progress (#647DE8) serta aksi sekunder (#16A899)
+    out property <color> accent: dark ? #788ff0 : #647de8;
+    out property <color> accent-hover: dark ? #8a9ff4 : #546ed9;
+    out property <color> accent-pressed: dark ? #647de8 : #455ec4;
+    out property <color> accent-soft: dark ? #647de82b : #e8ecfc;
+    out property <color> secondary: dark ? #22bfb0 : #16a899;
+    out property <color> secondary-hover: dark ? #33cfc0 : #139285;
+    out property <color> secondary-pressed: dark ? #16a899 : #0f786d;
+    out property <color> text-on-accent: #ffffff;
 
     // Interaksi netral
-    out property <color> hover-tint: dark ? #e6e6e612 : #1c1c1c0d;
-    out property <color> pressed-tint: dark ? #e6e6e620 : #1c1c1c1a;
+    out property <color> hover-tint: dark ? #edf1fa12 : #25334a0a;
+    out property <color> pressed-tint: dark ? #edf1fa20 : #25334a14;
 
-    // Warna status (teks polos tanpa kotak pil)
-    out property <color> status-ok: dark ? #6cc085 : #1c6b3f;
-    out property <color> status-warn: dark ? #dfb05a : #855600;
-    out property <color> status-error: dark ? #e57a76 : #a32926;
-    out property <color> status-info: dark ? #7cb0de : #1c578f;
+    // Warna status
+    out property <color> status-ok: dark ? #25c4b3 : #16a899;
+    out property <color> status-warn: dark ? #e3b354 : #a66d00;
+    out property <color> status-error: dark ? #e87e85 : #e36d75;
+    out property <color> status-info: dark ? #788ff0 : #647de8;
 
     // Lapisan overlay OSD video (selalu gelap semi-transparan agar kontras di atas frame video)
     out property <color> osd-bg: #121212d8;
@@ -84,10 +89,11 @@ export global Theme {
     out property <length> space-l: 24px;
     out property <length> space-xl: 32px;
 
-    // Radius tegas desktop (3 tingkat hierarki)
+    // Radius tegas desktop + sudut jendela membulat 8px (selaras native DWM Windows)
     out property <length> radius-small: 2px;
-    out property <length> radius-control: 3px;
-    out property <length> radius-panel: 4px;
+    out property <length> radius-control: 4px;
+    out property <length> radius-panel: 6px;
+    out property <length> window-radius: 8px;
 
     // Garis & dimensi kontrol desktop
     out property <length> border-width: 1px;

@@ -86,7 +86,13 @@ pub fn start_generation(
 
     let (language, task, req_backend) = parse_generation_config(&d);
     let mut engine = WhisperEngine::new();
-    let backend = engine.resolve_backend(req_backend);
+    let mut backend = engine.resolve_backend(req_backend);
+    let custom_threads = st.borrow().settings.worker_threads;
+    if custom_threads > 0
+        && let ComputeBackend::Cpu { threads } = &mut backend
+    {
+        *threads = custom_threads;
+    }
     let warning = engine.last_fallback_warning().unwrap_or("").to_string();
 
     let format = sref.borrow().output_format;

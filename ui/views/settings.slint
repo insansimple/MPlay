@@ -1,0 +1,432 @@
+// Layar Pengaturan Aplikasi & Diagnostik (Plan 19 FR-SYS-04/05).
+import { IconSet } from "@lucide";
+import { ActionButton } from "../components/action_button.slint";
+import { Theme, ThemeMode } from "../theme.slint";
+
+export struct ShortcutDocRow {
+    keys: string,
+    description: string,
+}
+
+export struct SettingsData {
+    convert-output-dir: string,
+    cache-dir: string,
+    models-dir: string,
+    ffmpeg-dir: string,
+    cache-size-text: string,
+    confirm-clear-cache: bool,
+    hwdec-mode: string,
+    threads-label: string,
+    language-label: string,
+    app-version: string,
+    mpv-status: string,
+    ffmpeg-status: string,
+    whisper-status: string,
+    data-dir: string,
+}
+
+component SectionPanel inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle: "";
+
+    border-radius: Theme.radius-panel;
+    border-width: Theme.border-width;
+    border-color: Theme.line;
+    background: Theme.surface;
+    height: inner.preferred-height;
+
+    inner := VerticalLayout {
+        padding: Theme.space-m;
+        spacing: Theme.space-sm;
+
+        VerticalLayout {
+            spacing: Theme.space-xs;
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-section;
+                font-weight: Theme.weight-semibold;
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                wrap: word-wrap;
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+        @children
+    }
+}
+
+component DirSettingRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> path-text;
+    callback pick-clicked;
+    callback reset-clicked;
+
+    spacing: Theme.space-s;
+    Text {
+        width: 148px;
+        text: root.label;
+        color: Theme.text;
+        font-family: Theme.font-sans;
+        font-size: Theme.font-body;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+        height: Theme.control-height;
+        border-radius: Theme.radius-control;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+        background: Theme.bg;
+        HorizontalLayout {
+            padding-left: Theme.space-s;
+            padding-right: Theme.space-s;
+            Text {
+                text: root.path-text;
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-caption;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+    ActionButton {
+        label: @tr("Pilih folder");
+        icon: IconSet.FolderOpen;
+        has-icon: true;
+        clicked => { root.pick-clicked(); }
+    }
+    ActionButton {
+        label: @tr("Default");
+        quiet: true;
+        clicked => { root.reset-clicked(); }
+    }
+}
+
+export component SettingsView inherits Rectangle {
+    in-out property <SettingsData> data;
+    in property <[ShortcutDocRow]> shortcuts: [
+        { keys: "Spasi", description: "Putar / Jeda media aktif atau pratinjau Subtitle Studio" },
+        { keys: "Kiri / Kanan", description: "Seek 10 detik (Pemutar) / 2 detik (Subtitle Studio) / Sebelumnya-Berikutnya (Gambar)" },
+        { keys: "Atas / Bawah", description: "Naikkan / turunkan volume 5%" },
+        { keys: "[ / ]", description: "Kurangi / tambah kecepatan putar 0.25x" },
+        { keys: "F", description: "Masuk / keluar mode layar penuh video" },
+        { keys: "M", description: "Bisukan / aktifkan suara" },
+        { keys: "S", description: "Ambil screenshot frame video (tab Sedang Diputar)" },
+        { keys: "Ctrl + O", description: "Buka berkas media dari dialog" },
+        { keys: "Ctrl + B", description: "Ciutkan / perluas bilah samping navigasi" },
+        { keys: "Ctrl + S", description: "Simpan subtitle (tab Subtitle Studio)" },
+        { keys: "Ctrl + Z / Shift+Z", description: "Undo / Redo edit subtitle (tab Subtitle Studio)" },
+    ];
+    callback action(string, string);
+    callback theme-selected(ThemeMode);
+
+    background: Theme.bg;
+
+    Flickable {
+        width: 100%;
+        height: 100%;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: parent.width;
+            padding: Theme.space-l;
+            spacing: Theme.space-m;
+
+            // 1. Tampilan & Bahasa
+            SectionPanel {
+                title: @tr("Tampilan & Bahasa");
+                subtitle: @tr("Atur tema antarmuka terang/gelap serta bahasa tampilan MPlay.");
+
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        width: 148px;
+                        text: @tr("Tema aplikasi");
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                    }
+                    ActionButton {
+                        label: @tr("Terang");
+                        icon: IconSet.Sun;
+                        has-icon: true;
+                        primary: Theme.mode == ThemeMode.light;
+                        clicked => { root.theme-selected(ThemeMode.light); }
+                    }
+                    ActionButton {
+                        label: @tr("Gelap");
+                        icon: IconSet.Moon;
+                        has-icon: true;
+                        primary: Theme.mode == ThemeMode.dark;
+                        clicked => { root.theme-selected(ThemeMode.dark); }
+                    }
+                    ActionButton {
+                        label: @tr("Ikuti sistem");
+                        icon: IconSet.Monitor;
+                        has-icon: true;
+                        primary: Theme.mode == ThemeMode.system;
+                        clicked => { root.theme-selected(ThemeMode.system); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        width: 148px;
+                        text: @tr("Bahasa antarmuka");
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                    }
+                    ActionButton {
+                        label: @tr("Indonesia");
+                        primary: root.data.language-label == "Indonesia";
+                        clicked => { root.action("set-lang", "id"); }
+                    }
+                    ActionButton {
+                        label: @tr("Inggris (terjemahan)");
+                        primary: root.data.language-label != "Indonesia";
+                        clicked => { root.action("set-lang", "en"); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+
+            // 2. Direktori Default & Manajemen Cache
+            SectionPanel {
+                title: @tr("Direktori & Manajemen Cache");
+                subtitle: @tr("Lokasi output konversi, cache thumbnail/logo, model Whisper, dan sidecar FFmpeg.");
+
+                DirSettingRow {
+                    label: @tr("Output konversi");
+                    path-text: root.data.convert-output-dir;
+                    pick-clicked => { root.action("pick-dir", "convert"); }
+                    reset-clicked => { root.action("reset-dir", "convert"); }
+                }
+                DirSettingRow {
+                    label: @tr("Direktori cache");
+                    path-text: root.data.cache-dir;
+                    pick-clicked => { root.action("pick-dir", "cache"); }
+                    reset-clicked => { root.action("reset-dir", "cache"); }
+                }
+                DirSettingRow {
+                    label: @tr("Lokasi model Whisper");
+                    path-text: root.data.models-dir;
+                    pick-clicked => { root.action("pick-dir", "models"); }
+                    reset-clicked => { root.action("reset-dir", "models"); }
+                }
+                DirSettingRow {
+                    label: @tr("Folder FFmpeg kustom");
+                    path-text: root.data.ffmpeg-dir;
+                    pick-clicked => { root.action("pick-dir", "ffmpeg"); }
+                    reset-clicked => { root.action("reset-dir", "ffmpeg"); }
+                }
+
+                Rectangle { height: Theme.border-width; background: Theme.line; }
+
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        width: 148px;
+                        text: @tr("Ukuran cache saat ini");
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.data.cache-size-text;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    if !root.data.confirm-clear-cache: ActionButton {
+                        label: @tr("Bersihkan cache");
+                        icon: IconSet.Trash2;
+                        has-icon: true;
+                        clicked => { root.action("ask-clear-cache", ""); }
+                    }
+                    if root.data.confirm-clear-cache: HorizontalLayout {
+                        spacing: Theme.space-xs;
+                        ActionButton {
+                            label: @tr("Ya, bersihkan");
+                            primary: true;
+                            clicked => { root.action("confirm-clear-cache", ""); }
+                        }
+                        ActionButton {
+                            label: @tr("Batal");
+                            clicked => { root.action("cancel-clear-cache", ""); }
+                        }
+                    }
+                }
+            }
+
+            // 3. Performa
+            SectionPanel {
+                title: @tr("Performa Playback & Pemrosesan");
+                subtitle: @tr("Mode akselerasi dekoder video default serta batas thread untuk Konverter dan Subtitle Studio.");
+
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        width: 148px;
+                        text: @tr("Dekoder video (hwdec)");
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                    }
+                    ActionButton {
+                        label: @tr("Otomatis Aman");
+                        primary: root.data.hwdec-mode == "auto-safe";
+                        clicked => { root.action("set-hwdec", "auto-safe"); }
+                    }
+                    ActionButton {
+                        label: @tr("Copy-back");
+                        primary: root.data.hwdec-mode == "auto-copy";
+                        clicked => { root.action("set-hwdec", "auto-copy"); }
+                    }
+                    ActionButton {
+                        label: @tr("Nonaktif (Software)");
+                        primary: root.data.hwdec-mode == "no";
+                        clicked => { root.action("set-hwdec", "no"); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        width: 148px;
+                        text: @tr("Batas thread worker");
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                    }
+                    ActionButton {
+                        label: @tr("Otomatis");
+                        primary: root.data.threads-label == "0";
+                        clicked => { root.action("set-threads", "0"); }
+                    }
+                    ActionButton {
+                        label: "2";
+                        primary: root.data.threads-label == "2";
+                        clicked => { root.action("set-threads", "2"); }
+                    }
+                    ActionButton {
+                        label: "4";
+                        primary: root.data.threads-label == "4";
+                        clicked => { root.action("set-threads", "4"); }
+                    }
+                    ActionButton {
+                        label: "8";
+                        primary: root.data.threads-label == "8";
+                        clicked => { root.action("set-threads", "8"); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+
+            // 4. Pintasan Keyboard
+            SectionPanel {
+                title: @tr("Pintasan Keyboard");
+                subtitle: @tr("Daftar pintasan yang berlaku sesuai layar aktif di MPlay.");
+
+                for row in root.shortcuts: HorizontalLayout {
+                    spacing: Theme.space-sm;
+                    Rectangle {
+                        width: 148px;
+                        height: 24px;
+                        border-radius: Theme.radius-small;
+                        border-width: Theme.border-width;
+                        border-color: Theme.line;
+                        background: Theme.bg;
+                        Text {
+                            text: row.keys;
+                            color: Theme.text;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-caption;
+                            font-weight: Theme.weight-medium;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: row.description;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // 5. Tentang & Diagnostik
+            SectionPanel {
+                title: @tr("Tentang & Diagnostik");
+                subtitle: @tr("Status deteksi komponen pemutar, konverter, engine transkripsi lokal, dan folder data.");
+
+                for diag in [
+                    { k: @tr("Versi aplikasi"), v: root.data.app-version },
+                    { k: @tr("Engine libmpv"), v: root.data.mpv-status },
+                    { k: @tr("FFmpeg & FFprobe"), v: root.data.ffmpeg-status },
+                    { k: @tr("Engine Whisper"), v: root.data.whisper-status },
+                    { k: @tr("Folder data & log"), v: root.data.data-dir },
+                ]: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        width: 148px;
+                        text: diag.k;
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: diag.v;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-caption;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    ActionButton {
+                        label: @tr("Buka folder data");
+                        icon: IconSet.FolderOpen;
+                        has-icon: true;
+                        secondary: true;
+                        clicked => { root.action("open-data-dir", ""); }
+                    }
+                    ActionButton {
+                        label: @tr("Segarkan diagnostik");
+                        icon: IconSet.RefreshCw;
+                        has-icon: true;
+                        clicked => { root.action("refresh", ""); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+        }
+    }
+}

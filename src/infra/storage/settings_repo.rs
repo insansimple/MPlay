@@ -81,6 +81,7 @@ mod tests {
             convert_output_dir: Some("D:\\Out".into()),
             cache_dir: None,
             models_dir: Some("D:\\Models".into()),
+            ..AppSettings::default()
         };
 
         db.save_settings(&settings).unwrap();
