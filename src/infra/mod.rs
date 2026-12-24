@@ -1,6 +1,9 @@
 //! Lapisan infrastruktur: implementasi berkas, database, jaringan, sidecar, dan FFI.
 
 pub mod audio_meta;
+// Sidecar FFmpeg disiapkan di Plan 14 untuk UI Media Converter Plan 15.
+#[allow(dead_code)]
+pub mod ffmpeg;
 // Client HTTP, cache logo, & sinkronisasi stream disiapkan di Plan 10–11 untuk UI Plan 12.
 #[allow(dead_code)]
 pub mod http;

@@ -1,5 +1,6 @@
 //! Koneksi SQLite, direktori data standar OS, dan worker non-blocking untuk thread UI.
 
+pub mod convert_repo;
 mod history_repo;
 mod migrations;
 mod playlist_repo;

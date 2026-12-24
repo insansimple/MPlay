@@ -157,8 +157,39 @@ pub fn build_ffmpeg_args(req: &ConvertRequest) -> Result<Vec<String>, ConvertErr
         args.push("-1".into());
     }
 
+    if let Some(fmt) = ffmpeg_muxer_for_container(&req.params.container) {
+        args.push("-f".into());
+        args.push(fmt.into());
+    }
+
     args.push(req.output_part.to_string_lossy().into_owned());
     Ok(args)
+}
+
+/// Memilih nama muxer `-f` FFmpeg secara eksplisit karena file sementara berakhiran `.part`
+/// tidak dapat ditebak formatnya oleh FFmpeg dari ekstensi nama berkas.
+#[must_use]
+pub fn ffmpeg_muxer_for_container(container: &str) -> Option<&'static str> {
+    match container
+        .trim()
+        .trim_start_matches('.')
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "mp4" => Some("mp4"),
+        "m4a" => Some("ipod"),
+        "mkv" => Some("matroska"),
+        "webm" => Some("webm"),
+        "mov" => Some("mov"),
+        "avi" => Some("avi"),
+        "mp3" => Some("mp3"),
+        "flac" => Some("flac"),
+        "wav" => Some("wav"),
+        "opus" => Some("opus"),
+        "ogg" => Some("ogg"),
+        "jpg" | "jpeg" | "png" | "webp" | "avif" | "jxl" => Some("image2"),
+        _ => None,
+    }
 }
 
 fn append_remux_args(args: &mut Vec<String>, req: &ConvertRequest) {

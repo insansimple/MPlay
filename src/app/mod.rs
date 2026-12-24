@@ -3,6 +3,9 @@
 mod audio_eq;
 mod audio_playlist;
 mod audio_view;
+// Orchestrator antrian konversi disiapkan di Plan 14 untuk layar Converter Plan 15.
+#[allow(dead_code)]
+mod convert_queue;
 mod image_filmstrip;
 mod image_view;
 mod input;
