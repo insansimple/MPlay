@@ -3,6 +3,7 @@
 mod audio_eq;
 mod audio_playlist;
 mod audio_view;
+mod image_filmstrip;
 mod image_view;
 mod input;
 mod playback;

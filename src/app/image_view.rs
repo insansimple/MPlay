@@ -5,17 +5,12 @@ use std::{
     cell::RefCell,
     path::{Path, PathBuf},
     rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::{Arc, atomic::AtomicU64},
     thread,
     time::Duration,
 };
 
-use slint::{
-    ComponentHandle, Image, Model, ModelRc, SharedPixelBuffer, Timer, TimerMode, VecModel,
-};
+use slint::{ComponentHandle, Image, ModelRc, SharedPixelBuffer, Timer, TimerMode, VecModel};
 
 use crate::{
     domain::image::{
@@ -25,10 +20,9 @@ use crate::{
     ui::{FilmstripItem, ImageMetaUi, MainWindow, StatusTone, VideoViewState},
 };
 
-use super::{AppState, shell};
+use super::{AppState, image_filmstrip, shell};
 
-const THUMB_MAX_EDGE: u32 = 96;
-const MAX_FILMSTRIP_THUMBS: usize = 60;
+type RgbaSlot = Arc<std::sync::Mutex<Option<(u32, u32, Vec<u8>)>>>;
 
 pub struct ImageUiState {
     pub gallery: FolderGallery,
@@ -36,6 +30,7 @@ pub struct ImageUiState {
     pub slideshow: SlideshowConfig,
     pub slideshow_timer: Timer,
     pub active_path: Option<PathBuf>,
+    pub current_rgba: RgbaSlot,
     pub filmstrip_model: Rc<VecModel<FilmstripItem>>,
     pub gallery_dir: Option<PathBuf>,
     pub thumb_gen: Arc<AtomicU64>,
@@ -49,6 +44,7 @@ impl Default for ImageUiState {
             slideshow: SlideshowConfig::default(),
             slideshow_timer: Timer::default(),
             active_path: None,
+            current_rgba: Arc::new(std::sync::Mutex::new(None)),
             filmstrip_model: Rc::new(VecModel::default()),
             gallery_dir: None,
             thumb_gen: Arc::new(AtomicU64::new(0)),
@@ -120,7 +116,7 @@ pub fn open_image(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: &Path) {
         apply_transform_to_ui(ui, &s.transform);
         rebuild
     };
-    sync_filmstrip(ui, &iu, needs_filmstrip_rebuild);
+    image_filmstrip::sync_filmstrip(ui, &iu, needs_filmstrip_rebuild);
 
     let name = path_buf
         .file_name()
@@ -136,6 +132,7 @@ pub fn open_image(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: &Path) {
     shell::set_status(ui, "Memuat gambar...", StatusTone::Info);
 
     let weak = ui.as_weak();
+    let rgba_slot = Arc::clone(&iu.borrow().current_rgba);
     let target = path_buf.clone();
     thread::spawn(move || {
         let is_svg = target
@@ -143,6 +140,9 @@ pub fn open_image(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: &Path) {
             .and_then(|e| e.to_str())
             .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
         if is_svg {
+            if let Ok(mut g) = rgba_slot.lock() {
+                *g = None;
+            }
             load_svg_on_ui(weak, target);
             return;
         }
@@ -152,8 +152,11 @@ pub fn open_image(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: &Path) {
                 return;
             };
             match res {
-                Ok(decoded) => apply_decoded_to_ui(&win, decoded),
+                Ok(decoded) => apply_decoded_to_ui(&win, &rgba_slot, decoded),
                 Err(err) => {
+                    if let Ok(mut g) = rgba_slot.lock() {
+                        *g = None;
+                    }
                     let msg = err.to_string();
                     win.set_image_error_detail(msg.clone().into());
                     win.set_image_view_state(VideoViewState::Failed);
@@ -260,11 +263,19 @@ fn handle_action(
             let mut s = iu.borrow_mut();
             s.transform.flip_h = !s.transform.flip_h;
             ui.set_image_flip_h(s.transform.flip_h);
+            let (fh, fv) = (s.transform.flip_h, s.transform.flip_v);
+            let slot = Arc::clone(&s.current_rgba);
+            drop(s);
+            reapply_flipped_image(ui, &slot, fh, fv);
         }
         "flip-v" => {
             let mut s = iu.borrow_mut();
             s.transform.flip_v = !s.transform.flip_v;
             ui.set_image_flip_v(s.transform.flip_v);
+            let (fh, fv) = (s.transform.flip_h, s.transform.flip_v);
+            let slot = Arc::clone(&s.current_rgba);
+            drop(s);
+            reapply_flipped_image(ui, &slot, fh, fv);
         }
         "slideshow" => toggle_slideshow(ui, state, iu),
         "info" => ui.set_image_info_open(!ui.get_image_info_open()),
@@ -311,13 +322,48 @@ fn toggle_slideshow(
         });
 }
 
-fn apply_decoded_to_ui(win: &MainWindow, decoded: DecodedImage) {
+fn apply_decoded_to_ui(win: &MainWindow, rgba_slot: &RgbaSlot, decoded: DecodedImage) {
     let buf =
         SharedPixelBuffer::clone_from_slice(&decoded.rgba_bytes, decoded.width, decoded.height);
+    if let Ok(mut g) = rgba_slot.lock() {
+        *g = Some((decoded.width, decoded.height, decoded.rgba_bytes));
+    }
     win.set_image_display(Image::from_rgba8(buf));
     win.set_image_meta(to_meta_ui(&decoded.metadata));
     win.set_image_view_state(VideoViewState::Active);
     shell::set_status(win, "Siap", StatusTone::Ok);
+}
+
+fn reapply_flipped_image(win: &MainWindow, rgba_slot: &RgbaSlot, flip_h: bool, flip_v: bool) {
+    let Ok(guard) = rgba_slot.lock() else {
+        return;
+    };
+    let Some((w, h, src)) = guard.as_ref() else {
+        return;
+    };
+    let flipped = flip_rgba_bytes(*w, *h, src, flip_h, flip_v);
+    let buf = SharedPixelBuffer::clone_from_slice(&flipped, *w, *h);
+    win.set_image_display(Image::from_rgba8(buf));
+}
+
+#[must_use]
+fn flip_rgba_bytes(width: u32, height: u32, src: &[u8], flip_h: bool, flip_v: bool) -> Vec<u8> {
+    if !flip_h && !flip_v {
+        return src.to_vec();
+    }
+    let w = width as usize;
+    let h = height as usize;
+    let mut out = vec![0u8; w * h * 4];
+    for y in 0..h {
+        let dy = if flip_v { h - 1 - y } else { y };
+        for x in 0..w {
+            let dx = if flip_h { w - 1 - x } else { x };
+            let si = (y * w + x) * 4;
+            let di = (dy * w + dx) * 4;
+            out[di..di + 4].copy_from_slice(&src[si..si + 4]);
+        }
+    }
+    out
 }
 
 fn apply_transform_to_ui(ui: &MainWindow, t: &ImageViewTransform) {
@@ -325,94 +371,8 @@ fn apply_transform_to_ui(ui: &MainWindow, t: &ImageViewTransform) {
     ui.set_image_pan_x(t.pan_x as f32);
     ui.set_image_pan_y(t.pan_y as f32);
     ui.set_image_rotation(t.rotation.degrees() as f32);
-}
-
-fn sync_filmstrip(ui: &MainWindow, iu: &Rc<RefCell<ImageUiState>>, rebuild: bool) {
-    let (paths, active_idx, generation, model) = {
-        let s = iu.borrow();
-        let cur = s.gallery.current_index();
-        if !rebuild {
-            update_filmstrip_active(&s.filmstrip_model, cur);
-            return;
-        }
-        let paths: Vec<PathBuf> = s
-            .gallery
-            .items()
-            .iter()
-            .take(MAX_FILMSTRIP_THUMBS)
-            .cloned()
-            .collect();
-        let generation = s.thumb_gen.fetch_add(1, Ordering::Relaxed) + 1;
-        (paths, cur, generation, Rc::clone(&s.filmstrip_model))
-    };
-    let placeholders: Vec<FilmstripItem> = paths
-        .iter()
-        .enumerate()
-        .map(|(i, p)| FilmstripItem {
-            index: i32::try_from(i).unwrap_or(0),
-            name: p.file_name().and_then(|n| n.to_str()).unwrap_or("").into(),
-            has_thumb: false,
-            thumb: Image::default(),
-            active: Some(i) == active_idx,
-        })
-        .collect();
-    model.set_vec(placeholders);
-    spawn_thumbnail_loader(
-        ui.as_weak(),
-        Arc::clone(&iu.borrow().thumb_gen),
-        generation,
-        paths,
-    );
-}
-
-fn update_filmstrip_active(model: &Rc<VecModel<FilmstripItem>>, active: Option<usize>) {
-    for i in 0..model.row_count() {
-        if let Some(mut row) = model.row_data(i) {
-            let is_active = Some(i) == active;
-            if row.active != is_active {
-                row.active = is_active;
-                model.set_row_data(i, row);
-            }
-        }
-    }
-}
-
-fn spawn_thumbnail_loader(
-    weak: slint::Weak<MainWindow>,
-    thumb_gen: Arc<AtomicU64>,
-    generation: u64,
-    paths: Vec<PathBuf>,
-) {
-    thread::spawn(move || {
-        for (i, path) in paths.into_iter().enumerate() {
-            if thumb_gen.load(Ordering::Relaxed) != generation {
-                break;
-            }
-            let Some((w, h, rgba)) = image_decoder::decode_thumbnail_rgba(&path, THUMB_MAX_EDGE)
-            else {
-                continue;
-            };
-            let weak_row = weak.clone();
-            let generation_check = Arc::clone(&thumb_gen);
-            let dispatch = slint::invoke_from_event_loop(move || {
-                if generation_check.load(Ordering::Relaxed) != generation {
-                    return;
-                }
-                let Some(win) = weak_row.upgrade() else {
-                    return;
-                };
-                let model = win.get_filmstrip_items();
-                if let Some(mut row) = model.row_data(i) {
-                    row.thumb = Image::from_rgba8(SharedPixelBuffer::clone_from_slice(&rgba, w, h));
-                    row.has_thumb = true;
-                    model.set_row_data(i, row);
-                }
-            });
-            if dispatch.is_err() {
-                break;
-            }
-        }
-    });
+    ui.set_image_flip_h(t.flip_h);
+    ui.set_image_flip_v(t.flip_v);
 }
 
 fn update_gallery_label(ui: &MainWindow, gallery: &FolderGallery) {
@@ -451,5 +411,27 @@ fn to_meta_ui(meta: &ImageMetadata) -> ImageMetaUi {
         aperture: exif.map(|e| e.aperture.as_str()).unwrap_or("").into(),
         taken_at: exif.map(|e| e.taken_at.as_str()).unwrap_or("").into(),
         gps: exif.map(|e| e.gps.as_str()).unwrap_or("").into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flips_rgba_buffer_horizontally_and_vertically() {
+        // 2x2 piksel: [TL=1, TR=2, BL=3, BR=4]
+        let src = vec![
+            1, 0, 0, 255, 2, 0, 0, 255, // baris 0
+            3, 0, 0, 255, 4, 0, 0, 255, // baris 1
+        ];
+        let fh = flip_rgba_bytes(2, 2, &src, true, false);
+        assert_eq!((fh[0], fh[4], fh[8], fh[12]), (2, 1, 4, 3));
+
+        let fv = flip_rgba_bytes(2, 2, &src, false, true);
+        assert_eq!((fv[0], fv[4], fv[8], fv[12]), (3, 4, 1, 2));
+
+        let fhv = flip_rgba_bytes(2, 2, &src, true, true);
+        assert_eq!((fhv[0], fhv[4], fhv[8], fhv[12]), (4, 3, 2, 1));
     }
 }
