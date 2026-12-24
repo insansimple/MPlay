@@ -42,6 +42,7 @@ quick-xml = "0.43.0"
 # Client HTTP dengan timeout, batas ukuran download, dan User-Agent kustom (Plan 10 FR-STR-01/02/08).
 # Memakai native-tls (Windows SChannel) agar tidak butuh nasm/aws-lc-sys saat build.
 reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "native-tls", "charset", "gzip"] }
+sha2 = "0.11.3"
 
 [build-dependencies]
 # Kompilasi berkas .slint saat build melalui build.rs (aturan design §6).

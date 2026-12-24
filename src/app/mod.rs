@@ -16,6 +16,9 @@ mod shortcuts;
 mod stream_list;
 mod stream_ops;
 mod stream_view;
+// Layanan Auto Subtitle disiapkan di Plan 17 untuk UI Plan 18.
+#[allow(dead_code)]
+mod subtitle_service;
 mod video_settings;
 mod video_view;
 

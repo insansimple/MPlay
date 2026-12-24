@@ -1,5 +1,8 @@
 //! Lapisan infrastruktur: implementasi berkas, database, jaringan, sidecar, dan FFI.
 
+// Modul ekstraksi audio, model manager, dan whisper disiapkan di Plan 17 untuk UI Plan 18.
+#[allow(dead_code)]
+pub mod audio_extract;
 pub mod audio_meta;
 // Sidecar FFmpeg disiapkan di Plan 14 untuk UI Media Converter Plan 15.
 #[allow(dead_code)]
@@ -10,9 +13,13 @@ pub mod http;
 pub mod image_decoder;
 #[allow(dead_code)]
 pub mod logo_cache;
+#[allow(dead_code)]
+pub mod model_manager;
 pub mod mpv;
 // Repository history & playlist disiapkan di Plan 04 dan dihubungkan penuh di Plan 07 dan 08.
 #[allow(dead_code)]
 pub mod storage;
 #[allow(dead_code)]
 pub mod stream_sync;
+#[allow(dead_code)]
+pub mod whisper;

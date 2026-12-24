@@ -6,6 +6,7 @@ mod migrations;
 mod playlist_repo;
 mod settings_repo;
 pub mod stream_repo;
+pub mod subtitle_repo;
 
 use std::{
     fs,
