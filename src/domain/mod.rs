@@ -1,6 +1,9 @@
 //! Lapisan domain murni: aturan bisnis tanpa ketergantungan pada `app`, `infra`, atau Slint.
 
 pub mod audio;
+// Modul domain konversi disiapkan di Plan 13 dan dipakai penuh oleh Plan 14–15.
+#[allow(dead_code)]
+pub mod convert;
 pub mod equalizer;
 // Beberapa utilitas domain gambar (clamp_pan, fit_zoom_ratio, with_interval) diuji di unit test & disiapkan untuk UI lanjutan.
 #[allow(dead_code)]
