@@ -9,8 +9,6 @@ export component TopToolbar inherits Rectangle {
     in property <ThemeMode> theme-mode: ThemeMode.dark;
     in property <bool> is-maximized: false;
     callback open-media-clicked;
-    callback quick-subtitle-clicked;
-    callback quick-convert-clicked;
     callback theme-selected(ThemeMode);
     callback window-drag-started;
     callback window-minimize-clicked;
@@ -88,16 +86,6 @@ export component TopToolbar inherits Rectangle {
                 has-icon: true;
                 primary: true;
                 clicked => { root.open-media-clicked(); }
-            }
-            ActionButton {
-                label: @tr("Buat subtitle");
-                quiet: true;
-                clicked => { root.quick-subtitle-clicked(); }
-            }
-            ActionButton {
-                label: @tr("Konversi");
-                quiet: true;
-                clicked => { root.quick-convert-clicked(); }
             }
 
             Rectangle {

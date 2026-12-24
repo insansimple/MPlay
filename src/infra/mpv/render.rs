@@ -64,6 +64,7 @@ impl MpvGlContext {
     pub fn init(
         api: &GraphicsAPI<'_>,
         hwdec_value: &str,
+        disable_internal_subs: bool,
         on_update: impl Fn() + Send + 'static,
     ) -> Result<Self, PlaybackError> {
         let GraphicsAPI::NativeOpenGL { get_proc_address } = api else {
@@ -80,6 +81,10 @@ impl MpvGlContext {
             // Jaga subtitle (.srt/.vtt/.ass) tetap di dalam area viewport, tidak tumpah ke bawah toolbar/mini-player.
             init.set_property("sub-use-margins", "no")?;
             init.set_property("sub-pos", 96_i64)?;
+            if disable_internal_subs {
+                // Nonaktifkan renderer subtitle internal pada preview studio agar hanya overlay editor yang tampil.
+                init.set_property("sid", "no")?;
+            }
             Ok(())
         })
         .map(Box::new)

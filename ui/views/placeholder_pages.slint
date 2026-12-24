@@ -18,14 +18,6 @@ export component PlaceholderPages inherits Rectangle {
         action-clicked => { root.open-media-clicked(); }
     }
 
-    if root.active-page == AppPage.auto-subtitle: EmptyState {
-        width: 100%;
-        height: 100%;
-        icon: IconSet.Captions;
-        title: @tr("Belum ada tugas subtitle");
-        description: @tr("Modul Auto Subtitle lokal (Whisper) akan diaktifkan pada Plan 16–18.");
-    }
-
     if root.active-page == AppPage.settings: EmptyState {
         width: 100%;
         height: 100%;

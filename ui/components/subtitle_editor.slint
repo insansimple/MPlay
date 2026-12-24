@@ -1,0 +1,165 @@
+// Editor segmen subtitle virtualized (Plan 18.a): nomor urut biasa, edit timestamp mulai/selesai,
+// edit teks inline live, split/merge/hapus, offset global, dan simpan ulang.
+import { LineEdit, ListView } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+export struct CueRow {
+    index: int,
+    start-text: string,
+    end-text: string,
+    text: string,
+    start-px: length,
+    width-px: length,
+}
+
+export component SubtitleEditor inherits Rectangle {
+    in property <[CueRow]> cues: [];
+    in property <int> selected-index: -1;
+    callback cue-text-changed(int, string);
+    callback cue-time-changed(int, string, string);
+    callback cue-action(string, int);
+    callback toolbar-action(string);
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        ListView {
+            vertical-stretch: 1;
+            for cue[idx] in root.cues: Rectangle {
+                height: 44px;
+                background: root.selected-index == idx ? Theme.accent-soft
+                    : row-touch.has-hover ? Theme.hover-tint : transparent;
+                row-touch := TouchArea {}
+
+                HorizontalLayout {
+                    padding-left: Theme.space-sm;
+                    padding-right: Theme.space-sm;
+                    spacing: Theme.space-s;
+
+                    Text {
+                        width: 28px;
+                        text: cue.index;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-caption;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+
+                    IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: IconSet.Play;
+                        label: @tr("Lompat pratinjau ke segmen ini");
+                        tooltip-placement: TooltipPlacement.bottom;
+                        clicked => { root.cue-action("seek", idx); }
+                    }
+
+                    start-in := LineEdit {
+                        width: 102px;
+                        y: (parent.height - self.height) / 2;
+                        height: Theme.control-height;
+                        text: cue.start-text;
+                        accepted(v) => { root.cue-time-changed(idx, v, end-in.text); }
+                    }
+
+                    Text {
+                        text: "-";
+                        color: Theme.text-muted;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-caption;
+                        vertical-alignment: center;
+                    }
+
+                    end-in := LineEdit {
+                        width: 102px;
+                        y: (parent.height - self.height) / 2;
+                        height: Theme.control-height;
+                        text: cue.end-text;
+                        accepted(v) => { root.cue-time-changed(idx, start-in.text, v); }
+                    }
+
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        y: (parent.height - self.height) / 2;
+                        height: Theme.control-height;
+                        text: cue.text;
+                        edited(t) => { root.cue-text-changed(idx, t); }
+                    }
+
+                    IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: IconSet.Scissors;
+                        label: @tr("Pisah segmen");
+                        tooltip-placement: TooltipPlacement.bottom-end;
+                        clicked => { root.cue-action("split", idx); }
+                    }
+                    IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: IconSet.Merge;
+                        label: @tr("Gabung dengan berikutnya");
+                        tooltip-placement: TooltipPlacement.bottom-end;
+                        clicked => { root.cue-action("merge", idx); }
+                    }
+                    IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: IconSet.X;
+                        label: @tr("Hapus segmen");
+                        tooltip-placement: TooltipPlacement.bottom-end;
+                        clicked => { root.cue-action("remove", idx); }
+                    }
+                }
+
+                Rectangle {
+                    y: parent.height - Theme.border-width;
+                    width: 100%;
+                    height: Theme.border-width;
+                    background: Theme.line;
+                }
+            }
+        }
+
+        Rectangle {
+            height: Theme.border-width;
+            background: Theme.line;
+        }
+
+        Rectangle {
+            height: Theme.toolbar-height;
+            background: Theme.chrome;
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-sm;
+                padding-top: Theme.space-s;
+                padding-bottom: Theme.space-s;
+                spacing: Theme.space-s;
+
+                ActionButton {
+                    label: @tr("Tambah segmen");
+                    icon: IconSet.Plus;
+                    has-icon: true;
+                    clicked => { root.toolbar-action("insert-cue"); }
+                }
+                ActionButton {
+                    label: @tr("Offset -250 ms");
+                    clicked => { root.toolbar-action("shift-minus"); }
+                }
+                ActionButton {
+                    label: @tr("Offset +250 ms");
+                    clicked => { root.toolbar-action("shift-plus"); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                ActionButton {
+                    label: @tr("Simpan Subtitle");
+                    icon: IconSet.Save;
+                    has-icon: true;
+                    clicked => { root.toolbar-action("save"); }
+                }
+            }
+        }
+    }
+}

@@ -52,12 +52,26 @@ pub struct MpvEngine {
     snapshot: PlaybackSnapshot,
     drop_monitor: DropMonitor,
     last_margins: (f64, f64, f64, f64),
+    disable_internal_subs: bool,
     available: bool,
 }
 
 impl MpvEngine {
     #[must_use]
     pub fn new(initial_volume: u8, initial_hwdec: HwDecMode) -> Self {
+        Self::with_options(initial_volume, initial_hwdec, false)
+    }
+
+    #[must_use]
+    pub fn new_preview(initial_volume: u8, initial_hwdec: HwDecMode) -> Self {
+        Self::with_options(initial_volume, initial_hwdec, true)
+    }
+
+    fn with_options(
+        initial_volume: u8,
+        initial_hwdec: HwDecMode,
+        disable_internal_subs: bool,
+    ) -> Self {
         let available = is_libmpv_available();
         let snapshot = PlaybackSnapshot {
             volume: initial_volume.min(100),
@@ -69,6 +83,7 @@ impl MpvEngine {
             snapshot,
             drop_monitor: DropMonitor::new(),
             last_margins: (0.0, 0.0, 0.0, 0.0),
+            disable_internal_subs,
             available,
         }
     }
@@ -85,7 +100,12 @@ impl MpvEngine {
             ));
         }
 
-        let ctx = MpvGlContext::init(api, self.snapshot.hwdec_mode.as_mpv_value(), on_update)?;
+        let ctx = MpvGlContext::init(
+            api,
+            self.snapshot.hwdec_mode.as_mpv_value(),
+            self.disable_internal_subs,
+            on_update,
+        )?;
         if let Some(mpv) = ctx.mpv()
             && let Err(err) = mpv.set_property("volume", f64::from(self.snapshot.volume))
         {

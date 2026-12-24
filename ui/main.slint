@@ -9,10 +9,11 @@ import { FilmstripItem, ImageMetaUi, ImageViewerView } from "views/image_viewer.
 import { EqBandUi, NowPlayingAudioView, QueueRow } from "views/now_playing_audio.slint";
 import { NowPlayingVideoView, VideoViewState } from "views/now_playing_video.slint";
 import { PlaceholderPages } from "views/placeholder_pages.slint";
+import { AutoSubtitleData, AutoSubtitleView, CueRow, ModelItemRow, TickMark } from "views/auto_subtitle.slint";
 import { ConverterData, ConverterView, ConvertAdvancedData, ConvertJobRow } from "views/converter.slint";
 import { ChannelRow, EpgRow, RadioTvData, RadioTvView, StreamDialogMode } from "views/radio_tv.slint";
 
-export { AppPage, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, EpgRow, EqBandUi, FilmstripItem, ImageMetaUi, QueueRow, RadioTvData, StreamDialogMode, Theme, ThemeMode, VideoViewState }
+export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, EpgRow, EqBandUi, FilmstripItem, ImageMetaUi, ModelItemRow, QueueRow, RadioTvData, StreamDialogMode, Theme, ThemeMode, TickMark, VideoViewState }
 
 export component MainWindow inherits Window {
     title: @tr("MPlay");
@@ -99,21 +100,21 @@ export component MainWindow inherits Window {
     in-out property <[ChannelRow]> stream-channels: [];
     in-out property <[string]> stream-groups: [];
     in-out property <[EpgRow]> epg-entries: [];
-    in-out property <ConverterData> converter;
-    in-out property <[ConvertJobRow]> convert-jobs: [];
-    in-out property <[string]> convert-presets: [];
-    callback stream-action(string);
-    callback stream-tab-selected(int);
-    callback stream-search-changed(string);
-    callback stream-group-selected(string);
-    callback stream-row-action(string, int);
-    callback stream-dialog-submit(string, string, string, string, string);
-    callback convert-action(string);
-    callback convert-preset-selected(string);
-    callback convert-conflict-selected(string);
-    callback convert-row-action(string, int);
-    callback convert-row-preset-selected(int, string);
-    callback convert-advanced-changed(string, string);
+    in-out property <ConverterData> converter; in-out property <[ConvertJobRow]> convert-jobs: []; in-out property <[string]> convert-presets: [];
+    in-out property <AutoSubtitleData> auto-subtitle; in-out property <[string]> subtitle-model-options: [];
+    in-out property <[string]> subtitle-audio-tracks: []; in-out property <[TickMark]> subtitle-ticks: [];
+    in-out property <[ModelItemRow]> subtitle-models: []; in-out property <[CueRow]> subtitle-cues: [];
+    in-out property <bool> sub-preview-surface-active: false;
+    in-out property <length> sub-video-x: 0px; in-out property <length> sub-video-y: 0px;
+    in-out property <length> sub-video-w: 0px; in-out property <length> sub-video-h: 0px;
+    callback stream-action(string); callback stream-tab-selected(int); callback stream-search-changed(string);
+    callback stream-group-selected(string); callback stream-row-action(string, int); callback stream-dialog-submit(string, string, string, string, string);
+    callback convert-action(string); callback convert-preset-selected(string); callback convert-conflict-selected(string);
+    callback convert-row-action(string, int); callback convert-row-preset-selected(int, string); callback convert-advanced-changed(string, string);
+    callback subtitle-action(string); callback subtitle-config-changed(string, string); callback subtitle-model-action(string, string);
+    callback subtitle-cue-text-changed(int, string); callback subtitle-cue-time-changed(int, string, string);
+    callback subtitle-cue-timeline-op(int, string, float); callback subtitle-cue-action(string, int);
+    callback subtitle-seek-requested(float); callback subtitle-volume-changed(int);
 
     property <bool> immersive-video: root.is-fullscreen && root.active-page == AppPage.now-playing;
 
@@ -206,11 +207,9 @@ export component MainWindow inherits Window {
                     : root.active-page == AppPage.image-viewer ? (root.image-meta.file-name != "" ? root.image-meta.file-name : @tr("Penampil Gambar"))
                     : root.active-page == AppPage.radio-tv ? @tr("Radio & TV")
                     : root.active-page == AppPage.converter ? @tr("Konverter")
-                    : root.active-page == AppPage.auto-subtitle ? @tr("Auto Subtitle")
+                    : root.active-page == AppPage.auto-subtitle ? @tr("Subtitle Studio")
                     : @tr("Pengaturan");
                 open-media-clicked => { root.open-media-clicked(); }
-                quick-subtitle-clicked => { root.page-selected(AppPage.auto-subtitle); }
-                quick-convert-clicked => { root.page-selected(AppPage.converter); }
                 theme-selected(mode) => { root.theme-selected(mode); }
                 window-drag-started => { root.window-drag-started(); }
                 window-minimize-clicked => { root.window-minimize-clicked(); }
@@ -246,7 +245,8 @@ export component MainWindow inherits Window {
                 viewport := Rectangle {
                     horizontal-stretch: 1;
                     // Saat video aktif pada Now Playing, jadikan transparan agar frame libmpv OpenGL terlihat.
-                    background: root.active-page == AppPage.now-playing && !root.is-audio-mode && root.video-surface-active
+                    background: (root.active-page == AppPage.now-playing && !root.is-audio-mode && root.video-surface-active)
+                        || (root.active-page == AppPage.auto-subtitle && root.sub-preview-surface-active)
                         ? transparent
                         : (root.active-page == AppPage.now-playing || root.active-page == AppPage.image-viewer
                             ? Theme.viewport-bg
@@ -352,23 +352,14 @@ export component MainWindow inherits Window {
                     }
 
                     if root.active-page == AppPage.image-viewer: ImageViewerView {
-                        width: 100%;
-                        height: 100%;
-                        view-state: root.image-view-state;
-                        error-detail: root.image-error-detail;
-                        display-image: root.image-display;
-                        meta: root.image-meta;
-                        gallery-index-text: root.image-gallery-text;
-                        zoom-text: root.image-zoom-text;
-                        zoom-ratio: root.image-zoom-ratio;
-                        pan-x: root.image-pan-x;
-                        pan-y: root.image-pan-y;
-                        rotation-angle: root.image-rotation;
-                        flip-h: root.image-flip-h;
-                        flip-v: root.image-flip-v;
-                        slideshow-active: root.image-slideshow-active;
-                        info-open: root.image-info-open;
-                        filmstrip-items: root.filmstrip-items;
+                        width: 100%; height: 100%; view-state: root.image-view-state;
+                        error-detail: root.image-error-detail; display-image: root.image-display;
+                        meta: root.image-meta; gallery-index-text: root.image-gallery-text;
+                        zoom-text: root.image-zoom-text; zoom-ratio: root.image-zoom-ratio;
+                        pan-x: root.image-pan-x; pan-y: root.image-pan-y;
+                        rotation-angle: root.image-rotation; flip-h: root.image-flip-h;
+                        flip-v: root.image-flip-v; slideshow-active: root.image-slideshow-active;
+                        info-open: root.image-info-open; filmstrip-items: root.filmstrip-items;
                         open-image-clicked => { root.open-media-clicked(); }
                         retry-clicked => { root.image-action("retry"); }
                         filmstrip-selected(i) => { root.filmstrip-selected(i); }
@@ -389,16 +380,10 @@ export component MainWindow inherits Window {
                     }
 
                     if root.active-page == AppPage.radio-tv: RadioTvView {
-                        width: 100%;
-                        height: 100%;
-                        data <=> root.radio-tv;
-                        channels: root.stream-channels;
-                        groups: root.stream-groups;
-                        epg-entries: root.epg-entries;
-                        action(a) => { root.stream-action(a); }
-                        tab-selected(t) => { root.stream-tab-selected(t); }
-                        search-changed(q) => { root.stream-search-changed(q); }
-                        group-selected(g) => { root.stream-group-selected(g); }
+                        width: 100%; height: 100%; data <=> root.radio-tv;
+                        channels: root.stream-channels; groups: root.stream-groups; epg-entries: root.epg-entries;
+                        action(a) => { root.stream-action(a); } tab-selected(t) => { root.stream-tab-selected(t); }
+                        search-changed(q) => { root.stream-search-changed(q); } group-selected(g) => { root.stream-group-selected(g); }
                         row-action(a, id) => { root.stream-row-action(a, id); }
                         dialog-submit(n, u, k, g, ua) => { root.stream-dialog-submit(n, u, k, g, ua); }
                     }
@@ -412,7 +397,21 @@ export component MainWindow inherits Window {
                         row-preset-selected(id, p) => { root.convert-row-preset-selected(id, p); }
                         advanced-changed(k, v) => { root.convert-advanced-changed(k, v); }
                     }
-                    if root.active-page == AppPage.auto-subtitle || root.active-page == AppPage.settings: PlaceholderPages {
+                    if root.active-page == AppPage.auto-subtitle: AutoSubtitleView {
+                        data <=> root.auto-subtitle; model-options: root.subtitle-model-options;
+                        audio-track-options: root.subtitle-audio-tracks; timeline-ticks: root.subtitle-ticks;
+                        models: root.subtitle-models; cues: root.subtitle-cues;
+                        preview-x <=> root.sub-video-x; preview-y <=> root.sub-video-y;
+                        preview-w <=> root.sub-video-w; preview-h <=> root.sub-video-h;
+                        action(a) => { root.subtitle-action(a); } config-changed(k, v) => { root.subtitle-config-changed(k, v); }
+                        model-action(a, id) => { root.subtitle-model-action(a, id); }
+                        cue-text-changed(i, t) => { root.subtitle-cue-text-changed(i, t); }
+                        cue-time-changed(i, s, e) => { root.subtitle-cue-time-changed(i, s, e); }
+                        cue-timeline-op(i, op, dx) => { root.subtitle-cue-timeline-op(i, op, dx); }
+                        cue-action(a, i) => { root.subtitle-cue-action(a, i); }
+                        seek-requested(r) => { root.subtitle-seek-requested(r); } volume-changed(v) => { root.subtitle-volume-changed(v); }
+                    }
+                    if root.active-page == AppPage.settings: PlaceholderPages {
                         width: 100%; height: 100%; active-page: root.active-page;
                         open-media-clicked => { root.open-media-clicked(); }
                     }

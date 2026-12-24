@@ -5,6 +5,8 @@ pub mod editor;
 pub mod engine;
 pub mod format;
 pub mod model_catalog;
+pub mod timeline;
+pub mod waveform;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;

@@ -7,15 +7,15 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use slint::{ComponentHandle, RenderingState, Timer, TimerMode};
+use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::{
     domain::{
         media_kind::MediaKind,
         playback::{
             HwDecMode, PlaybackCommand, PlaybackEngine, PlaybackError, PlaybackSnapshot,
-            PlaybackState, RESUME_SAVE_INTERVAL_SECS, compute_viewport_margins, format_speed,
-            format_time_hms, should_save_resume,
+            PlaybackState, RESUME_SAVE_INTERVAL_SECS, format_speed, format_time_hms,
+            should_save_resume,
         },
         storage::{HistoryRepository, MediaHistoryEntry, MediaType},
     },
@@ -115,83 +115,6 @@ impl<E: PlaybackEngine> PlaybackController<E> {
     }
 }
 
-pub fn wire_mpv_rendering(
-    ui: &MainWindow,
-    engine: &Rc<RefCell<PlaybackController<MpvEngine>>>,
-    pending_path: &Rc<RefCell<Option<(PathBuf, MediaKind)>>>,
-) {
-    let weak = ui.as_weak();
-    let engine_ref = Rc::clone(engine);
-    let pending_ref = Rc::clone(pending_path);
-
-    let res = ui
-        .window()
-        .set_rendering_notifier(move |render_state, api| match render_state {
-            RenderingState::RenderingSetup => {
-                let weak_update = weak.clone();
-                let mut ctrl = engine_ref.borrow_mut();
-                let setup_res = ctrl.engine.setup_gl(api, move || {
-                    let w = weak_update.clone();
-                    if let Err(err) = slint::invoke_from_event_loop(move || {
-                        if let Some(win) = w.upgrade() {
-                            win.window().request_redraw();
-                        }
-                    }) {
-                        tracing::trace!(error = %err, "gagal menjadwalkan redraw dari libmpv");
-                    }
-                });
-                match setup_res {
-                    Ok(()) => {
-                        if let Some((path, kind)) = pending_ref.borrow_mut().take()
-                            && let Err(err) = ctrl.load_media(path, kind, 0.0)
-                            && let Some(win) = weak.upgrade()
-                        {
-                            shell::set_status(&win, &err.to_string(), StatusTone::Error);
-                        }
-                    }
-                    Err(err) => {
-                        tracing::warn!(error = %err, "inisialisasi libmpv ditunda/gagal");
-                        if let Some(win) = weak.upgrade() {
-                            shell::set_status(&win, &err.to_string(), StatusTone::Warn);
-                        }
-                    }
-                }
-            }
-            RenderingState::BeforeRendering => {
-                if let Some(win) = weak.upgrade() {
-                    let size = win.window().size();
-                    let scale = f64::from(win.window().scale_factor()).max(1.0);
-                    let margins = if win.window().is_fullscreen() {
-                        (0.0, 0.0, 0.0, 0.0)
-                    } else {
-                        compute_viewport_margins(
-                            f64::from(size.width) / scale,
-                            f64::from(size.height) / scale,
-                            f64::from(win.get_video_x()),
-                            f64::from(win.get_video_y()),
-                            f64::from(win.get_video_w()),
-                            f64::from(win.get_video_h()),
-                        )
-                    };
-                    let mut ctrl = engine_ref.borrow_mut();
-                    ctrl.engine.set_viewport_margins(margins);
-                    ctrl.engine.render_frame(size.width, size.height);
-                }
-            }
-            RenderingState::AfterRendering => {
-                engine_ref.borrow().engine.report_swap();
-            }
-            RenderingState::RenderingTeardown => {
-                engine_ref.borrow_mut().engine.teardown_gl();
-            }
-            _ => {}
-        });
-
-    if let Err(err) = res {
-        tracing::warn!(error = ?err, "gagal memasang rendering notifier Slint");
-    }
-}
-
 pub fn start_ui_sync_timer(ui: &MainWindow, state: &Rc<RefCell<super::AppState>>) -> Timer {
     let timer = Timer::default();
     let weak = ui.as_weak();
@@ -207,6 +130,7 @@ pub fn start_ui_sync_timer(ui: &MainWindow, state: &Rc<RefCell<super::AppState>>
             super::input::drain_pending_dialogs(&win, &state_ref);
             super::stream_view::drain_stream_updates(&win, &state_ref);
             super::convert_view::drain_convert_updates(&win, &state_ref);
+            super::subtitle_models::drain_model_updates(&win, &state_ref);
 
             let (engine_ref, storage_ref, audio_ref) = {
                 let st = state_ref.borrow();
@@ -346,6 +270,10 @@ fn apply_snapshot_to_ui(
 
 pub fn create_mpv_controller(volume: u8) -> PlaybackController<MpvEngine> {
     PlaybackController::new(MpvEngine::new(volume, HwDecMode::AutoSafe))
+}
+
+pub fn create_subtitle_preview_controller(volume: u8) -> PlaybackController<MpvEngine> {
+    PlaybackController::new(MpvEngine::new_preview(volume, HwDecMode::AutoSafe))
 }
 
 fn now_unix_secs() -> i64 {

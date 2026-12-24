@@ -1,0 +1,179 @@
+// Dialog Model Manager Whisper lokal (Plan 18): daftar model, ukuran, status, unduh/import/hapus.
+import { ListView } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { StatusBadge, StatusTone } from "status_badge.slint";
+import { Theme } from "../theme.slint";
+
+export struct ModelItemRow {
+    id: string,
+    name: string,
+    size-text: string,
+    status-label: string,
+    status-tone: StatusTone,
+    installed: bool,
+    downloading: bool,
+    recommended: bool,
+}
+
+export component ModelManagerDialog inherits Rectangle {
+    in property <[ModelItemRow]> models: [];
+    in property <string> disk-summary: "0 MB";
+    in property <string> models-dir: "";
+    callback close-clicked;
+    callback import-local-clicked;
+    callback model-action(string, string);
+
+    background: Theme.osd-bg;
+    TouchArea {
+        clicked => { root.close-clicked(); }
+    }
+
+    Rectangle {
+        width: min(parent.width - Theme.space-xl, 680px);
+        height: min(parent.height - Theme.space-xl, 460px);
+        background: Theme.surface;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+        border-radius: Theme.radius-panel;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-offset-y;
+        drop-shadow-color: Theme.shadow-color;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: Theme.space-m;
+            spacing: Theme.space-s;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: @tr("Kelola model Whisper lokal");
+                    color: Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-section;
+                    font-weight: Theme.weight-semibold;
+                    vertical-alignment: center;
+                }
+                IconButton {
+                    icon: IconSet.X;
+                    label: @tr("Tutup");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.close-clicked(); }
+                }
+            }
+
+            Rectangle {
+                height: Theme.border-width;
+                background: Theme.line;
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                Text {
+                    text: @tr("Ruang disk terpakai: ") + root.disk-summary;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                ActionButton {
+                    label: @tr("Import model lokal");
+                    icon: IconSet.FolderOpen;
+                    has-icon: true;
+                    clicked => { root.import-local-clicked(); }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                background: Theme.bg;
+                border-width: Theme.border-width;
+                border-color: Theme.line;
+                border-radius: Theme.radius-small;
+
+                ListView {
+                    width: 100%;
+                    height: 100%;
+                    for m in root.models: Rectangle {
+                        height: 52px;
+                        background: row-touch.has-hover ? Theme.hover-tint : transparent;
+                        row-touch := TouchArea {}
+
+                        HorizontalLayout {
+                            padding-left: Theme.space-sm;
+                            padding-right: Theme.space-sm;
+                            spacing: Theme.space-s;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: Theme.space-s;
+                                    Text {
+                                        text: m.name;
+                                        color: Theme.text;
+                                        font-family: Theme.font-sans;
+                                        font-size: Theme.font-body;
+                                        font-weight: Theme.weight-medium;
+                                        overflow: elide;
+                                    }
+                                    if m.recommended: Text {
+                                        text: @tr("Rekomendasi");
+                                        color: Theme.accent;
+                                        font-family: Theme.font-sans;
+                                        font-size: Theme.font-caption;
+                                    }
+                                }
+                                Text {
+                                    text: m.size-text;
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.font-caption;
+                                }
+                            }
+
+                            Rectangle {
+                                width: 88px;
+                                StatusBadge {
+                                    x: parent.width - self.width;
+                                    y: (parent.height - self.height) / 2;
+                                    label: m.status-label;
+                                    tone: m.status-tone;
+                                }
+                            }
+
+                            if m.downloading: ActionButton {
+                                y: (parent.height - self.height) / 2;
+                                label: @tr("Batal");
+                                clicked => { root.model-action("cancel", m.id); }
+                            }
+                            if !m.installed && !m.downloading: ActionButton {
+                                y: (parent.height - self.height) / 2;
+                                label: @tr("Unduh");
+                                clicked => { root.model-action("download", m.id); }
+                            }
+                            if m.installed && !m.downloading: ActionButton {
+                                y: (parent.height - self.height) / 2;
+                                label: @tr("Hapus");
+                                clicked => { root.model-action("delete", m.id); }
+                            }
+                        }
+
+                        Rectangle {
+                            y: parent.height - Theme.border-width;
+                            width: 100%;
+                            height: Theme.border-width;
+                            background: Theme.line;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

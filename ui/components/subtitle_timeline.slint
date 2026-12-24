@@ -1,0 +1,427 @@
+// Panel timeline proporsional interaktif: penggaris waktu, drag/resize cue, dan waveform nyata (Plan 18.a).
+import { IconDisplay, IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { CueRow } from "subtitle_editor.slint";
+import { Theme } from "../theme.slint";
+
+export struct TickMark {
+    x-px: length,
+    label: string,
+}
+
+component ScrubTouchArea inherits TouchArea {
+    in property <length> span-width: 1px;
+    callback scrubbed(float);
+    property <bool> scrubbing: false;
+
+    mouse-cursor: MouseCursor.pointer;
+    pointer-event(ev) => {
+        if ev.kind == PointerEventKind.down && root.span-width > 0px {
+            root.scrubbing = true;
+            root.scrubbed(max(0.0, min(1.0, self.mouse-x / root.span-width)));
+        } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+            root.scrubbing = false;
+        }
+    }
+    moved => {
+        if root.scrubbing && root.span-width > 0px {
+            root.scrubbed(max(0.0, min(1.0, self.mouse-x / root.span-width)));
+        }
+    }
+}
+
+export component SubtitleTimeline inherits Rectangle {
+    in property <[CueRow]> cues: [];
+    in property <[TickMark]> ticks: [];
+    in property <int> selected-index: -1;
+    in property <float> playhead: 0.0;
+    in property <length> playhead-px: 0px;
+    in property <length> timeline-width: 800px;
+    in property <bool> playing: false;
+    in property <string> zoom-label: "Fit";
+    in property <bool> can-undo: false;
+    in property <bool> can-redo: false;
+    in property <bool> has-waveform: false;
+    in property <image> waveform-image;
+    in property <string> waveform-status: "";
+    callback cue-clicked(int);
+    callback cue-timeline-op(int, string, float);
+    callback seek-requested(float);
+    callback timeline-action(string);
+
+    background: Theme.surface;
+    border-radius: Theme.radius-panel;
+    border-width: Theme.border-width;
+    border-color: Theme.line;
+    clip: true;
+
+    // Auto-scroll lembut saat playhead melewati tepi kanan viewport ketika memutar.
+    changed playhead-px => {
+        if root.playing && timeline-scroll.width > 0px {
+            let cur-x = -timeline-scroll.content-x;
+            if root.playhead-px > cur-x + timeline-scroll.width - 48px || root.playhead-px < cur-x {
+                let target = max(0px, min(max(0px, timeline-scroll.content-width - timeline-scroll.width), root.playhead-px - timeline-scroll.width * 0.25));
+                timeline-scroll.content-x = -target;
+            }
+        }
+    }
+
+    VerticalLayout {
+        // Bar kontrol timeline: tambah segmen, zoom, undo/redo.
+        Rectangle {
+            height: 36px;
+            background: Theme.chrome;
+            HorizontalLayout {
+                padding-left: Theme.space-s;
+                padding-right: Theme.space-s;
+                padding-top: Theme.space-xs;
+                padding-bottom: Theme.space-xs;
+                spacing: Theme.space-xs;
+
+                ActionButton {
+                    label: @tr("Tambah segmen");
+                    icon: IconSet.Plus;
+                    has-icon: true;
+                    clicked => { root.timeline-action("insert-cue"); }
+                }
+                IconButton {
+                    icon: IconSet.Undo2;
+                    label: @tr("Urungkan (Ctrl+Z)");
+                    enabled: root.can-undo;
+                    tooltip-placement: TooltipPlacement.bottom;
+                    clicked => { root.timeline-action("undo"); }
+                }
+                IconButton {
+                    icon: IconSet.Redo2;
+                    label: @tr("Ulangi (Ctrl+Shift+Z)");
+                    enabled: root.can-redo;
+                    tooltip-placement: TooltipPlacement.bottom;
+                    clicked => { root.timeline-action("redo"); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                IconButton {
+                    icon: IconSet.ZoomOut;
+                    label: @tr("Perkecil zoom timeline");
+                    tooltip-placement: TooltipPlacement.bottom;
+                    clicked => { root.timeline-action("zoom-out"); }
+                }
+                ActionButton {
+                    label: root.zoom-label;
+                    quiet: true;
+                    clicked => { root.timeline-action("zoom-fit"); }
+                }
+                IconButton {
+                    icon: IconSet.ZoomIn;
+                    label: @tr("Perbesar zoom timeline");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.timeline-action("zoom-in"); }
+                }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        tracks-row := HorizontalLayout {
+            vertical-stretch: 1;
+            min-height: 90px;
+            property <length> row-h: max(32px, (self.height - Theme.statusbar-height - Theme.border-width * 2) / 2);
+
+            // Kolom label track tetap di sebelah kiri.
+            Rectangle {
+                width: 84px;
+                background: Theme.chrome;
+                VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    Rectangle { height: Theme.statusbar-height; }
+                    Rectangle { height: Theme.border-width; background: Theme.line; }
+                    Rectangle {
+                        height: tracks-row.row-h;
+                        HorizontalLayout {
+                            height: parent.height;
+                            padding-left: Theme.space-s;
+                            spacing: Theme.space-xs;
+                            IconDisplay {
+                                icon: IconSet.Captions;
+                                size: Theme.icon-s;
+                                stroke: Theme.accent;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Text {
+                                text: @tr("Subtitle");
+                                color: Theme.text;
+                                font-family: Theme.font-sans;
+                                font-size: Theme.font-caption;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    Rectangle { height: Theme.border-width; background: Theme.line; }
+                    Rectangle {
+                        height: tracks-row.row-h;
+                        HorizontalLayout {
+                            height: parent.height;
+                            padding-left: Theme.space-s;
+                            spacing: Theme.space-xs;
+                            IconDisplay {
+                                icon: IconSet.Volume2;
+                                size: Theme.icon-s;
+                                stroke: Theme.text-muted;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Text {
+                                text: @tr("Audio");
+                                color: Theme.text;
+                                font-family: Theme.font-sans;
+                                font-size: Theme.font-caption;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { width: Theme.border-width; background: Theme.line; }
+
+            // Area timeline horizontal yang bisa di-scroll & zoom.
+            timeline-scroll := Flickable {
+                horizontal-stretch: 1;
+                content-width: max(self.width, root.timeline-width);
+                content-height: self.height;
+
+                Rectangle {
+                    width: max(timeline-scroll.width, root.timeline-width);
+                    height: timeline-scroll.height;
+                    background: Theme.bg;
+
+                    VerticalLayout {
+                        width: parent.width;
+                        height: parent.height;
+                        // Baris 1: Penggaris waktu ber-tick (klik atau seret untuk seek).
+                        ruler := Rectangle {
+                            height: Theme.statusbar-height;
+                            background: Theme.chrome;
+                            clip: true;
+                            ScrubTouchArea {
+                                span-width: ruler.width;
+                                scrubbed(r) => { root.seek-requested(r); }
+                            }
+                            for tk in root.ticks: Rectangle {
+                                x: tk.x-px;
+                                y: 0px;
+                                width: 64px;
+                                height: parent.height;
+                                Rectangle {
+                                    x: 0px;
+                                    y: parent.height - 6px;
+                                    width: Theme.border-width;
+                                    height: 6px;
+                                    background: Theme.line;
+                                }
+                                Text {
+                                    x: 4px;
+                                    text: tk.label;
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.font-caption;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+                        // Baris 2: Track Subtitle proporsional dengan drag move, resize tepi, & scrub latar.
+                        sub-track := Rectangle {
+                            height: tracks-row.row-h;
+                            background: Theme.bg;
+                            clip: true;
+
+                            ScrubTouchArea {
+                                span-width: sub-track.width;
+                                scrubbed(r) => { root.seek-requested(r); }
+                            }
+
+                            if root.cues.length == 0: Text {
+                                x: Theme.space-sm;
+                                width: timeline-scroll.width - Theme.space-m;
+                                height: parent.height;
+                                text: @tr("Belum ada segmen — klik Buat subtitle, Buka SRT/VTT, atau Tambah segmen");
+                                color: Theme.text-muted;
+                                font-family: Theme.font-sans;
+                                font-size: Theme.font-caption;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            for cue[idx] in root.cues: Rectangle {
+                                x: cue.start-px;
+                                y: Theme.space-xs;
+                                width: max(14px, cue.width-px);
+                                height: parent.height - Theme.space-s;
+                                property <length> move-dx: 0px;
+                                property <length> left-dx: 0px;
+                                property <length> right-dx: 0px;
+
+                                // Kotak visual bergeser halus tanpa menggeser TouchArea pemegang koordinat.
+                                Rectangle {
+                                    x: parent.move-dx + parent.left-dx;
+                                    y: 0px;
+                                    width: max(12px, parent.width - parent.left-dx + parent.right-dx);
+                                    height: parent.height;
+                                    border-radius: Theme.radius-control;
+                                    border-width: root.selected-index == idx ? 2px : Theme.border-width;
+                                    border-color: root.selected-index == idx ? Theme.accent : Theme.line;
+                                    background: root.selected-index == idx ? Theme.accent-soft
+                                        : body-touch.has-hover ? Theme.surface-raised
+                                        : Theme.surface;
+                                    clip: true;
+
+                                    Text {
+                                        x: Theme.space-s;
+                                        width: max(0px, parent.width - Theme.space-m);
+                                        height: parent.height;
+                                        text: cue.text;
+                                        color: Theme.text;
+                                        font-family: Theme.font-sans;
+                                        font-size: Theme.font-caption;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                body-touch := TouchArea {
+                                    x: 6px;
+                                    width: max(2px, parent.width - 12px);
+                                    height: parent.height;
+                                    mouse-cursor: MouseCursor.grab;
+                                    property <bool> dragging: false;
+                                    clicked => { root.cue-clicked(idx); }
+                                    pointer-event(ev) => {
+                                        if ev.kind == PointerEventKind.down {
+                                            self.dragging = true;
+                                        } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                                            if self.dragging && abs(parent.move-dx) > 2px {
+                                                root.cue-timeline-op(idx, "move", parent.move-dx / 1px);
+                                            }
+                                            parent.move-dx = 0px;
+                                            self.dragging = false;
+                                        }
+                                    }
+                                    moved => {
+                                        if self.dragging {
+                                            parent.move-dx = self.mouse-x - self.pressed-x;
+                                        }
+                                    }
+                                }
+
+                                // Handle resize tepi kiri (ubah start_ms).
+                                TouchArea {
+                                    x: 0px;
+                                    width: 6px;
+                                    height: parent.height;
+                                    mouse-cursor: MouseCursor.col-resize;
+                                    property <bool> resizing: false;
+                                    pointer-event(ev) => {
+                                        if ev.kind == PointerEventKind.down {
+                                            self.resizing = true;
+                                        } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                                            if self.resizing && abs(parent.left-dx) > 1px {
+                                                root.cue-timeline-op(idx, "resize-start", parent.left-dx / 1px);
+                                            }
+                                            parent.left-dx = 0px;
+                                            self.resizing = false;
+                                        }
+                                    }
+                                    moved => {
+                                        if self.resizing {
+                                            parent.left-dx = self.mouse-x - self.pressed-x;
+                                        }
+                                    }
+                                }
+
+                                // Handle resize tepi kanan (ubah end_ms).
+                                TouchArea {
+                                    x: max(6px, parent.width - 6px);
+                                    width: 6px;
+                                    height: parent.height;
+                                    mouse-cursor: MouseCursor.col-resize;
+                                    property <bool> resizing: false;
+                                    pointer-event(ev) => {
+                                        if ev.kind == PointerEventKind.down {
+                                            self.resizing = true;
+                                        } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                                            if self.resizing && abs(parent.right-dx) > 1px {
+                                                root.cue-timeline-op(idx, "resize-end", parent.right-dx / 1px);
+                                            }
+                                            parent.right-dx = 0px;
+                                            self.resizing = false;
+                                        }
+                                    }
+                                    moved => {
+                                        if self.resizing {
+                                            parent.right-dx = self.mouse-x - self.pressed-x;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+                        // Baris 3: Grafik Waveform Audio nyata + scrubbing seek.
+                        audio-track := Rectangle {
+                            height: tracks-row.row-h;
+                            background: Theme.bg;
+
+                            if root.has-waveform: Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: root.waveform-image;
+                                image-fit: fill;
+                            }
+
+                            if !root.has-waveform: Rectangle {
+                                x: 0px;
+                                y: (parent.height - self.height) / 2;
+                                width: parent.width;
+                                height: Theme.border-width;
+                                background: Theme.line;
+                            }
+
+                            if !root.has-waveform && root.waveform-status != "": Text {
+                                x: Theme.space-s;
+                                width: timeline-scroll.width - Theme.space-m;
+                                height: parent.height;
+                                text: root.waveform-status;
+                                color: Theme.text-muted;
+                                font-family: Theme.font-sans;
+                                font-size: Theme.font-caption;
+                                vertical-alignment: center;
+                            }
+
+                            ScrubTouchArea {
+                                span-width: audio-track.width;
+                                scrubbed(r) => { root.seek-requested(r); }
+                            }
+                        }
+                    }
+
+                    // Playhead vertikal merah-teal aksen spanning semua baris timeline.
+                    Rectangle {
+                        x: max(0px, min(parent.width - 2px, parent.width * max(0.0, min(1.0, root.playhead))));
+                        y: 0px;
+                        width: 2px;
+                        height: parent.height;
+                        background: Theme.accent;
+                    }
+                }
+            }
+        }
+    }
+}

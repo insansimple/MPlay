@@ -1,0 +1,383 @@
+//! Operasi unduh (resume + SHA-256), hapus, dan sinkronisasi status model Whisper lokal (Plan 18).
+
+use std::{
+    cell::RefCell,
+    fs,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::{Arc, Mutex, atomic::Ordering},
+    thread,
+};
+
+use slint::Model;
+
+use crate::{
+    domain::subtitle::model_catalog::{catalog, find_model},
+    infra::{
+        model_manager::{compute_sha256, download_model, total_models_disk_bytes},
+        storage::subtitle_repo::StoredLocalModel,
+    },
+    ui::{MainWindow, StatusTone},
+};
+
+use super::{AppState, shell, subtitle_view::SubtitleUiState};
+
+pub const MODELS_DIR_NAME: &str = "models";
+
+#[derive(Debug, Clone)]
+pub enum ModelUpdate {
+    Progress {
+        id: String,
+        done: u64,
+        total: u64,
+    },
+    Done {
+        id: String,
+        path: PathBuf,
+        sha: String,
+        size: u64,
+    },
+    Failed {
+        id: String,
+        error: String,
+    },
+}
+
+pub fn handle_model_action(
+    win: &MainWindow,
+    st: &Rc<RefCell<AppState>>,
+    sref: &Rc<RefCell<SubtitleUiState>>,
+    act: &str,
+    model_id: &str,
+) {
+    let Some(spec) = find_model(model_id) else {
+        return;
+    };
+    let models_dir = PathBuf::from(MODELS_DIR_NAME);
+    match act {
+        "download" => start_download(win, sref, spec, models_dir),
+        "cancel" => {
+            sref.borrow().model_cancel.store(true, Ordering::SeqCst);
+            set_model_row_status(
+                sref,
+                model_id,
+                "Membatalkan...",
+                StatusTone::Neutral,
+                false,
+                false,
+            );
+            shell::set_status(
+                win,
+                &format!("Membatalkan unduhan {model_id}..."),
+                StatusTone::Neutral,
+            );
+        }
+        "delete" => {
+            let _ = fs::remove_file(models_dir.join(spec.file_name));
+            let _ = fs::remove_file(models_dir.join(format!("{}.part", spec.file_name)));
+            let id_owned = model_id.to_string();
+            let _ = st.borrow().storage.submit(Box::new(move |db| {
+                let _ = db.delete_local_model(&id_owned);
+            }));
+            set_model_row_status(
+                sref,
+                model_id,
+                "Belum tersedia",
+                StatusTone::Neutral,
+                false,
+                false,
+            );
+            refresh_model_options(win, sref, &models_dir);
+            refresh_disk_summary(win, &models_dir);
+            shell::set_status(
+                win,
+                &format!("Model {model_id} dihapus"),
+                StatusTone::Neutral,
+            );
+        }
+        _ => {}
+    }
+}
+
+fn start_download(
+    win: &MainWindow,
+    sref: &Rc<RefCell<SubtitleUiState>>,
+    spec: &'static crate::domain::subtitle::model_catalog::WhisperModelSpec,
+    models_dir: PathBuf,
+) {
+    let model_id = spec.id;
+    set_model_row_status(
+        sref,
+        model_id,
+        "Mengunduh...",
+        StatusTone::Info,
+        false,
+        true,
+    );
+    let cancel = Arc::clone(&sref.borrow().model_cancel);
+    cancel.store(false, Ordering::SeqCst);
+    let slot: Arc<Mutex<Vec<ModelUpdate>>> = Arc::clone(&sref.borrow().pending_model_updates);
+    let mid = model_id.to_string();
+    shell::set_status(
+        win,
+        &format!("Mengunduh model {model_id}..."),
+        StatusTone::Info,
+    );
+    thread::spawn(move || {
+        let mut last_pct = 0u64;
+        let res = download_model(spec, &models_dir, cancel, |done, total| {
+            let pct = (done * 100).checked_div(total).unwrap_or(0);
+            if pct >= last_pct + 2 || pct == 100 {
+                last_pct = pct;
+                if let Ok(mut g) = slot.lock() {
+                    g.push(ModelUpdate::Progress {
+                        id: mid.clone(),
+                        done,
+                        total,
+                    });
+                }
+            }
+        });
+        let update = match res {
+            Ok((path, sha)) => {
+                let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                ModelUpdate::Done {
+                    id: mid,
+                    path,
+                    sha,
+                    size,
+                }
+            }
+            Err(err) => ModelUpdate::Failed {
+                id: mid,
+                error: err.to_string(),
+            },
+        };
+        if let Ok(mut g) = slot.lock() {
+            g.push(update);
+        }
+    });
+}
+
+pub fn drain_model_updates(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
+    let sref = Rc::clone(&state.borrow().subtitle_ui);
+    let updates: Vec<ModelUpdate> = sref
+        .borrow()
+        .pending_model_updates
+        .lock()
+        .map(|mut g| std::mem::take(&mut *g))
+        .unwrap_or_default();
+    for u in updates {
+        apply_model_update(ui, state, &sref, u);
+    }
+    super::subtitle_gen::drain_gen_updates(ui, state, &sref);
+}
+
+fn apply_model_update(
+    win: &MainWindow,
+    st: &Rc<RefCell<AppState>>,
+    sref: &Rc<RefCell<SubtitleUiState>>,
+    u: ModelUpdate,
+) {
+    let models_dir = PathBuf::from(MODELS_DIR_NAME);
+    match u {
+        ModelUpdate::Progress { id, done, total } => {
+            let pct = (done * 100).checked_div(total).unwrap_or(0);
+            set_model_row_status(
+                sref,
+                &id,
+                &format!("Unduh {pct}%"),
+                StatusTone::Info,
+                false,
+                true,
+            );
+        }
+        ModelUpdate::Done {
+            id,
+            path,
+            sha,
+            size,
+        } => {
+            set_model_row_status(sref, &id, "Terpasang", StatusTone::Ok, true, false);
+            refresh_model_options(win, sref, &models_dir);
+            refresh_disk_summary(win, &models_dir);
+            let name = find_model(&id)
+                .map(|m| m.display_name)
+                .unwrap_or(&id)
+                .to_string();
+            let fp = path.to_string_lossy().into_owned();
+            let id_clone = id.clone();
+            let _ = st.borrow().storage.submit(Box::new(move |db| {
+                let _ = db.upsert_local_model(&StoredLocalModel {
+                    id: id_clone,
+                    engine: "whisper".into(),
+                    name,
+                    file_path: fp,
+                    size_bytes: size,
+                    sha256: sha,
+                    installed_at: 0,
+                });
+            }));
+            shell::set_status(win, &format!("Model {id} selesai diunduh"), StatusTone::Ok);
+        }
+        ModelUpdate::Failed { id, error } => {
+            let was_canceled = sref.borrow().model_cancel.load(Ordering::SeqCst)
+                || error.to_ascii_lowercase().contains("batal");
+            let (label, tone) = if was_canceled {
+                ("Belum tersedia", StatusTone::Neutral)
+            } else {
+                ("Gagal", StatusTone::Error)
+            };
+            set_model_row_status(sref, &id, label, tone, false, false);
+            if was_canceled {
+                shell::set_status(
+                    win,
+                    &format!("Unduhan {id} dibatalkan"),
+                    StatusTone::Neutral,
+                );
+            } else {
+                shell::set_status(
+                    win,
+                    &format!("Gagal unduh {id}: {error}"),
+                    StatusTone::Error,
+                );
+            }
+        }
+    }
+}
+
+fn set_model_row_status(
+    sref: &Rc<RefCell<SubtitleUiState>>,
+    model_id: &str,
+    label: &str,
+    tone: StatusTone,
+    installed: bool,
+    downloading: bool,
+) {
+    let s = sref.borrow();
+    for i in 0..s.models_model.row_count() {
+        if let Some(mut row) = s.models_model.row_data(i)
+            && row.id.as_str() == model_id
+        {
+            row.status_label = label.into();
+            row.status_tone = tone;
+            row.installed = installed;
+            row.downloading = downloading;
+            s.models_model.set_row_data(i, row);
+            break;
+        }
+    }
+}
+
+pub fn import_local_model(
+    win: &MainWindow,
+    st: &Rc<RefCell<AppState>>,
+    sref: &Rc<RefCell<SubtitleUiState>>,
+    src: &Path,
+) {
+    let Some(file_name) = src.file_name().and_then(|n| n.to_str()) else {
+        shell::set_status(win, "Nama berkas model tidak valid", StatusTone::Error);
+        return;
+    };
+    let models_dir = PathBuf::from(MODELS_DIR_NAME);
+    if let Err(err) = fs::create_dir_all(&models_dir) {
+        shell::set_status(win, &err.to_string(), StatusTone::Error);
+        return;
+    }
+    let dest = models_dir.join(file_name);
+    if src != dest
+        && let Err(err) = fs::copy(src, &dest)
+    {
+        shell::set_status(
+            win,
+            &format!("Gagal mengimpor model: {err}"),
+            StatusTone::Error,
+        );
+        return;
+    }
+    let size = fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+    let sha = compute_sha256(&dest).unwrap_or_default();
+    let matched = catalog().iter().find(|m| m.file_name == file_name);
+    let (model_id, display_name) = if let Some(spec) = matched {
+        set_model_row_status(sref, spec.id, "Terpasang", StatusTone::Ok, true, false);
+        (spec.id.to_string(), spec.display_name.to_string())
+    } else {
+        let stem = Path::new(file_name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(file_name);
+        (stem.to_string(), file_name.to_string())
+    };
+    let fp = dest.to_string_lossy().into_owned();
+    let _ = st.borrow().storage.submit(Box::new(move |db| {
+        let _ = db.upsert_local_model(&StoredLocalModel {
+            id: model_id,
+            engine: "whisper".into(),
+            name: display_name,
+            file_path: fp,
+            size_bytes: size,
+            sha256: sha,
+            installed_at: 0,
+        });
+    }));
+    refresh_model_options(win, sref, &models_dir);
+    refresh_disk_summary(win, &models_dir);
+    shell::set_status(
+        win,
+        &format!("Model lokal diimpor: {file_name}"),
+        StatusTone::Ok,
+    );
+}
+
+#[must_use]
+pub fn format_model_option(id: &str, installed: bool) -> String {
+    if installed {
+        format!("{id} (Terpasang)")
+    } else {
+        id.to_string()
+    }
+}
+
+#[must_use]
+pub fn parse_model_id(option: &str) -> &str {
+    option.split(" (").next().unwrap_or(option).trim()
+}
+
+fn refresh_model_options(win: &MainWindow, sref: &Rc<RefCell<SubtitleUiState>>, models_dir: &Path) {
+    let opts: Vec<slint::SharedString> = catalog()
+        .iter()
+        .map(|m| {
+            let installed = models_dir.join(m.file_name).is_file();
+            slint::SharedString::from(format_model_option(m.id, installed))
+        })
+        .collect();
+    sref.borrow().model_opts_model.set_vec(opts);
+
+    let mut d = win.get_auto_subtitle();
+    let cur_id = parse_model_id(d.model_label.as_str()).to_string();
+    if let Some(spec) = find_model(&cur_id) {
+        let installed = models_dir.join(spec.file_name).is_file();
+        d.model_label = format_model_option(spec.id, installed).into();
+        win.set_auto_subtitle(d);
+    }
+}
+
+fn refresh_disk_summary(win: &MainWindow, models_dir: &Path) {
+    let bytes = total_models_disk_bytes(models_dir);
+    let mut d = win.get_auto_subtitle();
+    d.disk_summary = format!("{} MB", bytes / (1024 * 1024)).into();
+    win.set_auto_subtitle(d);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_and_parses_model_option_labels() {
+        let installed = format_model_option("tiny", true);
+        assert_eq!(installed, "tiny (Terpasang)");
+        assert_eq!(parse_model_id(&installed), "tiny");
+        assert_eq!(parse_model_id("small"), "small");
+    }
+}

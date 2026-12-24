@@ -22,4 +22,6 @@ pub mod storage;
 #[allow(dead_code)]
 pub mod stream_sync;
 #[allow(dead_code)]
+pub mod waveform;
+#[allow(dead_code)]
 pub mod whisper;

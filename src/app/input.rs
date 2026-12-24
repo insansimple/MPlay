@@ -29,8 +29,8 @@ use crate::{
 };
 
 use super::{
-    AppState, audio_view, convert_view, image_view, playback, shell, stream_view, video_settings,
-    video_view,
+    AppState, audio_view, convert_view, image_view, playback, shell, stream_view, subtitle_dialogs,
+    video_settings, video_view,
 };
 
 const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt", "ass", "ssa", "sub", "idx"];
@@ -51,8 +51,12 @@ pub struct PendingDialogs {
 }
 
 impl PendingDialogs {
-    fn try_begin(&self) -> bool {
+    pub fn try_begin(&self) -> bool {
         !self.dialog_open.swap(true, Ordering::SeqCst)
+    }
+
+    pub fn finish(&self) {
+        self.dialog_open.store(false, Ordering::SeqCst);
     }
 }
 
@@ -133,11 +137,23 @@ pub fn pick_audio_files_async(state: &Rc<RefCell<AppState>>) {
 }
 
 pub fn pick_m3u_async(state: &Rc<RefCell<AppState>>) {
-    pick_stream_file_async(state, "Pilih playlist M3U", "Playlist", PLAYLIST_EXTENSIONS);
+    pick_file_into(
+        state,
+        "Pilih playlist M3U",
+        "Playlist",
+        PLAYLIST_EXTENSIONS,
+        |d| Arc::clone(&d.picked_stream_file),
+    );
 }
 
 pub fn pick_epg_async(state: &Rc<RefCell<AppState>>) {
-    pick_stream_file_async(state, "Pilih berkas EPG XMLTV", "XMLTV", EPG_EXTENSIONS);
+    pick_file_into(
+        state,
+        "Pilih berkas EPG XMLTV",
+        "XMLTV",
+        EPG_EXTENSIONS,
+        |d| Arc::clone(&d.picked_stream_file),
+    );
 }
 
 pub fn pick_convert_files_async(state: &Rc<RefCell<AppState>>) {
@@ -194,17 +210,18 @@ fn pick_folder_into(
     });
 }
 
-fn pick_stream_file_async(
+fn pick_file_into(
     state: &Rc<RefCell<AppState>>,
     title: &'static str,
     filter_label: &'static str,
     exts: &'static [&'static str],
+    slot_fn: impl FnOnce(&PendingDialogs) -> Arc<Mutex<Option<PathBuf>>>,
 ) {
     let dialogs = state.borrow().pending_dialogs.clone();
     if !dialogs.try_begin() {
         return;
     }
-    let slot = Arc::clone(&dialogs.picked_stream_file);
+    let slot = slot_fn(&dialogs);
     let open_flag = Arc::clone(&dialogs.dialog_open);
     thread::spawn(move || {
         let picked = rfd::FileDialog::new()
@@ -220,48 +237,21 @@ fn pick_stream_file_async(
     });
 }
 
+fn take_slot<T>(slot: &Arc<Mutex<Option<T>>>) -> Option<T> {
+    slot.lock().ok().and_then(|mut g| g.take())
+}
+
 pub fn drain_pending_dialogs(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let (media, subtitle, queue_files, stream_file, conv_files, conv_folder, out_dir) = {
-        let dialogs = &state.borrow().pending_dialogs;
-        let media = dialogs.picked_media.lock().ok().and_then(|mut g| g.take());
-        let subtitle = dialogs
-            .picked_subtitle
-            .lock()
-            .ok()
-            .and_then(|mut g| g.take());
-        let queue_files = dialogs
-            .picked_queue_files
-            .lock()
-            .ok()
-            .and_then(|mut g| g.take());
-        let stream_file = dialogs
-            .picked_stream_file
-            .lock()
-            .ok()
-            .and_then(|mut g| g.take());
-        let conv_files = dialogs
-            .picked_convert_files
-            .lock()
-            .ok()
-            .and_then(|mut g| g.take());
-        let conv_folder = dialogs
-            .picked_convert_folder
-            .lock()
-            .ok()
-            .and_then(|mut g| g.take());
-        let out_dir = dialogs
-            .picked_output_dir
-            .lock()
-            .ok()
-            .and_then(|mut g| g.take());
+        let d = &state.borrow().pending_dialogs;
         (
-            media,
-            subtitle,
-            queue_files,
-            stream_file,
-            conv_files,
-            conv_folder,
-            out_dir,
+            take_slot(&d.picked_media),
+            take_slot(&d.picked_subtitle),
+            take_slot(&d.picked_queue_files),
+            take_slot(&d.picked_stream_file),
+            take_slot(&d.picked_convert_files),
+            take_slot(&d.picked_convert_folder),
+            take_slot(&d.picked_output_dir),
         )
     };
 
@@ -287,6 +277,7 @@ pub fn drain_pending_dialogs(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     if let Some(dir) = out_dir {
         convert_view::set_output_dir(ui, state, dir);
     }
+    subtitle_dialogs::drain_dialogs(ui, state);
 }
 
 pub fn open_media_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: PathBuf) {
@@ -397,11 +388,37 @@ pub fn wire_file_drop(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
         if let WindowEvent::DroppedFile(path) = event
             && let Some(win) = weak.upgrade()
         {
-            open_media_path(&win, &state, path.clone());
+            if win.get_active_page() == crate::ui::AppPage::AutoSubtitle {
+                handle_subtitle_drop(&win, &state, path.clone());
+            } else {
+                open_media_path(&win, &state, path.clone());
+            }
             return EventResult::PreventDefault;
         }
         EventResult::Propagate
     });
+}
+
+fn handle_subtitle_drop(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: PathBuf) {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    let sub_ui = Rc::clone(&state.borrow().subtitle_ui);
+    if matches!(ext.as_str(), "srt" | "vtt" | "ass" | "ssa") {
+        super::subtitle_view::open_subtitle_file(ui, &sub_ui, &path);
+        return;
+    }
+    if matches!(classify_path(&path), MediaKind::Video | MediaKind::Audio) {
+        super::subtitle_view::set_input_media(ui, state, &sub_ui, path);
+    } else {
+        shell::set_status(
+            ui,
+            "Seret berkas video, audio, atau subtitle (.srt/.vtt/.ass)",
+            StatusTone::Warn,
+        );
+    }
 }
 
 #[cfg(test)]

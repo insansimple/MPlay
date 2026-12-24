@@ -1,0 +1,228 @@
+// Pratinjau video independen (libmpv ke-2) & overlay subtitle live untuk Auto Subtitle (Plan 18.a).
+import { IconDisplay, IconSet } from "@lucide";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+export component SubtitlePreview inherits Rectangle {
+    in property <string> media-name;
+    in property <string> active-cue-text;
+    in property <bool> has-media: false;
+    in property <bool> source-is-audio: false;
+    in property <bool> surface-active: false;
+    in property <bool> cc-enabled: true;
+    in property <bool> playing: false;
+    in property <bool> muted: false;
+    in property <int> volume: 80;
+    in property <float> progress: 0.0;
+    in property <string> current-time: "00:00";
+    in property <string> duration-time: "00:00";
+    out property <length> frame-x: frame-hole.absolute-position.x;
+    out property <length> frame-y: frame-hole.absolute-position.y;
+    out property <length> frame-w: frame-hole.width;
+    out property <length> frame-h: frame-hole.height;
+    callback play-pause-clicked;
+    callback mute-clicked;
+    callback volume-changed(int);
+    callback cc-toggled;
+    callback seek-requested(float);
+
+    background: root.surface-active ? transparent : Theme.viewport-bg;
+    clip: true;
+
+    VerticalLayout {
+        // Lubang viewport OpenGL transparan saat video aktif; menampilkan ikon saat kosong / audio-only.
+        frame-hole := Rectangle {
+            vertical-stretch: 1;
+            background: root.surface-active ? transparent : Theme.viewport-bg;
+
+            if !root.has-media: VerticalLayout {
+                alignment: center;
+                spacing: Theme.space-s;
+                HorizontalLayout {
+                    alignment: center;
+                    IconDisplay {
+                        icon: IconSet.Film;
+                        size: Theme.icon-l;
+                        stroke: Theme.text-muted;
+                    }
+                }
+                Text {
+                    text: @tr("Pilih video atau audio untuk pratinjau & transkripsi");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-body;
+                    horizontal-alignment: center;
+                }
+            }
+
+            if root.has-media && root.source-is-audio: VerticalLayout {
+                alignment: center;
+                spacing: Theme.space-s;
+                HorizontalLayout {
+                    alignment: center;
+                    IconDisplay {
+                        icon: IconSet.Music;
+                        size: Theme.icon-l;
+                        stroke: Theme.accent;
+                    }
+                }
+                Text {
+                    text: root.media-name;
+                    color: Theme.text;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-body;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: @tr("Mode audio — gunakan waveform & timeline di bawah untuk menyelaraskan subtitle");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                    horizontal-alignment: center;
+                }
+            }
+
+            if root.cc-enabled && root.active-cue-text != "": Rectangle {
+                width: min(parent.width - Theme.space-xl * 2, cue-lbl.preferred-width + Theme.space-m * 2);
+                height: cue-lbl.preferred-height + Theme.space-s * 2;
+                x: (parent.width - self.width) / 2;
+                y: parent.height - self.height - Theme.space-m;
+                border-radius: Theme.radius-control;
+                background: Theme.osd-bg;
+                border-width: Theme.border-width;
+                border-color: Theme.osd-line;
+
+                cue-lbl := Text {
+                    x: Theme.space-m;
+                    y: Theme.space-s;
+                    width: min(parent.width - Theme.space-m * 2, self.preferred-width);
+                    text: root.active-cue-text;
+                    color: Theme.osd-text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-section;
+                    font-weight: Theme.weight-medium;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // Kontrol transport pratinjau independen rapat di bawah viewport.
+        Rectangle {
+            height: Theme.osd-height;
+            background: Theme.osd-bg;
+
+            HorizontalLayout {
+                padding-left: Theme.space-s;
+                padding-right: Theme.space-s;
+                padding-top: Theme.space-s;
+                padding-bottom: Theme.space-s;
+                spacing: Theme.space-s;
+
+                IconButton {
+                    icon: root.playing ? IconSet.Pause : IconSet.Play;
+                    label: root.playing ? @tr("Jeda pratinjau") : @tr("Putar pratinjau");
+                    on-dark: true;
+                    tooltip-placement: TooltipPlacement.top-start;
+                    clicked => { root.play-pause-clicked(); }
+                }
+                IconButton {
+                    icon: root.muted ? IconSet.VolumeX : IconSet.Volume2;
+                    label: root.muted ? @tr("Aktifkan suara pratinjau") : @tr("Bisukan pratinjau");
+                    on-dark: true;
+                    tooltip-placement: TooltipPlacement.top;
+                    clicked => { root.mute-clicked(); }
+                }
+
+                vol-area := TouchArea {
+                    width: 64px;
+                    height: Theme.control-height;
+                    property <bool> dragging: false;
+                    pointer-event(ev) => {
+                        if ev.kind == PointerEventKind.down && self.width > 0px {
+                            self.dragging = true;
+                            root.volume-changed(Math.round(max(0.0, min(1.0, self.mouse-x / self.width)) * 100));
+                        } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                            self.dragging = false;
+                        }
+                    }
+                    moved => {
+                        if self.dragging && self.width > 0px {
+                            root.volume-changed(Math.round(max(0.0, min(1.0, self.mouse-x / self.width)) * 100));
+                        }
+                    }
+                    Rectangle {
+                        x: 0px;
+                        y: (parent.height - self.height) / 2;
+                        width: parent.width;
+                        height: Theme.seek-track-height;
+                        border-radius: Theme.radius-small;
+                        background: Theme.osd-line;
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width * max(0.0, min(1.0, root.volume / 100.0));
+                            height: parent.height;
+                            border-radius: Theme.radius-small;
+                            background: Theme.accent;
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.current-time + " / " + root.duration-time;
+                    color: Theme.osd-text;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                }
+
+                // Seek track interaktif 4px matte (klik & drag).
+                seek-area := TouchArea {
+                    horizontal-stretch: 1;
+                    height: Theme.control-height;
+                    property <bool> scrubbing: false;
+                    pointer-event(ev) => {
+                        if ev.kind == PointerEventKind.down && self.width > 0px {
+                            self.scrubbing = true;
+                            root.seek-requested(max(0.0, min(1.0, self.mouse-x / self.width)));
+                        } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                            self.scrubbing = false;
+                        }
+                    }
+                    moved => {
+                        if self.scrubbing && self.width > 0px {
+                            root.seek-requested(max(0.0, min(1.0, self.mouse-x / self.width)));
+                        }
+                    }
+                    Rectangle {
+                        x: 0px;
+                        y: (parent.height - self.height) / 2;
+                        width: parent.width;
+                        height: Theme.seek-track-height;
+                        border-radius: Theme.radius-small;
+                        background: Theme.osd-line;
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width * max(0.0, min(1.0, root.progress));
+                            height: parent.height;
+                            border-radius: Theme.radius-small;
+                            background: Theme.accent;
+                        }
+                    }
+                }
+
+                IconButton {
+                    icon: IconSet.Captions;
+                    label: @tr("Tampilkan overlay subtitle");
+                    on-dark: true;
+                    tooltip-placement: TooltipPlacement.top-end;
+                    active: root.cc-enabled;
+                    clicked => { root.cc-toggled(); }
+                }
+            }
+        }
+    }
+}

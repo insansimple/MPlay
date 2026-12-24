@@ -43,6 +43,14 @@ fn wire_navigation(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
                 let iu = Rc::clone(&state_page.borrow().image_ui);
                 image_view::stop_slideshow(&win, &iu);
             }
+            if kind != ActivePageKind::AutoSubtitle {
+                // Jeda preview subtitle saat meninggalkan tab agar audio tidak bertabrakan dengan Pemutar.
+                let _ = state_page
+                    .borrow()
+                    .subtitle_player
+                    .borrow_mut()
+                    .send(PlaybackCommand::SetPaused(true));
+            }
             apply_page(&win, kind);
             let mut st = state_page.borrow_mut();
             st.settings.active_page = kind;

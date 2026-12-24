@@ -187,7 +187,7 @@ export component Sidebar inherits Rectangle {
         }
         SidebarItem {
             icon: IconSet.Captions;
-            label: @tr("Auto Subtitle");
+            label: @tr("Subtitle Studio");
             expanded: root.expanded;
             active: root.active-page == AppPage.auto-subtitle;
             clicked => { root.page-selected(AppPage.auto-subtitle); }

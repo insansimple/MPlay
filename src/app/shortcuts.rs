@@ -41,6 +41,11 @@ pub fn wire_shortcuts(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
             return false;
         };
         let page = shell::page_from_ui(win.get_active_page());
+        if page == crate::domain::storage::ActivePageKind::AutoSubtitle
+            && handle_subtitle_shortcut(&win, &state, key, ctrl)
+        {
+            return true;
+        }
         let Some(cmd) = resolve_shortcut(page, ShortcutInput { key, ctrl }) else {
             return false;
         };
@@ -49,6 +54,49 @@ pub fn wire_shortcuts(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
         execute_command(&win, &state, cmd);
         true
     });
+}
+
+fn handle_subtitle_shortcut(
+    ui: &MainWindow,
+    state: &Rc<RefCell<AppState>>,
+    key: ShortcutKey,
+    ctrl: bool,
+) -> bool {
+    match (ctrl, key) {
+        (true, ShortcutKey::Char('s' | 'S')) => {
+            ui.invoke_subtitle_action("save".into());
+            true
+        }
+        (true, ShortcutKey::Char('z')) => {
+            ui.invoke_subtitle_action("undo".into());
+            true
+        }
+        (true, ShortcutKey::Char('Z')) => {
+            ui.invoke_subtitle_action("redo".into());
+            true
+        }
+        (false, ShortcutKey::Space) => {
+            ui.invoke_subtitle_action("preview-play-pause".into());
+            true
+        }
+        (false, ShortcutKey::Left) => {
+            let _ = state
+                .borrow()
+                .subtitle_player
+                .borrow_mut()
+                .send(PlaybackCommand::SeekRelative(-2.0));
+            true
+        }
+        (false, ShortcutKey::Right) => {
+            let _ = state
+                .borrow()
+                .subtitle_player
+                .borrow_mut()
+                .send(PlaybackCommand::SeekRelative(2.0));
+            true
+        }
+        _ => false,
+    }
 }
 
 fn parse_slint_key(raw: &str) -> Option<ShortcutKey> {

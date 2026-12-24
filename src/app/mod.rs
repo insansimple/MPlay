@@ -10,15 +10,21 @@ mod convert_view;
 mod image_filmstrip;
 mod image_view;
 mod input;
+mod mpv_router;
 mod playback;
 mod shell;
 mod shortcuts;
 mod stream_list;
 mod stream_ops;
 mod stream_view;
-// Layanan Auto Subtitle disiapkan di Plan 17 untuk UI Plan 18.
-#[allow(dead_code)]
+mod subtitle_dialogs;
+mod subtitle_gen;
+mod subtitle_models;
+mod subtitle_preview;
 mod subtitle_service;
+mod subtitle_state;
+mod subtitle_timeline;
+mod subtitle_view;
 mod video_settings;
 mod video_view;
 
@@ -29,7 +35,8 @@ use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, Timer};
 use crate::{
     app::{
         audio_view::AudioUiState, convert_view::ConvertUiState, image_view::ImageUiState,
-        playback::PlaybackController, stream_view::StreamUiState, video_view::VideoUiState,
+        playback::PlaybackController, stream_view::StreamUiState, subtitle_view::SubtitleUiState,
+        video_view::VideoUiState,
     },
     domain::{
         media_kind::MediaKind,
@@ -43,13 +50,17 @@ pub struct AppState {
     pub settings: AppSettings,
     pub storage: Rc<StorageWorker>,
     pub playback: Rc<RefCell<PlaybackController<MpvEngine>>>,
+    pub subtitle_player: Rc<RefCell<PlaybackController<MpvEngine>>>,
     pub pending_media: Rc<RefCell<Option<(PathBuf, MediaKind)>>>,
+    pub pending_sub_media: Rc<RefCell<Option<PathBuf>>>,
     pub video_ui: Rc<RefCell<VideoUiState>>,
     pub audio_ui: Rc<RefCell<AudioUiState>>,
     pub image_ui: Rc<RefCell<ImageUiState>>,
     pub stream_ui: Rc<RefCell<StreamUiState>>,
     pub convert_ui: Rc<RefCell<ConvertUiState>>,
+    pub subtitle_ui: Rc<RefCell<SubtitleUiState>>,
     pub pending_dialogs: input::PendingDialogs,
+    pub subtitle_dialogs: subtitle_dialogs::SubtitleDialogSlots,
     pub active_media_path: Option<PathBuf>,
 }
 
@@ -76,35 +87,51 @@ pub fn wire(ui: &MainWindow, settings: AppSettings, storage: StorageWorker) -> A
     let playback = Rc::new(RefCell::new(playback::create_mpv_controller(
         settings.volume,
     )));
+    let subtitle_player = Rc::new(RefCell::new(playback::create_subtitle_preview_controller(
+        settings.volume,
+    )));
     let pending_media = Rc::new(RefCell::new(None));
+    let pending_sub_media = Rc::new(RefCell::new(None));
     let video_ui = Rc::new(RefCell::new(VideoUiState::default()));
     let audio_ui = Rc::new(RefCell::new(AudioUiState::default()));
     let image_ui = Rc::new(RefCell::new(ImageUiState::default()));
     let stream_ui = Rc::new(RefCell::new(StreamUiState::default()));
     let convert_ui = Rc::new(RefCell::new(ConvertUiState::default()));
+    let subtitle_ui = Rc::new(RefCell::new(SubtitleUiState::default()));
 
     let state = Rc::new(RefCell::new(AppState {
         settings: settings.clone(),
         storage: Rc::clone(&storage),
         playback: Rc::clone(&playback),
+        subtitle_player: Rc::clone(&subtitle_player),
         pending_media: Rc::clone(&pending_media),
+        pending_sub_media: Rc::clone(&pending_sub_media),
         video_ui: Rc::clone(&video_ui),
         audio_ui: Rc::clone(&audio_ui),
         image_ui: Rc::clone(&image_ui),
         stream_ui: Rc::clone(&stream_ui),
         convert_ui: Rc::clone(&convert_ui),
+        subtitle_ui: Rc::clone(&subtitle_ui),
         pending_dialogs: input::PendingDialogs::default(),
+        subtitle_dialogs: subtitle_dialogs::SubtitleDialogSlots::default(),
         active_media_path: None,
     }));
 
     apply_initial_window_state(ui, &settings);
-    playback::wire_mpv_rendering(ui, &playback, &pending_media);
+    mpv_router::wire_mpv_rendering(
+        ui,
+        &playback,
+        &subtitle_player,
+        &pending_media,
+        &pending_sub_media,
+    );
     shell::wire_shell(ui, &state);
     video_view::wire_video_view(ui, &state, &video_ui);
     audio_view::wire_audio_view(ui, &state, &audio_ui);
     image_view::wire_image_view(ui, &state, &image_ui);
     stream_view::wire_stream_view(ui, &state, &stream_ui);
     convert_view::wire_convert_view(ui, &state, &convert_ui);
+    subtitle_view::wire_subtitle_view(ui, &state, &subtitle_ui);
     input::wire_file_drop(ui, &state);
     shortcuts::wire_shortcuts(ui, &state);
     wire_close_persistence(ui, &state);

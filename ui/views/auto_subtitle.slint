@@ -1,0 +1,350 @@
+// Layar Auto Subtitle & Editor Segmen (Plan 18.a): studio 2 panel — kiri sidebar konfigurasi,
+// kanan lubang viewport OpenGL libmpv ke-2 + timeline proporsional interaktif / editor timestamp.
+import { IconSet } from "@lucide";
+import { ActionButton } from "../components/action_button.slint";
+import { ModelItemRow, ModelManagerDialog } from "../components/model_manager_dialog.slint";
+import { ErrorState } from "../components/state_views.slint";
+import { CueRow, SubtitleEditor } from "../components/subtitle_editor.slint";
+import { SubtitlePreview } from "../components/subtitle_preview.slint";
+import { SubtitleSidebar } from "../components/subtitle_sidebar.slint";
+import { SubtitleTimeline, TickMark } from "../components/subtitle_timeline.slint";
+import { Theme } from "../theme.slint";
+import { VideoViewState } from "now_playing_video.slint";
+
+export { CueRow, ModelItemRow, TickMark, VideoViewState }
+
+export struct AutoSubtitleData {
+    view-state: VideoViewState,
+    input-name: string,
+    input-meta: string,
+    has-thumbnail: bool,
+    thumbnail-image: image,
+    source-is-audio: bool,
+    preview-surface-active: bool,
+    model-label: string,
+    language-label: string,
+    task-label: string,
+    backend-label: string,
+    format-label: string,
+    audio-track-label: string,
+    running: bool,
+    progress: float,
+    stage-text: string,
+    warning-text: string,
+    error-detail: string,
+    model-dialog-open: bool,
+    disk-summary: string,
+    models-dir: string,
+    cc-enabled: bool,
+    selected-cue-index: int,
+    active-cue-text: string,
+    preview-playing: bool,
+    preview-muted: bool,
+    preview-volume: int,
+    preview-progress: float,
+    preview-current-time: string,
+    preview-duration-time: string,
+    has-waveform: bool,
+    waveform-image: image,
+    waveform-status: string,
+    timeline-width: length,
+    playhead-px: length,
+    zoom-label: string,
+    can-undo: bool,
+    can-redo: bool,
+    dirty: bool,
+    bottom-tab: int,
+}
+
+export component AutoSubtitleView inherits Rectangle {
+    in-out property <AutoSubtitleData> data;
+    in property <[string]> model-options: [];
+    in property <[string]> audio-track-options: [];
+    in property <[ModelItemRow]> models: [];
+    in property <[CueRow]> cues: [];
+    in property <[TickMark]> timeline-ticks: [];
+    in-out property <length> preview-x: 0px;
+    in-out property <length> preview-y: 0px;
+    in-out property <length> preview-w: 0px;
+    in-out property <length> preview-h: 0px;
+    callback action(string);
+    callback config-changed(string, string);
+    callback model-action(string, string);
+    callback cue-text-changed(int, string);
+    callback cue-time-changed(int, string, string);
+    callback cue-timeline-op(int, string, float);
+    callback cue-action(string, int);
+    callback seek-requested(float);
+    callback volume-changed(int);
+
+    background: root.data.preview-surface-active ? transparent : Theme.bg;
+
+    VerticalLayout {
+        // Toolbar atas rapat.
+        Rectangle {
+            z: 20;
+            height: Theme.toolbar-height;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-sm;
+                padding-top: Theme.space-s;
+                padding-bottom: Theme.space-s;
+                spacing: Theme.space-s;
+
+                ActionButton {
+                    label: @tr("Pilih video/audio");
+                    icon: IconSet.FolderOpen;
+                    has-icon: true;
+                    clicked => { root.action("pick-media"); }
+                }
+                ActionButton {
+                    label: @tr("Buka SRT/VTT");
+                    icon: IconSet.FileText;
+                    has-icon: true;
+                    clicked => { root.action("open-subtitle"); }
+                }
+                ActionButton {
+                    label: @tr("Kelola model");
+                    icon: IconSet.HardDriveDownload;
+                    has-icon: true;
+                    clicked => { root.action("open-models"); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                if root.data.dirty: Text {
+                    text: @tr("Belum disimpan");
+                    color: Theme.status-warn;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                }
+
+                if root.cues.length > 0 && !root.data.running: ActionButton {
+                    label: @tr("Simpan Subtitle");
+                    icon: IconSet.Save;
+                    has-icon: true;
+                    clicked => { root.action("save"); }
+                }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        // Badan 2 panel: sidebar konfigurasi kiri + studio preview/timeline kanan.
+        HorizontalLayout {
+            vertical-stretch: 1;
+
+            SubtitleSidebar {
+                input-name: root.data.input-name;
+                input-meta: root.data.input-meta;
+                has-thumbnail: root.data.has-thumbnail;
+                thumbnail-image: root.data.thumbnail-image;
+                source-is-audio: root.data.source-is-audio;
+                model-options: root.model-options;
+                audio-track-options: root.audio-track-options;
+                model-label: root.data.model-label;
+                language-label: root.data.language-label;
+                task-label: root.data.task-label;
+                backend-label: root.data.backend-label;
+                format-label: root.data.format-label;
+                audio-track-label: root.data.audio-track-label;
+                warning-text: root.data.warning-text;
+                running: root.data.running;
+                progress: root.data.progress;
+                stage-text: root.data.stage-text;
+                action(a) => { root.action(a); }
+                config-changed(k, v) => { root.config-changed(k, v); }
+            }
+
+            Rectangle { width: Theme.border-width; background: Theme.line; }
+
+            // Panel kanan: pratinjau tengah (vertical-stretch: 1), pembagi geser, & panel timeline resizable.
+            right-pane := VerticalLayout {
+                horizontal-stretch: 1;
+                property <length> timeline-panel-height: 176px;
+
+                if root.data.view-state == VideoViewState.failed: Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 180px;
+                    background: Theme.bg;
+                    ErrorState {
+                        width: 100%;
+                        height: 100%;
+                        title: @tr("Proses subtitle gagal");
+                        detail: root.data.error-detail;
+                        retry-label: @tr("Coba lagi");
+                        alt-label: @tr("Kelola model");
+                        retry-clicked => { root.action("generate"); }
+                        alt-clicked => { root.action("open-models"); }
+                    }
+                }
+
+                if root.data.view-state != VideoViewState.failed: SubtitlePreview {
+                    vertical-stretch: 1;
+                    min-height: 180px;
+                    media-name: root.data.input-name;
+                    active-cue-text: root.data.active-cue-text;
+                    has-media: root.data.input-name != "";
+                    source-is-audio: root.data.source-is-audio;
+                    surface-active: root.data.preview-surface-active;
+                    cc-enabled: root.data.cc-enabled;
+                    playing: root.data.preview-playing;
+                    muted: root.data.preview-muted;
+                    volume: root.data.preview-volume;
+                    progress: root.data.preview-progress;
+                    current-time: root.data.preview-current-time;
+                    duration-time: root.data.preview-duration-time;
+                    init => {
+                        root.preview-x = self.frame-x;
+                        root.preview-y = self.frame-y;
+                        root.preview-w = self.frame-w;
+                        root.preview-h = self.frame-h;
+                    }
+                    changed frame-x => { root.preview-x = self.frame-x; }
+                    changed frame-y => { root.preview-y = self.frame-y; }
+                    changed frame-w => { root.preview-w = self.frame-w; }
+                    changed frame-h => { root.preview-h = self.frame-h; }
+                    play-pause-clicked => { root.action("preview-play-pause"); }
+                    mute-clicked => { root.action("preview-mute"); }
+                    volume-changed(v) => { root.volume-changed(v); }
+                    cc-toggled => { root.action("toggle-cc"); }
+                    seek-requested(r) => { root.seek-requested(r); }
+                }
+
+                // Splitter vertikal interaktif untuk mengatur tinggi panel Timeline / Editor.
+                Rectangle {
+                    height: 6px;
+                    background: split-touch.has-hover || split-touch.pressed ? Theme.accent-soft : Theme.chrome;
+
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: Theme.border-width;
+                        background: Theme.line;
+                    }
+                    Rectangle {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 36px;
+                        height: 2px;
+                        border-radius: Theme.radius-small;
+                        background: split-touch.has-hover || split-touch.pressed ? Theme.accent : Theme.line;
+                    }
+                    Rectangle {
+                        x: 0px;
+                        y: parent.height - Theme.border-width;
+                        width: parent.width;
+                        height: Theme.border-width;
+                        background: Theme.line;
+                    }
+
+                    split-touch := TouchArea {
+                        mouse-cursor: MouseCursor.row-resize;
+                        moved => {
+                            if self.pressed {
+                                right-pane.timeline-panel-height = max(
+                                    136px,
+                                    min(
+                                        max(136px, right-pane.height - 200px),
+                                        right-pane.timeline-panel-height - (self.mouse-y - self.pressed-y),
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: root.data.bottom-tab == 1 ? max(right-pane.timeline-panel-height, 210px) : right-pane.timeline-panel-height;
+                    background: Theme.bg;
+
+                    VerticalLayout {
+                        padding: Theme.space-s;
+                        spacing: Theme.space-xs;
+
+                        HorizontalLayout {
+                            spacing: Theme.space-xs;
+                            ActionButton {
+                                label: @tr("Timeline");
+                                icon: IconSet.AudioWaveform;
+                                has-icon: true;
+                                quiet: root.data.bottom-tab != 0;
+                                clicked => { root.action("tab-timeline"); }
+                            }
+                            ActionButton {
+                                label: @tr("Editor segmen");
+                                icon: IconSet.List;
+                                has-icon: true;
+                                quiet: root.data.bottom-tab != 1;
+                                clicked => { root.action("tab-editor"); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text {
+                                text: root.cues.length + " " + @tr("segmen");
+                                color: Theme.text-muted;
+                                font-family: Theme.font-mono;
+                                font-size: Theme.font-caption;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        if root.data.bottom-tab == 0: SubtitleTimeline {
+                            vertical-stretch: 1;
+                            cues: root.cues;
+                            ticks: root.timeline-ticks;
+                            selected-index: root.data.selected-cue-index;
+                            playhead: root.data.preview-progress;
+                            playhead-px: root.data.playhead-px;
+                            timeline-width: root.data.timeline-width;
+                            playing: root.data.preview-playing;
+                            zoom-label: root.data.zoom-label;
+                            can-undo: root.data.can-undo;
+                            can-redo: root.data.can-redo;
+                            has-waveform: root.data.has-waveform;
+                            waveform-image: root.data.waveform-image;
+                            waveform-status: root.data.waveform-status;
+                            cue-clicked(i) => { root.cue-action("select", i); }
+                            cue-timeline-op(i, op, dx) => { root.cue-timeline-op(i, op, dx); }
+                            seek-requested(r) => { root.seek-requested(r); }
+                            timeline-action(a) => { root.action(a); }
+                        }
+
+                        if root.data.bottom-tab == 1: Rectangle {
+                            vertical-stretch: 1;
+                            border-radius: Theme.radius-panel;
+                            border-width: Theme.border-width;
+                            border-color: Theme.line;
+                            clip: true;
+                            SubtitleEditor {
+                                width: 100%;
+                                height: 100%;
+                                cues: root.cues;
+                                selected-index: root.data.selected-cue-index;
+                                cue-text-changed(i, t) => { root.cue-text-changed(i, t); }
+                                cue-time-changed(i, s, e) => { root.cue-time-changed(i, s, e); }
+                                cue-action(a, i) => { root.cue-action(a, i); }
+                                toolbar-action(a) => { root.action(a); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.data.model-dialog-open: ModelManagerDialog {
+        z: 100;
+        width: 100%;
+        height: 100%;
+        models: root.models;
+        disk-summary: root.data.disk-summary;
+        models-dir: root.data.models-dir;
+        close-clicked => { root.action("close-models"); }
+        import-local-clicked => { root.action("import-model"); }
+        model-action(a, id) => { root.model-action(a, id); }
+    }
+}

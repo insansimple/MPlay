@@ -307,13 +307,29 @@ pub fn compute_viewport_margins(
     vp_w: f64,
     vp_h: f64,
 ) -> (f64, f64, f64, f64) {
+    compute_viewport_margins_bounded(win_w, win_h, vp_x, vp_y, vp_w, vp_h, 0.45)
+}
+
+/// Menghitung rasio margin viewport dengan batas maksimum yang dapat dikonfigurasi
+/// (mis. hingga `0.85` untuk panel studio bertingkat seperti Subtitle Studio).
+#[must_use]
+pub fn compute_viewport_margins_bounded(
+    win_w: f64,
+    win_h: f64,
+    vp_x: f64,
+    vp_y: f64,
+    vp_w: f64,
+    vp_h: f64,
+    max_ratio: f64,
+) -> (f64, f64, f64, f64) {
     if win_w <= 1.0 || win_h <= 1.0 || vp_w <= 1.0 || vp_h <= 1.0 {
         return (0.0, 0.0, 0.0, 0.0);
     }
-    let left = (vp_x / win_w).clamp(0.0, 0.45);
-    let top = (vp_y / win_h).clamp(0.0, 0.45);
-    let right = ((win_w - (vp_x + vp_w)) / win_w).clamp(0.0, 0.45);
-    let bottom = ((win_h - (vp_y + vp_h)) / win_h).clamp(0.0, 0.45);
+    let cap = max_ratio.clamp(0.1, 0.9);
+    let left = (vp_x / win_w).clamp(0.0, cap);
+    let top = (vp_y / win_h).clamp(0.0, cap);
+    let right = ((win_w - (vp_x + vp_w)) / win_w).clamp(0.0, cap);
+    let bottom = ((win_h - (vp_y + vp_h)) / win_h).clamp(0.0, cap);
     (left, top, right, bottom)
 }
 
@@ -410,6 +426,12 @@ mod tests {
             compute_viewport_margins(0.0, 500.0, 0.0, 0.0, 0.0, 0.0),
             (0.0, 0.0, 0.0, 0.0)
         );
+        let (bl, bt, br, bb) =
+            compute_viewport_margins_bounded(1000.0, 600.0, 500.0, 60.0, 480.0, 210.0, 0.85);
+        assert!((bl - 0.50).abs() < 1e-6);
+        assert!((bt - 0.10).abs() < 1e-6);
+        assert!((br - 0.02).abs() < 1e-6);
+        assert!((bb - 0.55).abs() < 1e-6);
     }
 
     #[test]
