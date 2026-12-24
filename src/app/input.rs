@@ -72,6 +72,7 @@ pub fn open_media_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: Pat
 
     if matches!(kind, MediaKind::Video | MediaKind::Audio) {
         let is_audio = matches!(kind, MediaKind::Audio);
+        ui.set_has_playback_media(true);
         ui.set_is_audio_mode(is_audio);
         if let Ok(mut g) = st.video_ui.borrow().resume_pos_secs.lock() {
             *g = None;

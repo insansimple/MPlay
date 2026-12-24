@@ -171,6 +171,7 @@ fn wire_transport(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
             tracing::trace!(error = %err, "stop diabaikan karena engine belum aktif");
         }
         win.set_playing(false);
+        win.set_has_playback_media(false);
         win.set_video_surface_active(false);
         win.set_video_view_state(crate::ui::VideoViewState::Empty);
         win.set_resume_available(false);

@@ -27,6 +27,7 @@ export component MainWindow inherits Window {
     in-out property <AppPage> active-page: AppPage.now-playing;
     in-out property <bool> sidebar-expanded: false;
     in-out property <bool> has-active-media: false;
+    in-out property <bool> has-playback-media: false;
     in-out property <bool> is-audio-mode: false;
     in-out property <bool> video-surface-active: false;
     in-out property <VideoViewState> video-view-state: VideoViewState.empty;
@@ -399,13 +400,13 @@ export component MainWindow inherits Window {
                 }
             }
 
-            if !root.immersive-video: Rectangle {
+            if !root.immersive-video && (root.active-page == AppPage.now-playing || root.has-playback-media): Rectangle {
                 height: Theme.border-width;
                 background: Theme.line;
             }
 
             // z lebih tinggi dari viewport agar tooltip tombol transport ke atas tidak tertutup.
-            if !root.immersive-video && (root.active-page == AppPage.now-playing || root.has-active-media): MiniPlayer {
+            if !root.immersive-video && (root.active-page == AppPage.now-playing || root.has-playback-media): MiniPlayer {
                 z: 20;
                 compact-mode: root.active-page != AppPage.now-playing;
                 has-media: root.has-active-media;
