@@ -20,6 +20,7 @@
 # Sampel media pengujian lokal
 /video_samples/
 /sound_samples/
+/m3u_samples/
 
 # File IDE / OS
 .DS_Store

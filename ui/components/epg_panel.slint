@@ -1,0 +1,94 @@
+// Panel samping panduan EPG harian untuk saluran terpilih (Plan 12).
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+
+export struct EpgRow {
+    time-range: string,
+    title: string,
+    description: string,
+}
+
+export component EpgPanel inherits Rectangle {
+    in property <string> channel-name;
+    in property <string> group-label;
+    in property <[EpgRow]> entries: [];
+
+    width: Theme.audio-sidebar-width;
+    background: Theme.chrome;
+
+    VerticalLayout {
+        padding: Theme.space-sm;
+        spacing: Theme.space-s;
+
+        Text {
+            text: root.channel-name != "" ? root.channel-name : @tr("Panduan EPG");
+            color: Theme.text;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-section;
+            font-weight: Theme.weight-semibold;
+            overflow: elide;
+        }
+
+        if root.group-label != "": Text {
+            text: root.group-label;
+            color: Theme.text-muted;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-caption;
+            overflow: elide;
+        }
+
+        Rectangle {
+            height: Theme.border-width;
+            background: Theme.line;
+        }
+
+        if root.entries.length == 0: Text {
+            text: @tr("Belum ada jadwal EPG untuk saluran ini. Import berkas atau URL XMLTV untuk melihat jadwal harian.");
+            color: Theme.text-muted;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+
+        if root.entries.length > 0: ListView {
+            vertical-stretch: 1;
+            for entry in root.entries: VerticalLayout {
+                padding-top: Theme.space-xs;
+                padding-bottom: Theme.space-s;
+                spacing: 2px;
+
+                HorizontalLayout {
+                    Text {
+                        text: entry.title;
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        font-weight: Theme.weight-medium;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: entry.time-range;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-caption;
+                        horizontal-alignment: right;
+                    }
+                }
+
+                if entry.description != "": Text {
+                    text: entry.description;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                }
+
+                Rectangle {
+                    height: Theme.border-width;
+                    background: Theme.line;
+                }
+            }
+        }
+    }
+}

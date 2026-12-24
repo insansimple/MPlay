@@ -9,6 +9,9 @@ mod input;
 mod playback;
 mod shell;
 mod shortcuts;
+mod stream_list;
+mod stream_ops;
+mod stream_view;
 mod video_settings;
 mod video_view;
 
@@ -19,7 +22,7 @@ use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, Timer};
 use crate::{
     app::{
         audio_view::AudioUiState, image_view::ImageUiState, playback::PlaybackController,
-        video_view::VideoUiState,
+        stream_view::StreamUiState, video_view::VideoUiState,
     },
     domain::{
         media_kind::MediaKind,
@@ -37,6 +40,7 @@ pub struct AppState {
     pub video_ui: Rc<RefCell<VideoUiState>>,
     pub audio_ui: Rc<RefCell<AudioUiState>>,
     pub image_ui: Rc<RefCell<ImageUiState>>,
+    pub stream_ui: Rc<RefCell<StreamUiState>>,
     pub pending_dialogs: input::PendingDialogs,
     pub active_media_path: Option<PathBuf>,
 }
@@ -68,6 +72,7 @@ pub fn wire(ui: &MainWindow, settings: AppSettings, storage: StorageWorker) -> A
     let video_ui = Rc::new(RefCell::new(VideoUiState::default()));
     let audio_ui = Rc::new(RefCell::new(AudioUiState::default()));
     let image_ui = Rc::new(RefCell::new(ImageUiState::default()));
+    let stream_ui = Rc::new(RefCell::new(StreamUiState::default()));
 
     let state = Rc::new(RefCell::new(AppState {
         settings: settings.clone(),
@@ -77,6 +82,7 @@ pub fn wire(ui: &MainWindow, settings: AppSettings, storage: StorageWorker) -> A
         video_ui: Rc::clone(&video_ui),
         audio_ui: Rc::clone(&audio_ui),
         image_ui: Rc::clone(&image_ui),
+        stream_ui: Rc::clone(&stream_ui),
         pending_dialogs: input::PendingDialogs::default(),
         active_media_path: None,
     }));
@@ -87,6 +93,7 @@ pub fn wire(ui: &MainWindow, settings: AppSettings, storage: StorageWorker) -> A
     video_view::wire_video_view(ui, &state, &video_ui);
     audio_view::wire_audio_view(ui, &state, &audio_ui);
     image_view::wire_image_view(ui, &state, &image_ui);
+    stream_view::wire_stream_view(ui, &state, &stream_ui);
     input::wire_file_drop(ui, &state);
     shortcuts::wire_shortcuts(ui, &state);
     wire_close_persistence(ui, &state);

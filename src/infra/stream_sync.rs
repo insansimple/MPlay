@@ -224,4 +224,67 @@ mod tests {
             .unwrap();
         assert!(hls_text.starts_with("#EXTM3U"));
     }
+
+    #[test]
+    #[ignore = "menguji berkas lokal di m3u_samples/"]
+    fn local_m3u_samples_parse_filter_and_sync_sqlite() {
+        use crate::domain::stream::filter::{
+            ChannelFilter, collect_groups, filter_channel_indices,
+        };
+        use crate::infra::storage::{Database, stream_repo::NewStreamSource};
+
+        let samples = ["m3u_samples/dhanytv.m3u", "m3u_samples/playlist.m3u8"];
+        let client = HttpClient::new().unwrap();
+        let db = Database::open_in_memory().unwrap();
+
+        for path in samples {
+            let t0 = Instant::now();
+            let report = fetch_and_parse_m3u(&client, path, None, None).unwrap();
+            let parse_ms = t0.elapsed().as_millis();
+
+            let t1 = Instant::now();
+            let groups = collect_groups(&report.channels);
+            let idx = filter_channel_indices(
+                &report.channels,
+                &ChannelFilter {
+                    query: "tv".into(),
+                    ..ChannelFilter::default()
+                },
+            );
+            let filter_ms = t1.elapsed().as_millis();
+
+            let t2 = Instant::now();
+            let src = db
+                .upsert_stream_source(&NewStreamSource {
+                    name: path,
+                    source_type: "m3u",
+                    url_or_path: path,
+                    user_agent: None,
+                    auto_refresh: false,
+                })
+                .unwrap();
+            let synced = db
+                .sync_channels_for_source(src.id, &report.channels)
+                .unwrap();
+            let sync_ms = t2.elapsed().as_millis();
+
+            let tv_count = report
+                .channels
+                .iter()
+                .filter(|c| c.kind == StreamKind::Tv)
+                .count();
+            let radio_count = report.channels.len() - tv_count;
+
+            assert!(!report.channels.is_empty(), "{path} tidak boleh kosong");
+            assert_eq!(synced, report.channels.len());
+            eprintln!(
+                "[OK] {path}: total={} (tv={tv_count}, radio={radio_count}) skipped_invalid={} skipped_dup={} groups={} match_tv={} parse={parse_ms}ms filter={filter_ms}ms sync={sync_ms}ms",
+                report.channels.len(),
+                report.skipped_invalid_urls,
+                report.skipped_duplicates,
+                groups.len(),
+                idx.len()
+            );
+        }
+    }
 }

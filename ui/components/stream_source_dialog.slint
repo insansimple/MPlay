@@ -1,0 +1,200 @@
+// Dialog tambah saluran manual dan import sumber M3U/XMLTV (Plan 12).
+import { ComboBox, LineEdit } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+export enum StreamDialogMode {
+    none,
+    add-channel,
+    import-m3u,
+    import-epg,
+}
+
+export component StreamSourceDialog inherits Rectangle {
+    in property <StreamDialogMode> mode: StreamDialogMode.none;
+    in-out property <string> name-text: "";
+    in-out property <string> url-text: "";
+    in-out property <string> group-text: "";
+    in-out property <string> kind-text: "TV";
+    in-out property <string> user-agent-text: "";
+    in property <string> error-text: "";
+    callback browse-file-clicked;
+    callback cancel-clicked;
+    callback submit-clicked(string, string, string, string, string);
+
+    background: Theme.osd-bg;
+
+    // Tangkap klik di luar modal agar tidak tembus ke daftar channel.
+    TouchArea {
+        clicked => { root.cancel-clicked(); }
+    }
+
+    modal := Rectangle {
+        width: min(parent.width - Theme.space-xl, 460px);
+        background: Theme.surface;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+        border-radius: Theme.radius-panel;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-offset-y;
+        drop-shadow-color: Theme.shadow-color;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: Theme.space-m;
+            spacing: Theme.space-sm;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: root.mode == StreamDialogMode.add-channel ? @tr("Tambah saluran manual")
+                        : root.mode == StreamDialogMode.import-m3u ? @tr("Import playlist M3U / M3U8")
+                        : @tr("Import panduan EPG (XMLTV)");
+                    color: Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-section;
+                    font-weight: Theme.weight-semibold;
+                    vertical-alignment: center;
+                }
+                IconButton {
+                    icon: IconSet.X;
+                    label: @tr("Tutup dialog");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.cancel-clicked(); }
+                }
+            }
+
+            Rectangle {
+                height: Theme.border-width;
+                background: Theme.line;
+            }
+
+            VerticalLayout {
+                spacing: Theme.space-xs;
+                Text {
+                    text: root.mode == StreamDialogMode.add-channel ? @tr("Nama saluran") : @tr("Nama sumber");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                }
+                LineEdit {
+                    text <=> root.name-text;
+                    placeholder-text: root.mode == StreamDialogMode.add-channel
+                        ? @tr("Mis. Radio Nusantara")
+                        : @tr("Mis. Playlist TV Nasional");
+                    height: Theme.control-height;
+                }
+            }
+
+            VerticalLayout {
+                spacing: Theme.space-xs;
+                Text {
+                    text: root.mode == StreamDialogMode.add-channel ? @tr("URL stream") : @tr("URL atau path berkas");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        text <=> root.url-text;
+                        placeholder-text: root.mode == StreamDialogMode.import-epg
+                            ? @tr("https://... atau pilih berkas .xml")
+                            : @tr("https://... atau pilih berkas .m3u8");
+                        height: Theme.control-height;
+                    }
+                    if root.mode != StreamDialogMode.add-channel: ActionButton {
+                        label: @tr("Pilih berkas");
+                        icon: IconSet.FolderOpen;
+                        has-icon: true;
+                        clicked => { root.browse-file-clicked(); }
+                    }
+                }
+            }
+
+            if root.mode == StreamDialogMode.add-channel: HorizontalLayout {
+                spacing: Theme.space-s;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: Theme.space-xs;
+                    Text {
+                        text: @tr("Jenis");
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                    }
+                    ComboBox {
+                        model: ["TV", "Radio"];
+                        current-value <=> root.kind-text;
+                        height: Theme.control-height;
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 2;
+                    spacing: Theme.space-xs;
+                    Text {
+                        text: @tr("Grup / kategori");
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                    }
+                    LineEdit {
+                        text <=> root.group-text;
+                        placeholder-text: @tr("Umum");
+                        height: Theme.control-height;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: Theme.space-xs;
+                Text {
+                    text: @tr("User-Agent (opsional)");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                }
+                LineEdit {
+                    text <=> root.user-agent-text;
+                    placeholder-text: @tr("Kosongkan untuk bawaan MPlay");
+                    height: Theme.control-height;
+                }
+            }
+
+            if root.error-text != "": Text {
+                text: root.error-text;
+                color: Theme.status-error;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: Theme.space-s;
+                padding-top: Theme.space-xs;
+                ActionButton {
+                    label: @tr("Batal");
+                    clicked => { root.cancel-clicked(); }
+                }
+                ActionButton {
+                    label: root.mode == StreamDialogMode.add-channel ? @tr("Simpan saluran") : @tr("Import sumber");
+                    primary: true;
+                    clicked => {
+                        root.submit-clicked(
+                            root.name-text,
+                            root.url-text,
+                            root.kind-text,
+                            root.group-text,
+                            root.user-agent-text,
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

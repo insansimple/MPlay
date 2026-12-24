@@ -15,6 +15,15 @@ export enum ThemeMode {
 export global Theme {
     in-out property <ThemeMode> mode: ThemeMode.dark;
     out property <bool> dark: mode == ThemeMode.dark || (mode == ThemeMode.system && Palette.color-scheme == ColorScheme.dark);
+    changed mode => {
+        if self.mode == ThemeMode.dark {
+            Palette.color-scheme = ColorScheme.dark;
+        } else if self.mode == ThemeMode.light {
+            Palette.color-scheme = ColorScheme.light;
+        } else {
+            Palette.color-scheme = ColorScheme.unknown;
+        }
+    }
 
     // Palet Dek Studio Matte: arang netral tanpa biru dashboard (kontras WCAG AA di docs/brief-desain.md)
     out property <color> viewport-bg: dark ? #0e0e0e : #dcdcdc;

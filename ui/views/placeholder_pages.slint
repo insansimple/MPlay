@@ -18,17 +18,6 @@ export component PlaceholderPages inherits Rectangle {
         action-clicked => { root.open-media-clicked(); }
     }
 
-    if root.active-page == AppPage.radio-tv: EmptyState {
-        width: 100%;
-        height: 100%;
-        icon: IconSet.Radio;
-        title: @tr("Belum ada saluran Radio & TV");
-        description: @tr("Buka berkas playlist M3U/M3U8 untuk menyiapkan daftar saluran.");
-        action-label: @tr("Pilih playlist");
-        primary-action: false;
-        action-clicked => { root.open-media-clicked(); }
-    }
-
     if root.active-page == AppPage.converter: EmptyState {
         width: 100%;
         height: 100%;

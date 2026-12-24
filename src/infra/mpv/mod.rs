@@ -211,6 +211,14 @@ fn apply_command(
     }
 }
 
+fn is_network_url(target: &str) -> bool {
+    let lower = target.to_ascii_lowercase();
+    lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("rtmp://")
+        || lower.starts_with("rtsp://")
+}
+
 fn load_file(
     mpv: &Mpv,
     path: PathBuf,
@@ -218,15 +226,20 @@ fn load_file(
     snap: &mut PlaybackSnapshot,
     drop_monitor: &mut DropMonitor,
 ) -> Result<(), PlaybackError> {
-    if !path.exists() {
-        let err = PlaybackError::FileNotFound(path.display().to_string());
+    let path_str = path.to_string_lossy().into_owned();
+    let is_stream = is_network_url(&path_str);
+    if !is_stream && !path.exists() {
+        let err = PlaybackError::FileNotFound(path_str);
         snap.state = PlaybackState::Failed(err.clone());
         return Err(err);
     }
-    let path_str = path.to_string_lossy();
-    let start_opt = format!("start={:.2}", start_secs.max(0.0));
-    mpv.command("loadfile", &[&path_str, "replace", "-1", &start_opt])
-        .map_err(|err| PlaybackError::CommandFailed(err.to_string()))?;
+    let load_res = if is_stream && start_secs <= 0.0 {
+        mpv.command("loadfile", &[&path_str, "replace"])
+    } else {
+        let start_opt = format!("start={:.2}", start_secs.max(0.0));
+        mpv.command("loadfile", &[&path_str, "replace", "-1", &start_opt])
+    };
+    load_res.map_err(|err| PlaybackError::CommandFailed(err.to_string()))?;
     if let Err(err) = mpv.set_property("pause", false) {
         tracing::trace!(error = %err, "gagal memulai auto-play setelah loadfile");
     }
@@ -325,4 +338,19 @@ fn display_name(path: &Path) -> String {
         .and_then(|n| n.to_str())
         .unwrap_or("Media")
         .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_network_stream_urls_case_insensitively() {
+        assert!(is_network_url("https://example.com/live.m3u8"));
+        assert!(is_network_url("HTTP://radio.local:8000/stream"));
+        assert!(is_network_url("rtmp://host/app/key"));
+        assert!(is_network_url("rtsp://cam.local/h264"));
+        assert!(!is_network_url("C:\\Videos\\sample.mp4"));
+        assert!(!is_network_url("file:///tmp/test.mkv"));
+    }
 }

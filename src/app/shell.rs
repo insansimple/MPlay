@@ -15,7 +15,7 @@ use crate::{
     ui::{AppPage, MainWindow, StatusTone, Theme, ThemeMode},
 };
 
-use super::{AppState, audio_view, image_view, input, playback, video_view};
+use super::{AppState, audio_view, image_view, input, playback, stream_view, video_view};
 
 pub fn wire_shell(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     wire_navigation(ui, state);
@@ -212,7 +212,9 @@ fn wire_transport_secondary(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let weak_prev = ui.as_weak();
     let state_prev = Rc::clone(state);
     ui.on_prev_clicked(move || {
-        if let Some(win) = weak_prev.upgrade() {
+        if let Some(win) = weak_prev.upgrade()
+            && !stream_view::play_adjacent_channel(&win, &state_prev, -1)
+        {
             audio_view::play_prev(&win, &state_prev);
         }
     });
@@ -220,7 +222,9 @@ fn wire_transport_secondary(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let weak_next = ui.as_weak();
     let state_next = Rc::clone(state);
     ui.on_next_clicked(move || {
-        if let Some(win) = weak_next.upgrade() {
+        if let Some(win) = weak_next.upgrade()
+            && !stream_view::play_adjacent_channel(&win, &state_next, 1)
+        {
             audio_view::play_next(&win, &state_next, false);
         }
     });

@@ -28,9 +28,12 @@ use crate::{
     ui::{MainWindow, StatusTone},
 };
 
-use super::{AppState, audio_view, image_view, playback, shell, video_settings, video_view};
+use super::{
+    AppState, audio_view, image_view, playback, shell, stream_view, video_settings, video_view,
+};
 
 const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt", "ass", "ssa", "sub", "idx"];
+const EPG_EXTENSIONS: &[&str] = &["xml", "xmltv"];
 
 /// Menampung hasil dialog berkas native yang dijalankan di thread terpisah agar tidak
 /// bentrok dengan message loop COM/STA saat `libmpv` aktif memutar media.
@@ -40,6 +43,7 @@ pub struct PendingDialogs {
     picked_media: Arc<Mutex<Option<PathBuf>>>,
     picked_subtitle: Arc<Mutex<Option<PathBuf>>>,
     picked_queue_files: Arc<Mutex<Option<Vec<PathBuf>>>>,
+    picked_stream_file: Arc<Mutex<Option<PathBuf>>>,
 }
 
 impl PendingDialogs {
@@ -124,8 +128,42 @@ pub fn pick_audio_files_async(state: &Rc<RefCell<AppState>>) {
     });
 }
 
+pub fn pick_m3u_async(state: &Rc<RefCell<AppState>>) {
+    pick_stream_file_async(state, "Pilih playlist M3U", "Playlist", PLAYLIST_EXTENSIONS);
+}
+
+pub fn pick_epg_async(state: &Rc<RefCell<AppState>>) {
+    pick_stream_file_async(state, "Pilih berkas EPG XMLTV", "XMLTV", EPG_EXTENSIONS);
+}
+
+fn pick_stream_file_async(
+    state: &Rc<RefCell<AppState>>,
+    title: &'static str,
+    filter_label: &'static str,
+    exts: &'static [&'static str],
+) {
+    let dialogs = state.borrow().pending_dialogs.clone();
+    if !dialogs.try_begin() {
+        return;
+    }
+    let slot = Arc::clone(&dialogs.picked_stream_file);
+    let open_flag = Arc::clone(&dialogs.dialog_open);
+    thread::spawn(move || {
+        let picked = rfd::FileDialog::new()
+            .set_title(title)
+            .add_filter(filter_label, exts)
+            .pick_file();
+        if let Some(path) = picked
+            && let Ok(mut guard) = slot.lock()
+        {
+            *guard = Some(path);
+        }
+        open_flag.store(false, Ordering::SeqCst);
+    });
+}
+
 pub fn drain_pending_dialogs(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
-    let (media, subtitle, queue_files) = {
+    let (media, subtitle, queue_files, stream_file) = {
         let dialogs = &state.borrow().pending_dialogs;
         let media = dialogs.picked_media.lock().ok().and_then(|mut g| g.take());
         let subtitle = dialogs
@@ -138,7 +176,12 @@ pub fn drain_pending_dialogs(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
             .lock()
             .ok()
             .and_then(|mut g| g.take());
-        (media, subtitle, queue_files)
+        let stream_file = dialogs
+            .picked_stream_file
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take());
+        (media, subtitle, queue_files, stream_file)
     };
 
     if let Some(path) = media {
@@ -150,6 +193,9 @@ pub fn drain_pending_dialogs(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     if let Some(files) = queue_files {
         let audio = Rc::clone(&state.borrow().audio_ui);
         audio_view::append_queue_files(&audio, files);
+    }
+    if let Some(path) = stream_file {
+        stream_view::set_dialog_picked_path(ui, &path);
     }
 }
 
@@ -193,50 +239,64 @@ pub fn open_media_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: Pat
     st.persist_settings();
 
     if matches!(kind, MediaKind::Video | MediaKind::Audio) {
-        let is_audio = matches!(kind, MediaKind::Audio);
-        ui.set_has_playback_media(true);
-        ui.set_is_audio_mode(is_audio);
-        if let Ok(mut g) = st.video_ui.borrow().resume_pos_secs.lock() {
-            *g = None;
-        }
-        ui.set_video_view_state(crate::ui::VideoViewState::Loading);
-        let mut ctrl = st.playback.borrow_mut();
-        if let Some(entry) = ctrl.build_resume_entry(true) {
-            playback::save_resume_async(&st.storage, entry);
-        }
-        if ctrl.engine.is_available() {
-            match ctrl.load_media(path.clone(), kind, 0.0) {
-                Ok(()) => {
-                    ui.set_video_surface_active(!is_audio);
-                    shell::set_status(ui, "Memuat", StatusTone::Info);
-                    video_view::query_resume_async(ui, &st.storage, &st.video_ui, &path);
-                }
-                Err(err) => {
-                    let msg = err.to_string();
-                    ui.set_error_detail(msg.clone().into());
-                    ui.set_video_view_state(crate::ui::VideoViewState::Failed);
-                    shell::set_status(ui, &msg, StatusTone::Error);
-                }
-            }
-        } else {
-            // Konteks OpenGL belum siap (mis. argumen CLI sebelum frame pertama): antrikan.
-            *st.pending_media.borrow_mut() = Some((path.clone(), kind));
-            shell::set_status(ui, "Menyiapkan pemutar...", StatusTone::Info);
-        }
-        drop(ctrl);
-        drop(st);
-        if is_audio {
-            audio_view::on_audio_opened(ui, state, &path);
-        }
+        open_playback_media(ui, state, st, path, kind);
     } else if kind == MediaKind::Image {
         drop(st);
         image_view::open_image(ui, state, &path);
+    } else if kind == MediaKind::Playlist {
+        drop(st);
+        stream_view::import_local_m3u(ui, state, &path);
     } else {
         shell::set_status(
             ui,
             &format!("Dibuka ({}): {display_name}", kind.label_id()),
             StatusTone::Info,
         );
+    }
+}
+
+fn open_playback_media(
+    ui: &MainWindow,
+    state: &Rc<RefCell<AppState>>,
+    st: std::cell::RefMut<'_, AppState>,
+    path: PathBuf,
+    kind: MediaKind,
+) {
+    let is_audio = matches!(kind, MediaKind::Audio);
+    st.stream_ui.borrow_mut().active_channel_id = None;
+    ui.set_has_playback_media(true);
+    ui.set_is_audio_mode(is_audio);
+    if let Ok(mut g) = st.video_ui.borrow().resume_pos_secs.lock() {
+        *g = None;
+    }
+    ui.set_video_view_state(crate::ui::VideoViewState::Loading);
+    let mut ctrl = st.playback.borrow_mut();
+    if let Some(entry) = ctrl.build_resume_entry(true) {
+        playback::save_resume_async(&st.storage, entry);
+    }
+    if ctrl.engine.is_available() {
+        match ctrl.load_media(path.clone(), kind, 0.0) {
+            Ok(()) => {
+                ui.set_video_surface_active(!is_audio);
+                shell::set_status(ui, "Memuat", StatusTone::Info);
+                video_view::query_resume_async(ui, &st.storage, &st.video_ui, &path);
+            }
+            Err(err) => {
+                let msg = err.to_string();
+                ui.set_error_detail(msg.clone().into());
+                ui.set_video_view_state(crate::ui::VideoViewState::Failed);
+                shell::set_status(ui, &msg, StatusTone::Error);
+            }
+        }
+    } else {
+        // Konteks OpenGL belum siap (mis. argumen CLI sebelum frame pertama): antrikan.
+        *st.pending_media.borrow_mut() = Some((path.clone(), kind));
+        shell::set_status(ui, "Menyiapkan pemutar...", StatusTone::Info);
+    }
+    drop(ctrl);
+    drop(st);
+    if is_audio {
+        audio_view::on_audio_opened(ui, state, &path);
     }
 }
 

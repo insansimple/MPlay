@@ -9,8 +9,9 @@ import { FilmstripItem, ImageMetaUi, ImageViewerView } from "views/image_viewer.
 import { EqBandUi, NowPlayingAudioView, QueueRow } from "views/now_playing_audio.slint";
 import { NowPlayingVideoView, VideoViewState } from "views/now_playing_video.slint";
 import { PlaceholderPages } from "views/placeholder_pages.slint";
+import { ChannelRow, EpgRow, RadioTvData, RadioTvView, StreamDialogMode } from "views/radio_tv.slint";
 
-export { AppPage, EqBandUi, FilmstripItem, ImageMetaUi, QueueRow, Theme, ThemeMode, VideoViewState }
+export { AppPage, ChannelRow, EpgRow, EqBandUi, FilmstripItem, ImageMetaUi, QueueRow, RadioTvData, StreamDialogMode, Theme, ThemeMode, VideoViewState }
 
 export component MainWindow inherits Window {
     title: @tr("MPlay");
@@ -93,26 +94,24 @@ export component MainWindow inherits Window {
     in-out property <bool> image-info-open: false;
     in-out property <string> image-error-detail: "";
     in-out property <[FilmstripItem]> filmstrip-items: [];
+    in-out property <RadioTvData> radio-tv;
+    in-out property <[ChannelRow]> stream-channels: [];
+    in-out property <[string]> stream-groups: [];
+    in-out property <[EpgRow]> epg-entries: [];
+    callback stream-action(string);
+    callback stream-tab-selected(int);
+    callback stream-search-changed(string);
+    callback stream-group-selected(string);
+    callback stream-row-action(string, int);
+    callback stream-dialog-submit(string, string, string, string, string);
 
     property <bool> immersive-video: root.is-fullscreen && root.active-page == AppPage.now-playing;
 
     // Kembalikan fokus ke root-focus saat elemen yang mungkin sedang fokus disembunyikan/dihancurkan.
     changed immersive-video => { root-focus.focus(); }
-    changed osd-visible => {
-        if !self.osd-visible {
-            root-focus.focus();
-        }
-    }
-    changed settings-open => {
-        if !self.settings-open {
-            root-focus.focus();
-        }
-    }
-    changed video-view-state => {
-        if self.video-view-state == VideoViewState.active {
-            root-focus.focus();
-        }
-    }
+    changed osd-visible => { if !self.osd-visible { root-focus.focus(); } }
+    changed settings-open => { if !self.settings-open { root-focus.focus(); } }
+    changed video-view-state => { if self.video-view-state == VideoViewState.active { root-focus.focus(); } }
 
     out property <length> video-x: viewport.absolute-position.x;
     out property <length> video-y: viewport.absolute-position.y;
@@ -391,7 +390,22 @@ export component MainWindow inherits Window {
                         convert-image-clicked => { root.page-selected(AppPage.converter); }
                     }
 
-                    if root.active-page == AppPage.radio-tv || root.active-page == AppPage.converter || root.active-page == AppPage.auto-subtitle || root.active-page == AppPage.settings: PlaceholderPages {
+                    if root.active-page == AppPage.radio-tv: RadioTvView {
+                        width: 100%;
+                        height: 100%;
+                        data <=> root.radio-tv;
+                        channels: root.stream-channels;
+                        groups: root.stream-groups;
+                        epg-entries: root.epg-entries;
+                        action(a) => { root.stream-action(a); }
+                        tab-selected(t) => { root.stream-tab-selected(t); }
+                        search-changed(q) => { root.stream-search-changed(q); }
+                        group-selected(g) => { root.stream-group-selected(g); }
+                        row-action(a, id) => { root.stream-row-action(a, id); }
+                        dialog-submit(n, u, k, g, ua) => { root.stream-dialog-submit(n, u, k, g, ua); }
+                    }
+
+                    if root.active-page == AppPage.converter || root.active-page == AppPage.auto-subtitle || root.active-page == AppPage.settings: PlaceholderPages {
                         width: 100%;
                         height: 100%;
                         active-page: root.active-page;

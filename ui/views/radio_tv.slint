@@ -1,0 +1,440 @@
+// Layar Radio & TV (Plan 12): daftar virtualized ListView, filter tab, pencarian, EPG Now/Next & harian.
+import { ComboBox, LineEdit, ListView } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { AppIcon } from "../components/icons.slint";
+import { EpgPanel, EpgRow } from "../components/epg_panel.slint";
+import { IconButton, TooltipPlacement } from "../components/icon_button.slint";
+import { EmptyState, ErrorState, LoadingState } from "../components/state_views.slint";
+import { StatusBadge, StatusTone } from "../components/status_badge.slint";
+import { StreamDialogMode, StreamSourceDialog } from "../components/stream_source_dialog.slint";
+import { Theme } from "../theme.slint";
+import { VideoViewState } from "now_playing_video.slint";
+
+export { EpgRow, StreamDialogMode, VideoViewState }
+
+export struct ChannelRow {
+    id: int,
+    name: string,
+    group: string,
+    is-radio: bool,
+    is-favorite: bool,
+    status-label: string,
+    status-tone: StatusTone,
+    now-text: string,
+    next-text: string,
+    has-logo: bool,
+    logo: image,
+    active: bool,
+}
+
+export struct RadioTvData {
+    view-state: VideoViewState,
+    filter-tab: int,
+    search-text: string,
+    selected-group: string,
+    error-detail: string,
+    count-text: string,
+    checking: bool,
+    epg-open: bool,
+    selected-name: string,
+    selected-group-label: string,
+    icy-now-playing: string,
+    dialog-mode: StreamDialogMode,
+    dialog-name: string,
+    dialog-url: string,
+    dialog-kind: string,
+    dialog-group: string,
+    dialog-ua: string,
+    dialog-error: string,
+}
+
+component FilterTabButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    height: Theme.control-height;
+    min-width: 52px;
+    border-radius: Theme.radius-control;
+    background: root.active ? Theme.accent-soft
+        : touch.pressed ? Theme.pressed-tint
+        : touch.has-hover ? Theme.hover-tint
+        : transparent;
+    border-width: focus.has-focus ? Theme.focus-ring-width : 0px;
+    border-color: Theme.accent;
+
+    HorizontalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-s;
+        Text {
+            text: root.label;
+            color: root.active ? Theme.accent : Theme.text-muted;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-body;
+            font-weight: root.active ? Theme.weight-semibold : Theme.weight-medium;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    focus := FocusScope {
+        width: 0px;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+export component RadioTvView inherits Rectangle {
+    in-out property <RadioTvData> data;
+    in property <[ChannelRow]> channels: [];
+    in property <[string]> groups: [];
+    in property <[EpgRow]> epg-entries: [];
+    callback action(string);
+    callback tab-selected(int);
+    callback search-changed(string);
+    callback group-selected(string);
+    callback row-action(string, int);
+    callback dialog-submit(string, string, string, string, string);
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        // Toolbar atas rapat dengan padding seimbang dan z lebih tinggi agar tooltip tidak tertutup ListView.
+        Rectangle {
+            z: 20;
+            height: Theme.toolbar-height;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-sm;
+                padding-top: Theme.space-s;
+                padding-bottom: Theme.space-s;
+                spacing: Theme.space-s;
+
+                FilterTabButton {
+                    label: @tr("Semua");
+                    active: root.data.filter-tab == 0;
+                    clicked => { root.tab-selected(0); }
+                }
+                FilterTabButton {
+                    label: @tr("TV");
+                    active: root.data.filter-tab == 1;
+                    clicked => { root.tab-selected(1); }
+                }
+                FilterTabButton {
+                    label: @tr("Radio");
+                    active: root.data.filter-tab == 2;
+                    clicked => { root.tab-selected(2); }
+                }
+                FilterTabButton {
+                    label: @tr("Favorit");
+                    active: root.data.filter-tab == 3;
+                    clicked => { root.tab-selected(3); }
+                }
+
+                Rectangle {
+                    width: Theme.border-width;
+                    background: Theme.line;
+                }
+
+                LineEdit {
+                    horizontal-stretch: 1;
+                    height: Theme.control-height;
+                    text: root.data.search-text;
+                    placeholder-text: @tr("Cari saluran...");
+                    edited(t) => { root.search-changed(t); }
+                }
+
+                ComboBox {
+                    width: 148px;
+                    height: Theme.control-height;
+                    model: root.groups;
+                    current-value: root.data.selected-group;
+                    selected(g) => { root.group-selected(g); }
+                }
+
+                IconButton {
+                    icon: IconSet.Plus;
+                    label: @tr("Tambah URL");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.action("open-add-dialog"); }
+                }
+                IconButton {
+                    icon: IconSet.FolderOpen;
+                    label: @tr("Import M3U");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.action("open-m3u-dialog"); }
+                }
+                IconButton {
+                    icon: IconSet.CalendarDays;
+                    label: @tr("Import EPG");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.action("open-epg-dialog"); }
+                }
+                IconButton {
+                    icon: root.data.checking ? IconSet.Square : IconSet.Activity;
+                    label: root.data.checking ? @tr("Hentikan cek") : @tr("Periksa status");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.action(root.data.checking ? "cancel-check" : "check-status"); }
+                }
+                IconButton {
+                    icon: IconSet.RefreshCw;
+                    label: @tr("Segarkan");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.action("refresh-sources"); }
+                }
+                IconButton {
+                    icon: IconSet.PanelRight;
+                    active: root.data.epg-open;
+                    label: @tr("Panel EPG");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.action("toggle-epg"); }
+                }
+            }
+        }
+
+        Rectangle {
+            height: Theme.border-width;
+            background: Theme.line;
+        }
+
+        // Bar ringkas jumlah saluran & metadata ICY radio aktif.
+        if root.data.view-state == VideoViewState.active: Rectangle {
+            height: Theme.statusbar-height;
+            background: Theme.surface;
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-sm;
+                spacing: Theme.space-m;
+                Text {
+                    text: root.data.count-text;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if root.data.icy-now-playing != "": Text {
+                    text: root.data.icy-now-playing;
+                    color: Theme.accent;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                    font-weight: Theme.weight-medium;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        if root.data.view-state == VideoViewState.active: Rectangle {
+            height: Theme.border-width;
+            background: Theme.line;
+        }
+
+        // Area konten utama: 4 keadaan wajib (Empty, Loading, Failed, Active).
+        Rectangle {
+            vertical-stretch: 1;
+            z: 0;
+
+            if root.data.view-state == VideoViewState.empty: EmptyState {
+                width: 100%;
+                height: 100%;
+                icon: IconSet.Radio;
+                title: @tr("Belum ada saluran Radio & TV");
+                description: @tr("Import playlist M3U/M3U8 atau tambahkan URL stream secara manual untuk mulai menonton dan mendengarkan.");
+                action-label: @tr("Import M3U");
+                action-clicked => { root.action("open-m3u-dialog"); }
+            }
+
+            if root.data.view-state == VideoViewState.loading: LoadingState {
+                width: 100%;
+                height: 100%;
+                label: @tr("Memuat daftar saluran...");
+            }
+
+            if root.data.view-state == VideoViewState.failed: ErrorState {
+                width: 100%;
+                height: 100%;
+                title: @tr("Gagal memuat sumber streaming");
+                detail: root.data.error-detail;
+                retry-label: @tr("Coba lagi");
+                alt-label: @tr("Import M3U");
+                retry-clicked => { root.action("refresh-sources"); }
+                alt-clicked => { root.action("open-m3u-dialog"); }
+            }
+
+            if root.data.view-state == VideoViewState.active: HorizontalLayout {
+                width: 100%;
+                height: 100%;
+
+                ListView {
+                    horizontal-stretch: 1;
+                    for ch[idx] in root.channels: Rectangle {
+                        height: Theme.toolbar-height + Theme.space-s;
+                        background: ch.active ? Theme.accent-soft
+                            : row-touch.has-hover ? Theme.hover-tint
+                            : transparent;
+
+                        row-touch := TouchArea {
+                            clicked => { root.row-action("play", ch.id); }
+                        }
+
+                        if ch.active: Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            width: Theme.active-bar-width;
+                            height: 100%;
+                            background: Theme.accent;
+                        }
+
+                        HorizontalLayout {
+                            padding-left: Theme.space-sm;
+                            padding-right: Theme.space-sm;
+                            spacing: Theme.space-s;
+
+                            Rectangle {
+                                width: 32px;
+                                height: 32px;
+                                y: 10px;
+                                border-radius: Theme.radius-small;
+                                background: Theme.surface;
+                                border-width: Theme.border-width;
+                                border-color: Theme.line;
+
+                                if ch.has-logo: Image {
+                                    width: 100%;
+                                    height: 100%;
+                                    source: ch.logo;
+                                    image-fit: contain;
+                                }
+                                if !ch.has-logo: AppIcon {
+                                    x: 8px;
+                                    y: 8px;
+                                    icon: ch.is-radio ? IconSet.Radio : IconSet.Tv;
+                                    size: Theme.icon-s;
+                                    stroke: Theme.text-muted;
+                                }
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+
+                                HorizontalLayout {
+                                    spacing: Theme.space-s;
+                                    Text {
+                                        text: ch.name;
+                                        color: ch.active ? Theme.accent : Theme.text;
+                                        font-family: Theme.font-sans;
+                                        font-size: Theme.font-body;
+                                        font-weight: ch.active ? Theme.weight-semibold : Theme.weight-medium;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                    }
+                                    Text {
+                                        text: ch.group;
+                                        color: Theme.text-muted;
+                                        font-family: Theme.font-sans;
+                                        font-size: Theme.font-caption;
+                                        vertical-alignment: center;
+                                        horizontal-alignment: right;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                if ch.now-text != "" || ch.next-text != "": HorizontalLayout {
+                                    alignment: start;
+                                    spacing: Theme.space-m;
+                                    if ch.now-text != "": Text {
+                                        text: @tr("Kini: ") + ch.now-text;
+                                        color: Theme.text-muted;
+                                        font-family: Theme.font-sans;
+                                        font-size: Theme.font-caption;
+                                        overflow: elide;
+                                    }
+                                    if ch.next-text != "": Text {
+                                        text: @tr("Berikutnya: ") + ch.next-text;
+                                        color: Theme.text-muted;
+                                        font-family: Theme.font-sans;
+                                        font-size: Theme.font-caption;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 72px;
+                                StatusBadge {
+                                    x: parent.width - self.width;
+                                    y: (parent.height - self.height) / 2;
+                                    label: ch.status-label;
+                                    tone: ch.status-tone;
+                                }
+                            }
+
+                            IconButton {
+                                y: 12px;
+                                icon: IconSet.Star;
+                                active: ch.is-favorite;
+                                label: ch.is-favorite ? @tr("Hapus favorit") : @tr("Favorit");
+                                tooltip-placement: TooltipPlacement.bottom-end;
+                                clicked => { root.row-action("fav", ch.id); }
+                            }
+                        }
+
+                        Rectangle {
+                            y: parent.height - Theme.border-width;
+                            width: 100%;
+                            height: Theme.border-width;
+                            background: Theme.line;
+                        }
+                    }
+                }
+
+                if root.data.epg-open: Rectangle {
+                    width: Theme.border-width;
+                    background: Theme.line;
+                }
+
+                if root.data.epg-open: EpgPanel {
+                    channel-name: root.data.selected-name;
+                    group-label: root.data.selected-group-label;
+                    entries: root.epg-entries;
+                }
+            }
+        }
+    }
+
+    if root.data.dialog-mode != StreamDialogMode.none: StreamSourceDialog {
+        z: 100;
+        width: 100%;
+        height: 100%;
+        mode: root.data.dialog-mode;
+        name-text <=> root.data.dialog-name;
+        url-text <=> root.data.dialog-url;
+        kind-text <=> root.data.dialog-kind;
+        group-text <=> root.data.dialog-group;
+        user-agent-text <=> root.data.dialog-ua;
+        error-text: root.data.dialog-error;
+        browse-file-clicked => {
+            root.action(root.data.dialog-mode == StreamDialogMode.import-epg ? "browse-epg-file" : "browse-m3u-file");
+        }
+        cancel-clicked => { root.action("close-dialog"); }
+        submit-clicked(n, u, k, g, ua) => { root.dialog-submit(n, u, k, g, ua); }
+    }
+}
