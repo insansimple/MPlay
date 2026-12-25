@@ -84,6 +84,7 @@ pub struct AppPaths {
     pub cache_dir: PathBuf,
     pub db_path: PathBuf,
     pub models_dir: PathBuf,
+    pub bin_dir: PathBuf,
     pub convert_output_dir: PathBuf,
 }
 
@@ -99,10 +100,17 @@ impl AppPaths {
 
     pub fn from_roots(data_dir: PathBuf, cache_dir: PathBuf) -> Result<Self, StorageError> {
         let models_dir = data_dir.join("models");
+        let bin_dir = data_dir.join("bin");
         let convert_output_dir = data_dir.join("converted");
         let db_path = data_dir.join(DB_FILENAME);
 
-        for dir in [&data_dir, &cache_dir, &models_dir, &convert_output_dir] {
+        for dir in [
+            &data_dir,
+            &cache_dir,
+            &models_dir,
+            &bin_dir,
+            &convert_output_dir,
+        ] {
             ensure_dir(dir)?;
         }
 
@@ -111,6 +119,7 @@ impl AppPaths {
             cache_dir,
             db_path,
             models_dir,
+            bin_dir,
             convert_output_dir,
         })
     }
@@ -187,6 +196,7 @@ mod tests {
         assert!(paths.data_dir.is_dir());
         assert!(paths.cache_dir.is_dir());
         assert!(paths.models_dir.is_dir());
+        assert!(paths.bin_dir.is_dir());
         assert!(paths.convert_output_dir.is_dir());
 
         let db = Database::open_file(&paths.db_path).unwrap();

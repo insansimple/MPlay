@@ -10,11 +10,18 @@ mod convert_view;
 mod document_events;
 mod document_models;
 mod document_render;
+mod document_tabs;
 mod document_view;
+mod drop_handler;
+mod engine_setup_ui;
+mod engine_setup_view;
 mod image_filmstrip;
 mod image_view;
 mod input;
 mod library_view;
+mod markdown_models;
+mod markdown_tabs;
+mod markdown_view;
 mod mpv_router;
 mod playback;
 mod settings_view;
@@ -41,7 +48,8 @@ use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, Timer};
 use crate::{
     app::{
         audio_view::AudioUiState, convert_view::ConvertUiState, document_view::DocumentUiState,
-        image_view::ImageUiState, library_view::LibraryUiState, playback::PlaybackController,
+        engine_setup_view::EngineSetupUiState, image_view::ImageUiState,
+        library_view::LibraryUiState, markdown_view::MarkdownUiState, playback::PlaybackController,
         settings_view::SettingsUiState, stream_view::StreamUiState, subtitle_view::SubtitleUiState,
         video_view::VideoUiState,
     },
@@ -68,6 +76,8 @@ pub struct AppState {
     pub audio_ui: Rc<RefCell<AudioUiState>>,
     pub image_ui: Rc<RefCell<ImageUiState>>,
     pub document_ui: Rc<RefCell<DocumentUiState>>,
+    pub markdown_ui: Rc<RefCell<MarkdownUiState>>,
+    pub engine_setup_ui: Rc<RefCell<EngineSetupUiState>>,
     pub library_ui: Rc<RefCell<LibraryUiState>>,
     pub settings_ui: Rc<RefCell<SettingsUiState>>,
     pub stream_ui: Rc<RefCell<StreamUiState>>,
@@ -102,6 +112,8 @@ pub fn wire(
     storage: StorageWorker,
     paths: AppPaths,
 ) -> AppHandles {
+    // Daftarkan direktori engine terkelola (bin/{mpv,ffmpeg,whisper}) sebelum controller dibuat.
+    crate::infra::engine_installer::register_managed_bin_dirs(&paths.bin_dir);
     let storage = Rc::new(storage);
     let hwdec =
         settings_view::parse_hwdec_mode(settings.default_hwdec.as_deref().unwrap_or("auto-safe"));
@@ -118,6 +130,8 @@ pub fn wire(
     let audio_ui = Rc::new(RefCell::new(AudioUiState::default()));
     let image_ui = Rc::new(RefCell::new(ImageUiState::default()));
     let document_ui = Rc::new(RefCell::new(DocumentUiState::default()));
+    let markdown_ui = Rc::new(RefCell::new(MarkdownUiState::default()));
+    let engine_setup_ui = Rc::new(RefCell::new(EngineSetupUiState::default()));
     let library_ui = Rc::new(RefCell::new(LibraryUiState::default()));
     let settings_ui = Rc::new(RefCell::new(SettingsUiState::default()));
     let stream_ui = Rc::new(RefCell::new(StreamUiState::default()));
@@ -139,6 +153,8 @@ pub fn wire(
         audio_ui: Rc::clone(&audio_ui),
         image_ui: Rc::clone(&image_ui),
         document_ui: Rc::clone(&document_ui),
+        markdown_ui: Rc::clone(&markdown_ui),
+        engine_setup_ui: Rc::clone(&engine_setup_ui),
         library_ui: Rc::clone(&library_ui),
         settings_ui: Rc::clone(&settings_ui),
         stream_ui: Rc::clone(&stream_ui),
@@ -162,6 +178,8 @@ pub fn wire(
     audio_view::wire_audio_view(ui, &state, &audio_ui);
     image_view::wire_image_view(ui, &state, &image_ui);
     document_view::wire_document_view(ui, &state, &document_ui);
+    markdown_view::wire_markdown_view(ui, &state);
+    engine_setup_view::wire_engine_setup_view(ui, &state);
     library_view::wire_library_view(ui, &state, &library_ui);
     settings_view::wire_settings_view(ui, &state, &settings_ui);
     stream_view::wire_stream_view(ui, &state, &stream_ui);

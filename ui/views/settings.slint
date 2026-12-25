@@ -18,6 +18,7 @@ export struct SettingsData {
     hwdec-mode: string,
     threads-label: string,
     language-label: string,
+    pip-enabled: bool,
     app-version: string,
     mpv-status: string,
     ffmpeg-status: string,
@@ -125,8 +126,9 @@ export component SettingsView inherits Rectangle {
         { keys: "Ctrl + S", description: "Simpan subtitle (tab Subtitle Studio)" },
         { keys: "Ctrl + Z / Shift+Z", description: "Undo / Redo edit subtitle (tab Subtitle Studio)" },
         { keys: "+ / - / Ctrl+0", description: "Perbesar / perkecil / pas lebar dokumen (tab PDF)" },
-        { keys: "Ctrl + Scroll", description: "Zoom in / out dokumen dengan roda mouse (tab PDF)" },
+        { keys: "Ctrl + Scroll", description: "Zoom in / out dokumen dengan roda mouse (tab PDF & Markdown)" },
         { keys: "PgUp/Dn / Ctrl+G", description: "Pindah halaman atau lompat ke nomor halaman (tab PDF)" },
+        { keys: "Ctrl + F / Ctrl+W", description: "Cari teks atau tutup tab dokumen aktif (tab PDF & Markdown)" },
     ];
     callback action(string, string);
     callback theme-selected(ThemeMode);
@@ -342,6 +344,37 @@ export component SettingsView inherits Rectangle {
                     }
                     Rectangle { horizontal-stretch: 1; }
                 }
+
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        width: 148px;
+                        text: @tr("Video mini (PiP)");
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                    }
+                    ActionButton {
+                        label: @tr("Aktif");
+                        primary: root.data.pip-enabled;
+                        clicked => { root.action("set-pip", "true"); }
+                    }
+                    ActionButton {
+                        label: @tr("Nonaktif");
+                        primary: !root.data.pip-enabled;
+                        clicked => { root.action("set-pip", "false"); }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: @tr("Tampilkan video mini mengambang saat berpindah ke tab lain.");
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
             }
 
             // 4. Pintasan Keyboard
@@ -414,6 +447,13 @@ export component SettingsView inherits Rectangle {
 
                 HorizontalLayout {
                     spacing: Theme.space-s;
+                    ActionButton {
+                        label: @tr("Unduh / Kelola Engine");
+                        icon: IconSet.Download;
+                        has-icon: true;
+                        primary: true;
+                        clicked => { root.action("open-engine-setup", ""); }
+                    }
                     ActionButton {
                         label: @tr("Buka folder data");
                         icon: IconSet.FolderOpen;

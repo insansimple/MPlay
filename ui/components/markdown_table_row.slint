@@ -1,0 +1,54 @@
+// Baris tabel GFM terhubung untuk penampil Markdown.
+import { Theme } from "../theme.slint";
+
+export component MdTableRowView inherits Rectangle {
+    in property <bool> is-header: false;
+    in property <int> row-idx: 0;
+    in property <bool> is-last: false;
+    in property <[string]> cells: [];
+    in property <[int]> aligns: [];
+    in property <float> zoom-scale: 1.0;
+
+    background: is-header ? Theme.surface-raised
+        : (mod(row-idx, 2) == 0 ? Theme.bg : Theme.surface);
+
+    Rectangle { x: 0px; y: 0px; width: Theme.border-width; height: parent.height; background: Theme.line; }
+    Rectangle { x: parent.width - Theme.border-width; y: 0px; width: Theme.border-width; height: parent.height; background: Theme.line; }
+    Rectangle { x: 0px; y: 0px; width: parent.width; height: Theme.border-width; background: Theme.line; }
+    if is-last: Rectangle { x: 0px; y: parent.height - Theme.border-width; width: parent.width; height: Theme.border-width; background: Theme.line; }
+
+    HorizontalLayout {
+        for cell[col] in root.cells: Rectangle {
+            width: parent.width / max(1, root.cells.length);
+
+            if col > 0: Rectangle {
+                x: 0px;
+                y: 0px;
+                width: Theme.border-width;
+                height: parent.height;
+                background: Theme.line;
+            }
+
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-sm;
+                padding-top: Theme.space-s;
+                padding-bottom: Theme.space-s;
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: cell;
+                    color: Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-body * root.zoom-scale;
+                    font-weight: root.is-header ? Theme.weight-semibold : Theme.weight-regular;
+                    line-height-factor: 1.5;
+                    horizontal-alignment: root.aligns[col] == 2 ? TextHorizontalAlignment.right
+                        : root.aligns[col] == 1 ? TextHorizontalAlignment.center
+                        : TextHorizontalAlignment.left;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

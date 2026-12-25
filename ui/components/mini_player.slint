@@ -7,6 +7,9 @@ import { Theme } from "../theme.slint";
 export component MiniPlayer inherits Rectangle {
     in property <bool> compact-mode: false;
     in property <bool> has-media: false;
+    in property <bool> is-audio-mode: false;
+    in property <bool> pip-enabled: true;
+    in property <bool> pip-dismissed: false;
     in property <string> media-title: "";
     in property <bool> playing: false;
     in property <bool> muted: false;
@@ -24,6 +27,7 @@ export component MiniPlayer inherits Rectangle {
     callback toggle-settings-clicked;
     callback toggle-fullscreen-clicked;
     callback open-now-playing-clicked;
+    callback toggle-pip-clicked;
     callback seek-to-ratio(float);
     callback seek-hover-ratio(float);
 
@@ -141,6 +145,14 @@ export component MiniPlayer inherits Rectangle {
             }
 
             if !root.compact-mode || !root.has-media: Rectangle { horizontal-stretch: 1; }
+
+            if root.compact-mode && root.has-media && !root.is-audio-mode && root.pip-enabled: IconButton {
+                icon: IconSet.PictureInPicture2;
+                label: root.pip-dismissed ? @tr("Tampilkan video mini (PiP)") : @tr("Sembunyikan video mini (PiP)");
+                tooltip-placement: TooltipPlacement.top;
+                active: !root.pip-dismissed;
+                clicked => { root.toggle-pip-clicked(); }
+            }
 
             if root.compact-mode && root.has-media: ActionButton {
                 label: @tr("Buka pemutar");

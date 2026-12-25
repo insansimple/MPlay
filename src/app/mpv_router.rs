@@ -9,11 +9,14 @@ use crate::{
         media_kind::MediaKind,
         playback::{PlaybackCommand, compute_viewport_margins, compute_viewport_margins_bounded},
     },
-    infra::mpv::MpvEngine,
+    infra::mpv::{MpvEngine, pip_fbo::PipFbo},
     ui::{AppPage, MainWindow, StatusTone},
 };
 
 use super::{playback::PlaybackController, shell};
+
+const PIP_FBO_WIDTH: u32 = 480;
+const PIP_FBO_HEIGHT: u32 = 270;
 
 pub fn wire_mpv_rendering(
     ui: &MainWindow,
@@ -27,6 +30,8 @@ pub fn wire_mpv_rendering(
     let sub_ref = Rc::clone(sub_engine);
     let pending_ref = Rc::clone(pending_path);
     let pending_sub_ref = Rc::clone(pending_sub_path);
+    let pip_fbo: Rc<RefCell<Option<PipFbo>>> = Rc::new(RefCell::new(None));
+    let pip_fbo_ref = Rc::clone(&pip_fbo);
 
     let res = ui
         .window()
@@ -37,10 +42,11 @@ pub fn wire_mpv_rendering(
                 }
                 setup_gl_instance(api, &weak, &engine_ref, &pending_ref);
                 setup_sub_gl_instance(api, &weak, &sub_ref, &pending_sub_ref);
+                setup_pip_fbo(api, &weak, &pip_fbo_ref);
             }
             RenderingState::BeforeRendering => {
                 if let Some(win) = weak.upgrade() {
-                    render_active_viewport(&win, &engine_ref, &sub_ref);
+                    render_active_viewport(&win, &engine_ref, &sub_ref, &pip_fbo_ref);
                 }
             }
             RenderingState::AfterRendering => {
@@ -49,14 +55,20 @@ pub fn wire_mpv_rendering(
                         && win.get_sub_preview_surface_active()
                     {
                         sub_ref.borrow().engine.report_swap();
-                    } else if win.get_active_page() == AppPage::NowPlaying
-                        && win.get_video_surface_active()
+                    } else if (win.get_active_page() == AppPage::NowPlaying
+                        && !win.get_is_audio_mode()
+                        && win.get_video_surface_active())
+                        || is_pip_active(&win)
                     {
                         engine_ref.borrow().engine.report_swap();
                     }
                 }
             }
             RenderingState::RenderingTeardown => {
+                if let Some(ref mut fbo) = *pip_fbo_ref.borrow_mut() {
+                    fbo.teardown();
+                }
+                *pip_fbo_ref.borrow_mut() = None;
                 engine_ref.borrow_mut().engine.teardown_gl();
                 sub_ref.borrow_mut().engine.teardown_gl();
             }
@@ -128,10 +140,37 @@ fn setup_sub_gl_instance(
     }
 }
 
+fn setup_pip_fbo(
+    api: &slint::GraphicsAPI<'_>,
+    weak: &slint::Weak<MainWindow>,
+    pip_fbo: &Rc<RefCell<Option<PipFbo>>>,
+) {
+    let created = PipFbo::init(api, PIP_FBO_WIDTH, PIP_FBO_HEIGHT);
+    if let Some(ref fbo) = created
+        && let Some(win) = weak.upgrade()
+    {
+        win.set_pip_frame_image(fbo.image());
+    }
+    *pip_fbo.borrow_mut() = created;
+}
+
+fn is_pip_active(win: &MainWindow) -> bool {
+    let page = win.get_active_page();
+    page != AppPage::NowPlaying
+        && page != AppPage::AutoSubtitle
+        && win.get_pip_enabled()
+        && !win.get_pip_dismissed()
+        && win.get_video_surface_active()
+        && !win.get_is_audio_mode()
+        && !win.get_settings_open()
+        && !win.get_engine_setup_open()
+}
+
 fn render_active_viewport(
     win: &MainWindow,
     engine_ref: &Rc<RefCell<PlaybackController<MpvEngine>>>,
     sub_ref: &Rc<RefCell<PlaybackController<MpvEngine>>>,
+    pip_fbo: &Rc<RefCell<Option<PipFbo>>>,
 ) {
     let size = win.window().size();
     let scale = f64::from(win.window().scale_factor()).max(1.0);
@@ -168,5 +207,14 @@ fn render_active_viewport(
         let mut ctrl = engine_ref.borrow_mut();
         ctrl.engine.set_viewport_margins(margins);
         ctrl.engine.render_frame(size.width, size.height);
+    } else if is_pip_active(win)
+        && let Some(ref fbo) = *pip_fbo.borrow()
+    {
+        let (prev_fbo, prev_vp) = fbo.save_gl_state();
+        let mut ctrl = engine_ref.borrow_mut();
+        ctrl.engine.set_viewport_margins((0.0, 0.0, 0.0, 0.0));
+        ctrl.engine
+            .render_to_fbo(fbo.fbo_id(), fbo.width(), fbo.height());
+        fbo.restore_gl_state(prev_fbo, prev_vp);
     }
 }

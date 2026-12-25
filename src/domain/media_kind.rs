@@ -20,6 +20,7 @@ pub const IMAGE_EXTENSIONS: &[&str] = &[
 
 pub const PLAYLIST_EXTENSIONS: &[&str] = &["m3u", "m3u8"];
 pub const DOCUMENT_EXTENSIONS: &[&str] = &["pdf"];
+pub const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "txt"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MediaKind {
@@ -28,6 +29,7 @@ pub enum MediaKind {
     Image,
     Playlist,
     Document,
+    Markdown,
     Unsupported,
 }
 
@@ -40,6 +42,7 @@ impl MediaKind {
             Self::Image => "Gambar",
             Self::Playlist => "Playlist",
             Self::Document => "Dokumen PDF",
+            Self::Markdown => "Dokumen Teks",
             Self::Unsupported => "Tidak didukung",
         }
     }
@@ -51,6 +54,7 @@ impl MediaKind {
             Self::Image => Some(ActivePage::ImageViewer),
             Self::Playlist => Some(ActivePage::RadioTv),
             Self::Document => Some(ActivePage::DocumentViewer),
+            Self::Markdown => Some(ActivePage::MarkdownViewer),
             Self::Unsupported => None,
         }
     }
@@ -77,6 +81,8 @@ pub fn classify_extension(ext: &str) -> MediaKind {
         MediaKind::Playlist
     } else if DOCUMENT_EXTENSIONS.contains(&lower.as_str()) {
         MediaKind::Document
+    } else if MARKDOWN_EXTENSIONS.contains(&lower.as_str()) {
+        MediaKind::Markdown
     } else {
         MediaKind::Unsupported
     }
@@ -89,13 +95,15 @@ pub fn all_supported_extensions() -> Vec<&'static str> {
             + AUDIO_EXTENSIONS.len()
             + IMAGE_EXTENSIONS.len()
             + PLAYLIST_EXTENSIONS.len()
-            + DOCUMENT_EXTENSIONS.len(),
+            + DOCUMENT_EXTENSIONS.len()
+            + MARKDOWN_EXTENSIONS.len(),
     );
     out.extend_from_slice(VIDEO_EXTENSIONS);
     out.extend_from_slice(AUDIO_EXTENSIONS);
     out.extend_from_slice(IMAGE_EXTENSIONS);
     out.extend_from_slice(PLAYLIST_EXTENSIONS);
     out.extend_from_slice(DOCUMENT_EXTENSIONS);
+    out.extend_from_slice(MARKDOWN_EXTENSIONS);
     out
 }
 
@@ -204,6 +212,12 @@ mod tests {
         );
         assert_eq!(classify_path(Path::new("dokumen.pdf")), MediaKind::Document);
         assert_eq!(classify_path(Path::new("LAPORAN.PDF")), MediaKind::Document);
+        assert_eq!(classify_path(Path::new("README.md")), MediaKind::Markdown);
+        assert_eq!(
+            classify_path(Path::new("GUIDE.MARKDOWN")),
+            MediaKind::Markdown
+        );
+        assert_eq!(classify_path(Path::new("catatan.txt")), MediaKind::Markdown);
         assert_eq!(classify_path(Path::new("clip.MKV")), MediaKind::Video);
         assert_eq!(MediaKind::Video.target_page(), Some(ActivePage::NowPlaying));
         assert_eq!(
@@ -214,6 +228,10 @@ mod tests {
         assert_eq!(
             MediaKind::Document.target_page(),
             Some(ActivePage::DocumentViewer)
+        );
+        assert_eq!(
+            MediaKind::Markdown.target_page(),
+            Some(ActivePage::MarkdownViewer)
         );
         assert_eq!(MediaKind::Unsupported.target_page(), None);
     }

@@ -6,7 +6,7 @@ use std::{
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{atomic::Ordering, mpsc},
+    sync::{RwLock, atomic::Ordering, mpsc},
     thread,
     time::Duration,
 };
@@ -22,6 +22,13 @@ use crate::domain::subtitle::{
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+static MANAGED_WHISPER_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+pub fn set_managed_whisper_dir(dir: PathBuf) {
+    if let Ok(mut g) = MANAGED_WHISPER_DIR.write() {
+        *g = Some(dir);
+    }
+}
 
 pub struct WhisperEngine {
     fallback_warning: Option<String>,
@@ -93,6 +100,11 @@ pub fn locate_whisper_cli() -> Option<PathBuf> {
         candidates.push(dir.join("whisper").join(exe_name));
         candidates.push(dir.join(exe_name));
     }
+    if let Ok(g) = MANAGED_WHISPER_DIR.read()
+        && let Some(dir) = g.as_ref()
+    {
+        candidates.push(dir.join(exe_name));
+    }
     candidates.push(PathBuf::from("vendor/whisper/Release").join(exe_name));
     candidates.push(PathBuf::from("vendor/whisper").join(exe_name));
 
@@ -102,12 +114,16 @@ pub fn locate_whisper_cli() -> Option<PathBuf> {
         }
     }
     Some(PathBuf::from(exe_name)).filter(|p| {
-        Command::new(p)
-            .arg("--version")
+        let mut cmd = Command::new(p);
+        cmd.arg("--version")
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok()
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        cmd.status().is_ok()
     })
 }
 

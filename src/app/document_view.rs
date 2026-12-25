@@ -4,7 +4,7 @@
 use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
-    path::{Path, PathBuf},
+    path::PathBuf,
     rc::Rc,
     sync::Arc,
 };
@@ -12,21 +12,32 @@ use std::{
 use slint::{ComponentHandle, VecModel};
 
 use crate::{
-    domain::document::{DocumentMetadata, DocumentViewMode, DocumentViewState, Rotation},
+    domain::{
+        document::{DocumentMetadata, DocumentViewMode, DocumentViewState, Rotation},
+        document_tabs::DocumentTabManager,
+    },
     infra::{pdf_renderer::RenderedPdfPage, pdf_worker::PdfWorker},
-    ui::{MainWindow, PdfNavRow, PdfPageRow, StatusTone, VideoViewState},
+    ui::{MainWindow, PdfNavRow, PdfPageRow, PdfTabRow},
 };
 
-use super::{AppState, document_events, document_models, document_render, input, shell};
+use super::{
+    AppState, document_events, document_models, document_render,
+    document_tabs::{activate_tab_load, handle_tab_action},
+    input,
+};
+
+pub use super::document_tabs::{open_document, open_documents};
 
 const MAX_CACHED_PAGES: usize = 24;
 const MAX_CACHED_THUMBS: usize = 48;
 
 pub struct DocumentUiState {
     pub active_path: Option<PathBuf>,
+    pub active_password: Option<String>,
     pub meta: Option<DocumentMetadata>,
     pub page_points: Vec<(f64, f64)>,
     pub view: DocumentViewState,
+    pub pending_restore_view: Option<DocumentViewState>,
     pub nav_open: bool,
     pub active_gen: u64,
     pub active_page_seq: u64,
@@ -36,6 +47,8 @@ pub struct DocumentUiState {
     page_lru: VecDeque<(usize, u32, Rotation)>,
     pub thumb_cache: HashMap<(usize, Rotation), RenderedPdfPage>,
     thumb_lru: VecDeque<(usize, Rotation)>,
+    pub tabs: DocumentTabManager,
+    pub tabs_model: Rc<VecModel<PdfTabRow>>,
     pub nav_model: Rc<VecModel<PdfNavRow>>,
     pub scroll_model: Rc<VecModel<PdfPageRow>>,
     pub worker: Option<PdfWorker>,
@@ -45,9 +58,11 @@ impl Default for DocumentUiState {
     fn default() -> Self {
         Self {
             active_path: None,
+            active_password: None,
             meta: None,
             page_points: Vec::new(),
             view: DocumentViewState::default(),
+            pending_restore_view: None,
             nav_open: true,
             active_gen: 0,
             active_page_seq: 0,
@@ -57,6 +72,8 @@ impl Default for DocumentUiState {
             page_lru: VecDeque::new(),
             thumb_cache: HashMap::new(),
             thumb_lru: VecDeque::new(),
+            tabs: DocumentTabManager::default(),
+            tabs_model: Rc::new(VecModel::default()),
             nav_model: Rc::new(VecModel::default()),
             scroll_model: Rc::new(VecModel::default()),
             worker: None,
@@ -87,6 +104,17 @@ impl DocumentUiState {
             self.thumb_lru.push_back(key);
         }
         self.thumb_cache.insert(key, page);
+    }
+
+    pub(super) fn clear_caches(&mut self) {
+        self.meta = None;
+        self.page_points.clear();
+        self.page_cache.clear();
+        self.page_lru.clear();
+        self.thumb_cache.clear();
+        self.thumb_lru.clear();
+        self.nav_model.set_vec(Vec::new());
+        self.scroll_model.set_vec(Vec::new());
     }
 }
 
@@ -128,54 +156,12 @@ pub fn wire_document_view(
     });
 }
 
-pub fn open_document(
-    ui: &MainWindow,
-    state: &Rc<RefCell<AppState>>,
-    path: &Path,
-    password: Option<&str>,
-) {
-    let path_buf = path.to_path_buf();
-    let file_name = path_buf
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("Dokumen.pdf")
-        .to_string();
-
-    {
-        let st = state.borrow();
-        let mut du = st.document_ui.borrow_mut();
-        let Some(worker) = du.worker.clone() else {
-            return;
-        };
-        let gen_id = worker.open(path_buf.clone(), password.map(str::to_string));
-        du.active_gen = gen_id;
-        du.active_path = Some(path_buf);
-        du.meta = None;
-        du.page_points.clear();
-        du.page_cache.clear();
-        du.page_lru.clear();
-        du.thumb_cache.clear();
-        du.thumb_lru.clear();
-    }
-
-    let mut d = ui.get_document();
-    d.view_state = VideoViewState::Loading;
-    d.file_name = file_name.clone().into();
-    d.error_detail = "".into();
-    d.needs_password = false;
-    d.rendering = false;
-    d.has_render_progress = false;
-    d.render_status = "".into();
-    ui.set_document(d);
-    shell::set_status(ui, &format!("Memuat PDF: {file_name}"), StatusTone::Info);
-}
-
 pub fn drain_document_updates(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     document_events::drain_document_updates(ui, state);
 }
 
 fn handle_action(ui: &MainWindow, state: &Rc<RefCell<AppState>>, act: &str, param: &str) {
-    if handle_page_nav_action(ui, state, act, param) {
+    if handle_tab_action(ui, state, act, param) || handle_page_nav_action(ui, state, act, param) {
         return;
     }
     handle_view_action(ui, state, act, param);
@@ -191,14 +177,18 @@ fn handle_page_nav_action(
         "drain-events" => document_events::drain_document_updates(ui, state),
         "open" => input::pick_document_async(state),
         "retry" => {
-            if let Some(p) = state.borrow().document_ui.borrow().active_path.clone() {
-                open_document(ui, state, &p, None);
-            }
+            let st = state.borrow();
+            let mut du = st.document_ui.borrow_mut();
+            activate_tab_load(ui, &mut du);
         }
         "unlock" => {
-            if let Some(p) = state.borrow().document_ui.borrow().active_path.clone() {
-                open_document(ui, state, &p, Some(param));
+            let st = state.borrow();
+            let mut du = st.document_ui.borrow_mut();
+            du.active_password = Some(param.to_string());
+            if let Some(tab) = du.tabs.active_mut() {
+                tab.password = Some(param.to_string());
             }
+            activate_tab_load(ui, &mut du);
         }
         "prev-page" => {
             let old = state.borrow().document_ui.borrow().view.current_page;

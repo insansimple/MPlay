@@ -1,0 +1,172 @@
+// Bilah tab dokumen PDF di bagian bawah kanvas untuk berpindah atau menutup PDF terbuka.
+import { IconSet } from "@lucide";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { AppIcon } from "icons.slint";
+import { Theme } from "../theme.slint";
+
+export struct PdfTabRow {
+    id: string,
+    title: string,
+    full-path: string,
+    active: bool,
+}
+
+component PdfTabCloseButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active-tab: false;
+    callback clicked;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    width: Theme.icon-m;
+    height: Theme.icon-m;
+    border-radius: Theme.radius-small;
+    border-width: focus.has-focus ? Theme.focus-ring-width : 0px;
+    border-color: Theme.accent;
+    background: touch.pressed ? Theme.pressed-tint
+        : touch.has-hover ? Theme.hover-tint
+        : transparent;
+    animate background { duration: Theme.quick; }
+
+    AppIcon {
+        icon: IconSet.X;
+        size: Theme.icon-s;
+        stroke: touch.has-hover ? Theme.status-error : (root.active-tab ? Theme.text : Theme.text-muted);
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            focus.focus();
+            root.clicked();
+        }
+    }
+
+    focus := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+export component PdfTabBar inherits Rectangle {
+    in property <[PdfTabRow]> tabs: [];
+    in property <string> add-label: @tr("Buka dokumen PDF lain");
+    callback tab-selected(string);
+    callback tab-closed(string);
+    callback add-clicked();
+
+    height: Theme.control-height + Theme.space-xs * 2;
+    background: Theme.chrome;
+
+    HorizontalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-s;
+        padding-top: Theme.space-xs;
+        padding-bottom: Theme.space-xs;
+        spacing: Theme.space-xs;
+
+        tab-scroll := Flickable {
+            horizontal-stretch: 1;
+            height: Theme.control-height;
+            content-width: max(self.width, tabs-row.preferred-width);
+            content-height: self.height;
+
+            tabs-row := HorizontalLayout {
+                x: 0px;
+                y: 0px;
+                height: parent.height;
+                spacing: Theme.space-xs;
+                alignment: start;
+
+                for tab in root.tabs: Rectangle {
+                    width: 184px;
+                    height: Theme.control-height;
+                    border-radius: Theme.radius-control;
+                    border-width: tab-focus.has-focus ? Theme.focus-ring-width : Theme.border-width;
+                    border-color: tab-focus.has-focus || tab.active ? Theme.accent : Theme.line;
+                    background: tab.active ? Theme.selected-bg
+                        : tab-touch.pressed ? Theme.pressed-tint
+                        : tab-touch.has-hover ? Theme.hover-tint
+                        : Theme.surface;
+                    animate background { duration: Theme.quick; }
+
+                    // Garis aksen di tepi atas tab menghadap kanvas dokumen aktif.
+                    if tab.active: Rectangle {
+                        x: Theme.space-xs;
+                        y: 0px;
+                        width: parent.width - Theme.space-xs * 2;
+                        height: Theme.active-bar-width;
+                        background: Theme.accent;
+                    }
+
+                    tab-touch := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            tab-focus.focus();
+                            root.tab-selected(tab.id);
+                        }
+                    }
+
+                    tab-focus := FocusScope {
+                        width: 0px;
+                        height: 0px;
+                        key-pressed(event) => {
+                            if event.text == Key.Return || event.text == " " {
+                                root.tab-selected(tab.id);
+                                return accept;
+                            }
+                            reject
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-s;
+                        padding-right: Theme.space-xs;
+                        spacing: Theme.space-xs;
+
+                        AppIcon {
+                            icon: IconSet.FileText;
+                            size: Theme.icon-s;
+                            stroke: tab.active ? Theme.accent : Theme.text-muted;
+                            y: (parent.height - self.height) / 2;
+                        }
+
+                        Text {
+                            horizontal-stretch: 1;
+                            text: tab.title;
+                            color: Theme.text;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-body;
+                            font-weight: tab.active ? Theme.weight-semibold : Theme.weight-medium;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+
+                        PdfTabCloseButton {
+                            active-tab: tab.active;
+                            label: @tr("Tutup tab") + " " + tab.title;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.tab-closed(tab.id); }
+                        }
+                    }
+                }
+            }
+        }
+
+        IconButton {
+            icon: IconSet.Plus;
+            label: root.add-label;
+            tooltip-placement: TooltipPlacement.top-end;
+            clicked => { root.add-clicked(); }
+        }
+    }
+}

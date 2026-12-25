@@ -26,6 +26,10 @@ pub fn wire_shortcuts(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
             return false;
         };
         if key_text.as_str() == "\u{1b}" {
+            if win.get_engine_setup_open() {
+                win.set_engine_setup_open(false);
+                return true;
+            }
             if win.get_settings_open() {
                 win.set_settings_open(false);
                 return true;
@@ -48,6 +52,11 @@ pub fn wire_shortcuts(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
         }
         if page == crate::domain::storage::ActivePageKind::DocumentViewer
             && handle_document_shortcut(&win, key, ctrl)
+        {
+            return true;
+        }
+        if page == crate::domain::storage::ActivePageKind::MarkdownViewer
+            && handle_markdown_shortcut(&win, key, ctrl)
         {
             return true;
         }
@@ -131,6 +140,52 @@ fn handle_document_shortcut(ui: &MainWindow, key: ShortcutKey, ctrl: bool) -> bo
         }
         (true, ShortcutKey::Char('g' | 'G')) => {
             ui.invoke_document_action("focus-page".into(), "".into());
+            true
+        }
+        (true, ShortcutKey::Char('w' | 'W')) => {
+            ui.invoke_document_action("close-active-tab".into(), "".into());
+            true
+        }
+        (true, ShortcutKey::PageDown) => {
+            ui.invoke_document_action("next-tab".into(), "".into());
+            true
+        }
+        (true, ShortcutKey::PageUp) => {
+            ui.invoke_document_action("prev-tab".into(), "".into());
+            true
+        }
+        _ => false,
+    }
+}
+
+fn handle_markdown_shortcut(ui: &MainWindow, key: ShortcutKey, ctrl: bool) -> bool {
+    match (ctrl, key) {
+        (true, ShortcutKey::Char('f' | 'F')) => {
+            ui.invoke_markdown_action("focus-search".into(), "".into());
+            true
+        }
+        (false, ShortcutKey::Char('+' | '=')) | (true, ShortcutKey::Char('+' | '=')) => {
+            ui.invoke_markdown_action("zoom-in".into(), "".into());
+            true
+        }
+        (false, ShortcutKey::Char('-')) | (true, ShortcutKey::Char('-')) => {
+            ui.invoke_markdown_action("zoom-out".into(), "".into());
+            true
+        }
+        (true, ShortcutKey::Char('0')) => {
+            ui.invoke_markdown_action("zoom-reset".into(), "".into());
+            true
+        }
+        (true, ShortcutKey::Char('w' | 'W')) => {
+            ui.invoke_markdown_action("close-active-tab".into(), "".into());
+            true
+        }
+        (true, ShortcutKey::PageDown) => {
+            ui.invoke_markdown_action("next-tab".into(), "".into());
+            true
+        }
+        (true, ShortcutKey::PageUp) => {
+            ui.invoke_markdown_action("prev-tab".into(), "".into());
             true
         }
         _ => false,

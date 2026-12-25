@@ -84,10 +84,10 @@ pub fn refresh_diagnostics_async(state: &Rc<RefCell<AppState>>) {
         let cache_bytes = dir_size_bytes(&cache_dir);
         let mpv_status = if mpv_available {
             "Aktif (libmpv2 OpenGL)".to_string()
-        } else if Path::new("vendor/mpv/libmpv-2.dll").is_file() {
-            "Tersedia di vendor/mpv (inisialisasi tertunda)".to_string()
+        } else if let Some(p) = crate::infra::mpv::locate_libmpv_dll() {
+            format!("Tersedia ({})", p.display())
         } else {
-            "Belum tersedia (taruh libmpv-2.dll di vendor/mpv)".to_string()
+            "Belum tersedia (klik Unduh / Kelola Engine di bawah)".to_string()
         };
         let ffmpeg_status = match locate_ffmpeg_paths(ffmpeg_dir.as_deref()) {
             Ok(p) => format!("Tersedia ({})", p.ffmpeg.display()),
@@ -168,8 +168,10 @@ fn handle_settings_action(win: &MainWindow, state: &Rc<RefCell<AppState>>, act: 
         "confirm-clear-cache" => clear_cache_async(state),
         "set-hwdec" => apply_hwdec_setting(win, state, param),
         "set-threads" => apply_threads_setting(win, state, param),
+        "set-pip" => apply_pip_setting(win, state, param),
         "set-lang" => apply_language_setting(win, state, param),
         "open-data-dir" => open_data_folder(win, state),
+        "open-engine-setup" => super::engine_setup_view::open_dialog(win, state),
         "refresh" => refresh_diagnostics_async(state),
         _ => {}
     }
@@ -301,6 +303,26 @@ fn apply_threads_setting(win: &MainWindow, state: &Rc<RefCell<AppState>>, raw: &
     );
 }
 
+fn apply_pip_setting(win: &MainWindow, state: &Rc<RefCell<AppState>>, raw: &str) {
+    let enabled = raw == "true";
+    {
+        let mut st = state.borrow_mut();
+        st.settings.pip_enabled = enabled;
+        st.persist_settings();
+    }
+    win.set_pip_enabled(enabled);
+    if enabled {
+        win.set_pip_dismissed(false);
+    }
+    sync_settings_to_ui(win, state);
+    let msg = if enabled {
+        "Video mini mengambang (PiP) diaktifkan"
+    } else {
+        "Video mini mengambang (PiP) dinonaktifkan"
+    };
+    shell::set_status(win, msg, StatusTone::Ok);
+}
+
 fn apply_language_setting(win: &MainWindow, state: &Rc<RefCell<AppState>>, code: &str) {
     {
         let mut st = state.borrow_mut();
@@ -381,6 +403,7 @@ pub fn sync_settings_to_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
         } else {
             "Indonesia".into()
         },
+        pip_enabled: s.pip_enabled,
         app_version: format!("v{}", env!("CARGO_PKG_VERSION")).into(),
         mpv_status: if prev.mpv_status.is_empty() {
             "Memeriksa...".into()
@@ -399,6 +422,7 @@ pub fn sync_settings_to_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
         },
         data_dir: paths.data_dir.to_string_lossy().into_owned().into(),
     });
+    win.set_pip_enabled(s.pip_enabled);
 }
 
 #[must_use]

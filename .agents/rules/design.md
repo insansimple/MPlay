@@ -226,11 +226,14 @@ build.rs
 
 ## 7. Verifikasi
 
-Kerja belum selesai sebelum semua ini lulus:
+Sesuaikan kedalaman verifikasi dengan jenis pekerjaan:
+
+- **Perbaikan UI terfokus (`.slint` saja atau tweak tampilan):** cukup jalankan langkah 4, 5, dan (bila interaksi berubah) 6. **Jangan** menjalankan `cargo clippy --all-targets`, `cargo test` penuh, atau build `--release`/installer kecuali diminta pengguna.
+- **Penutupan plan UI atau jika diminta pengguna:** seluruh daftar di bawah wajib lulus:
 
 1. `cargo fmt --check`
 2. `cargo clippy --all-targets -- -D warnings`
-3. `cargo test`
+3. `cargo test` (atau tes terfilter jika hanya Rust spesifik yang diminta)
 4. `slint-viewer --check ui/main.slint`
 5. Ambil tangkapan layar (`slint-viewer --screenshot`, lihat `--help` untuk sintaksnya) pada tema terang dan gelap serta ukuran kecil dan besar. LIHAT hasilnya, jangan hanya membuatnya.
 6. Coba seluruh alur utama hanya dengan keyboard.

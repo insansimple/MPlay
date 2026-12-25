@@ -8,7 +8,7 @@ use crate::{
         compute_render_scale, page_display_size,
     },
     infra::pdf_renderer::RenderedPdfPage,
-    ui::{DocumentData, MainWindow, PdfNavRow, PdfPageRow, VideoViewState},
+    ui::{DocumentData, MainWindow, PdfNavRow, PdfPageRow, PdfTabRow, VideoViewState},
 };
 
 use super::{document_view::DocumentUiState, settings_view};
@@ -126,6 +126,23 @@ pub(super) fn update_scroll_page_row(du: &DocumentUiState, page: &RenderedPdfPag
         row.has_image = true;
         du.scroll_model.set_row_data(page.page_index, row);
     }
+}
+
+pub(super) fn sync_tabs_to_ui(ui: &MainWindow, du: &DocumentUiState) {
+    let active_id = du.tabs.active_id();
+    let rows: Vec<PdfTabRow> = du
+        .tabs
+        .tabs()
+        .iter()
+        .map(|tab| PdfTabRow {
+            id: tab.id.to_string().into(),
+            title: tab.file_name.clone().into(),
+            full_path: tab.path.to_string_lossy().into_owned().into(),
+            active: Some(tab.id) == active_id,
+        })
+        .collect();
+    du.tabs_model.set_vec(rows);
+    ui.set_doc_tabs(du.tabs_model.clone().into());
 }
 
 pub(super) fn sync_meta_to_ui(ui: &MainWindow, meta: &DocumentMetadata, du: &DocumentUiState) {

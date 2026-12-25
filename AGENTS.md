@@ -17,3 +17,11 @@ Setiap AI agent yang bekerja di proyek ini WAJIB membaca dan mematuhi aturan ber
 - Setiap kali seluruh checklist pada suatu plan sudah terisi (`[x]`) dan statusnya diubah menjadi `Selesai` di `plans/00.plan00-indeks_roadmap.md`, agent WAJIB segera melakukan **commit** dengan pesan yang jelas dan ringkas (mis. `feat(plan-10): ...`), lalu menjalankan **push** ke remote.
 - Pastikan tidak ada berkas sementara, rahasia, artifact build (`/target/`), binary sidecar (`/vendor/*`), atau sampel media lokal (`/video_samples/`, `/sound_samples/`) yang ikut ter-commit.
 - Jika repositori belum memiliki remote (`git remote -v` kosong), lakukan `git commit` lokal dan laporkan dengan jelas kepada pengguna bahwa `git push` menunggu konfigurasi remote.
+
+## Verifikasi Cepat vs. Menyeluruh (Wajib)
+
+- **Default saat perbaikan/iterasi:** jalankan **hanya** pengecekan cepat yang relevan dengan berkas yang diubah:
+  - Perubahan UI (`.slint`): `slint-viewer --check ui/main.slint` + tangkapan layar komponen terdampak bila diperlukan.
+  - Perubahan Rust terfokus: `cargo fmt --check`, `cargo check`, dan (jika ada logika berubah) `cargo test <nama_modul_atau_test>` yang spesifik saja.
+- **DILARANG** menjalankan perintah berdurasi lama (`cargo test` penuh tanpa filter, `cargo clippy --all-targets`, `--ignored`, build `--release`, maupun skrip packaging/installer `packaging/package_windows.ps1`) setelah perbaikan biasa, **kecuali diminta secara eksplisit oleh pengguna**.
+- Pengujian menyeluruh dan pengecekan penuh hanya dijalankan saat pengguna memintanya atau saat verifikasi akhir penutupan checklist plan (khusus build `--release` / installer tetap menunggu permintaan eksplisit pengguna).

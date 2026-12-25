@@ -162,6 +162,30 @@ const MIGRATIONS: &[Migration] = &[
             ON media_history(last_played_at DESC);
     "#,
     },
+    Migration {
+        version: 3,
+        name: "allow_markdown_media_type",
+        sql: r#"
+        CREATE TABLE media_history_v3 (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            path_or_url      TEXT NOT NULL UNIQUE,
+            media_type       TEXT NOT NULL CHECK (media_type IN ('video', 'audio', 'image', 'stream', 'document', 'markdown')),
+            title            TEXT NOT NULL,
+            last_position_ms INTEGER NOT NULL DEFAULT 0 CHECK (last_position_ms >= 0),
+            duration_ms      INTEGER NOT NULL DEFAULT 0 CHECK (duration_ms >= 0),
+            play_count       INTEGER NOT NULL DEFAULT 1 CHECK (play_count >= 1),
+            last_played_at   INTEGER NOT NULL
+        );
+        INSERT INTO media_history_v3
+            (id, path_or_url, media_type, title, last_position_ms, duration_ms, play_count, last_played_at)
+        SELECT id, path_or_url, media_type, title, last_position_ms, duration_ms, play_count, last_played_at
+        FROM media_history;
+        DROP TABLE media_history;
+        ALTER TABLE media_history_v3 RENAME TO media_history;
+        CREATE INDEX IF NOT EXISTS idx_media_history_last_played
+            ON media_history(last_played_at DESC);
+    "#,
+    },
 ];
 
 pub(super) fn run_migrations(conn: &mut Connection) -> Result<(), StorageError> {
@@ -290,5 +314,22 @@ mod tests {
             )
             .unwrap();
         assert_eq!(saved, "document");
+
+        db.conn()
+            .execute(
+                "INSERT INTO media_history (path_or_url, media_type, title, last_position_ms, duration_ms, play_count, last_played_at)
+                 VALUES ('README.md', 'markdown', 'Readme', 10, 50, 1, 200)",
+                [],
+            )
+            .unwrap();
+        let md_saved: String = db
+            .conn()
+            .query_row(
+                "SELECT media_type FROM media_history WHERE path_or_url = 'README.md'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(md_saved, "markdown");
     }
 }

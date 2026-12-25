@@ -5,14 +5,17 @@ pub mod audio;
 #[allow(dead_code)]
 pub mod convert;
 pub mod document;
+pub mod document_tabs;
 pub mod equalizer;
 // Beberapa utilitas domain gambar (clamp_pan, fit_zoom_ratio, with_interval) diuji di unit test & disiapkan untuk UI lanjutan.
 #[allow(dead_code)]
 pub mod image;
+pub mod markdown;
 pub mod media_kind;
 // Varian perintah & model P1 (AbRepeat, visual adjustment, track, screenshot) dihubungkan di Plan 07–08.
 #[allow(dead_code)]
 pub mod playback;
+pub mod runtime_setup;
 // Modul domain streaming disiapkan di Plan 10 dan dipakai penuh oleh Plan 11–12.
 #[allow(dead_code)]
 pub mod stream;

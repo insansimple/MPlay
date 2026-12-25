@@ -1,0 +1,453 @@
+// Komponen baris & blok konten untuk Penampil Dokumen Markdown & Teks (.md, .markdown, .txt).
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { AppIcon } from "icons.slint";
+import { MdTableRowView } from "markdown_table_row.slint";
+import { Theme } from "../theme.slint";
+
+export struct MdOutlineRow {
+    title: string,
+    level: int,
+    block-index: int,
+    active: bool,
+}
+
+export struct MdBlockRow {
+    index: int,
+    kind: string,
+    level: int,
+    text: string,
+    meta: string,
+    link-url: string,
+    checked: int,
+    cells: [string],
+    table-aligns: [int],
+    table-row-idx: int,
+    is-table-last: bool,
+    has-image: bool,
+    img: image,
+    img-w: length,
+    img-h: length,
+    error-text: string,
+    is-match: bool,
+    is-current-match: bool,
+}
+
+export component MdBlockItem inherits Rectangle {
+    in property <MdBlockRow> item;
+    in property <float> zoom-scale: 1.0;
+    in property <bool> wrap-lines: true;
+    callback copy-clicked(string);
+    callback link-clicked(string);
+    callback wheel-zoom(int);
+
+    background: item.is-current-match ? Theme.accent-soft
+        : item.is-match ? Theme.selected-bg
+        : transparent;
+    border-radius: Theme.radius-small;
+
+    // Tangkap Ctrl + Scroll di belakang tombol Salin/tautan agar klik tombol tetap berjalan normal.
+    TouchArea {
+        scroll-event(ev) => {
+            if ev.modifiers.control {
+                root.wheel-zoom(ev.delta-y > 0px ? 1 : -1);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    if item.is-current-match: Rectangle {
+        x: 0px;
+        y: Theme.space-xs;
+        width: Theme.active-bar-width;
+        height: parent.height - Theme.space-xs * 2;
+        background: Theme.accent;
+    }
+
+    VerticalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-s;
+        padding-top: item.kind == "txt" ? Theme.space-xs
+            : item.kind == "table-row" ? 0px
+            : (item.kind == "heading" && item.level == 1 ? Theme.space-sm : Theme.space-s);
+        padding-bottom: item.kind == "txt" ? Theme.space-xs
+            : (item.kind == "table-header" || item.kind == "table-row") && !item.is-table-last ? 0px
+            : Theme.space-s;
+        spacing: Theme.space-xs;
+
+        // Heading H1..H6
+        if item.kind == "heading": VerticalLayout {
+            spacing: Theme.space-xs;
+            Text {
+                text: item.text;
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: item.level == 1 ? Theme.font-title * 1.25 * root.zoom-scale
+                    : item.level == 2 ? Theme.font-title * root.zoom-scale
+                    : Theme.font-section * root.zoom-scale;
+                font-weight: Theme.weight-semibold;
+                line-height-factor: 1.5;
+                wrap: word-wrap;
+            }
+            if item.level <= 2: Rectangle {
+                height: Theme.border-width;
+                background: Theme.line;
+            }
+        }
+
+        // Paragraf
+        if item.kind == "p": VerticalLayout {
+            spacing: Theme.space-xs;
+            Text {
+                text: item.text;
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-body * root.zoom-scale;
+                line-height-factor: 1.5;
+                wrap: word-wrap;
+            }
+            if item.link-url != "": HorizontalLayout {
+                alignment: start;
+                ActionButton {
+                    label: item.meta != "" ? item.meta : item.link-url;
+                    icon: IconSet.ExternalLink;
+                    has-icon: true;
+                    quiet: true;
+                    clicked => { root.link-clicked(item.link-url); }
+                }
+            }
+        }
+
+        // Item daftar (ordered, unordered, atau task list)
+        if item.kind == "list": HorizontalLayout {
+            padding-left: item.level * Theme.space-m;
+            spacing: Theme.space-s;
+            alignment: start;
+
+            if item.checked >= 0: Rectangle {
+                width: Theme.icon-s;
+                height: Theme.font-body * root.zoom-scale * 1.5;
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: Theme.icon-s;
+                    height: Theme.icon-s;
+                    border-radius: Theme.radius-small;
+                    border-width: Theme.border-width;
+                    border-color: item.checked == 1 ? Theme.secondary : Theme.line;
+                    background: item.checked == 1 ? Theme.secondary : Theme.surface;
+                    if item.checked == 1: AppIcon {
+                        icon: IconSet.Check;
+                        size: 12px;
+                        stroke: Theme.text-on-accent;
+                    }
+                }
+            }
+            if item.checked < 0 && item.meta != "": Text {
+                min-width: 18px;
+                height: Theme.font-body * root.zoom-scale * 1.5;
+                text: item.meta;
+                color: Theme.accent;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-body * root.zoom-scale;
+                font-weight: Theme.weight-medium;
+                vertical-alignment: center;
+            }
+            if item.checked < 0 && item.meta == "": Rectangle {
+                width: 10px;
+                height: Theme.font-body * root.zoom-scale * 1.5;
+                Rectangle {
+                    x: 2px;
+                    y: parent.height * 0.58 - self.height / 2;
+                    width: 6px;
+                    height: 6px;
+                    border-radius: Theme.radius-small;
+                    background: Theme.accent;
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: Theme.space-xs;
+                Text {
+                    text: item.text;
+                    color: Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-body * root.zoom-scale;
+                    line-height-factor: 1.5;
+                    wrap: word-wrap;
+                }
+                if item.link-url != "": HorizontalLayout {
+                    alignment: start;
+                    ActionButton {
+                        label: item.link-url;
+                        icon: IconSet.ExternalLink;
+                        has-icon: true;
+                        quiet: true;
+                        clicked => { root.link-clicked(item.link-url); }
+                    }
+                }
+            }
+        }
+
+        // Blockquote / Callout
+        if item.kind == "quote": Rectangle {
+            border-radius: Theme.radius-control;
+            background: Theme.surface-raised;
+            border-width: Theme.border-width;
+            border-color: Theme.line;
+
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: Theme.space-xs;
+                height: parent.height;
+                background: item.meta == "WARNING" || item.meta == "CAUTION" ? Theme.status-warn
+                    : item.meta == "TIP" ? Theme.secondary
+                    : Theme.accent;
+            }
+
+            VerticalLayout {
+                padding-left: Theme.space-m;
+                padding-right: Theme.space-sm;
+                padding-top: Theme.space-s;
+                padding-bottom: Theme.space-s;
+                spacing: Theme.space-xs;
+
+                if item.meta != "": Text {
+                    text: item.meta;
+                    color: item.meta == "WARNING" || item.meta == "CAUTION" ? Theme.status-warn
+                        : item.meta == "TIP" ? Theme.secondary
+                        : Theme.accent;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption * root.zoom-scale;
+                    font-weight: Theme.weight-semibold;
+                }
+                Text {
+                    text: item.text;
+                    color: Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-body * root.zoom-scale;
+                    line-height-factor: 1.5;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // Blok kode + tombol Salin
+        if item.kind == "code": Rectangle {
+            border-radius: Theme.radius-control;
+            border-width: Theme.border-width;
+            border-color: Theme.line;
+            background: Theme.surface-raised;
+
+            VerticalLayout {
+                Rectangle {
+                    height: Theme.control-height;
+                    background: Theme.chrome;
+                    HorizontalLayout {
+                        padding-left: Theme.space-sm;
+                        padding-right: Theme.space-xs;
+                        Text {
+                            text: item.meta != "" ? item.meta : @tr("kode");
+                            color: Theme.text-muted;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-caption;
+                            vertical-alignment: center;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        ActionButton {
+                            label: @tr("Salin");
+                            icon: IconSet.Copy;
+                            has-icon: true;
+                            quiet: true;
+                            clicked => { root.copy-clicked(item.text); }
+                        }
+                    }
+                }
+                Rectangle { height: Theme.border-width; background: Theme.line; }
+                VerticalLayout {
+                    padding: Theme.space-sm;
+                    Text {
+                        text: item.text;
+                        color: Theme.text;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-body * root.zoom-scale;
+                        line-height-factor: 1.5;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+
+        // Baris tabel GFM (menyatu rapat tanpa celah, garis kolom vertikal, alignment, dan zebra row)
+        if item.kind == "table-header" || item.kind == "table-row": MdTableRowView {
+            is-header: item.kind == "table-header";
+            row-idx: item.table-row-idx;
+            is-last: item.is-table-last;
+            cells: item.cells;
+            aligns: item.table-aligns;
+            zoom-scale: root.zoom-scale;
+        }
+
+        // Formula matematika ($$...$$ / ```math)
+        if item.kind == "formula": Rectangle {
+            border-radius: Theme.radius-control;
+            border-width: Theme.border-width;
+            border-color: Theme.line;
+            background: Theme.surface;
+
+            VerticalLayout {
+                padding: Theme.space-sm;
+                spacing: Theme.space-xs;
+
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    if item.has-image: Image {
+                        width: min(max(80px, parent.width - 110px), max(32px, item.img-w * root.zoom-scale));
+                        height: self.width * (item.img-h / max(1px, item.img-w));
+                        source: item.img;
+                        image-fit: contain;
+                    }
+                    if !item.has-image: Text {
+                        text: item.text;
+                        color: Theme.text;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-body * root.zoom-scale;
+                        line-height-factor: 1.5;
+                        wrap: word-wrap;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    ActionButton {
+                        label: @tr("Salin");
+                        icon: IconSet.Copy;
+                        has-icon: true;
+                        quiet: true;
+                        clicked => { root.copy-clicked(item.text); }
+                    }
+                }
+
+                if !item.has-image && item.error-text != "": Text {
+                    text: item.error-text;
+                    color: Theme.status-warn;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // Gambar & Diagram/Chart (Mermaid / SVG)
+        if item.kind == "image" || item.kind == "diagram": Rectangle {
+            border-radius: Theme.radius-control;
+            border-width: Theme.border-width;
+            border-color: Theme.line;
+            background: Theme.surface;
+
+            VerticalLayout {
+                padding: Theme.space-s;
+                spacing: Theme.space-xs;
+
+                if item.has-image: Image {
+                    width: min(max(120px, parent.width - Theme.space-m), max(48px, item.img-w * root.zoom-scale));
+                    height: self.width * (item.img-h / max(1px, item.img-w));
+                    source: item.img;
+                    image-fit: contain;
+                }
+
+                if !item.has-image: VerticalLayout {
+                    spacing: Theme.space-xs;
+                    Text {
+                        text: item.error-text != "" ? item.error-text : @tr("Media tidak dapat dimuat");
+                        color: Theme.status-warn;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                        wrap: word-wrap;
+                    }
+                    if item.text != "": Rectangle {
+                        border-radius: Theme.radius-small;
+                        background: Theme.surface-raised;
+                        border-width: Theme.border-width;
+                        border-color: Theme.line;
+                        VerticalLayout {
+                            padding: Theme.space-s;
+                            spacing: Theme.space-xs;
+                            HorizontalLayout {
+                                Text {
+                                    text: item.meta != "" ? item.meta : @tr("Sumber");
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.font-caption;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                ActionButton {
+                                    label: @tr("Salin");
+                                    icon: IconSet.Copy;
+                                    has-icon: true;
+                                    quiet: true;
+                                    clicked => { root.copy-clicked(item.text); }
+                                }
+                            }
+                            Text {
+                                text: item.text;
+                                color: Theme.text;
+                                font-family: Theme.font-mono;
+                                font-size: Theme.font-caption * root.zoom-scale;
+                                line-height-factor: 1.5;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                if item.meta != "" && item.has-image: HorizontalLayout {
+                    Text {
+                        horizontal-stretch: 1;
+                        text: item.meta;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                        overflow: elide;
+                    }
+                    if item.kind == "diagram" && item.text != "": ActionButton {
+                        label: @tr("Salin sumber");
+                        icon: IconSet.Copy;
+                        has-icon: true;
+                        quiet: true;
+                        clicked => { root.copy-clicked(item.text); }
+                    }
+                }
+            }
+        }
+
+        // Garis pemisah horizontal
+        if item.kind == "hr": Rectangle {
+            height: Theme.border-width;
+            background: Theme.line;
+        }
+
+        // Baris teks polos (.txt atau mode Sumber Mentah)
+        if item.kind == "txt": HorizontalLayout {
+            spacing: Theme.space-sm;
+            Text {
+                width: 44px;
+                text: item.meta;
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-caption * root.zoom-scale;
+                line-height-factor: 1.5;
+                horizontal-alignment: right;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: item.text;
+                color: Theme.text;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-body * root.zoom-scale;
+                line-height-factor: 1.5;
+                wrap: root.wrap-lines ? TextWrap.word-wrap : TextWrap.no-wrap;
+            }
+        }
+    }
+}

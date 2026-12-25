@@ -1,0 +1,28 @@
+# Changelog
+
+Seluruh perubahan penting pada **MPlay** dicatat pada berkas ini.
+
+## [1.1.0] - 2026-12-25
+
+### Ditambahkan
+- **Penampil Dokumen Markdown & Teks (`Markdown`)**: dukungan read-only untuk `.md`, `.markdown`, dan `.txt` lengkap dengan multi-tab di bagian bawah, panel Outline kiri, pencarian teks (`Ctrl+F`), zoom + `Ctrl+Scroll` dengan penyusutan margin kiri-kanan hingga batas minimal `50px`, baris jarak `1.5`, rendering tabel GFM tersambung, formula matematika LaTeX (`$...$`, `$$...$$`, `\[...\]`, ` ```math `) via SVG/Unicode pure-Rust, diagram Mermaid/SVG, gambar lokal & eksternal opt-in, serta tombol salin kode/formula/dokumen.
+- **Multi-Tab Dokumen PDF (`PDF`)**: bilah tab di bawah kanvas dengan tombol tutup per tab dan pintasan perpindahan tab.
+- **Picture-in-Picture (PiP) Mengambang**: overlay OpenGL FBO video/streaming yang dapat digeser saat membuka tab lain, dilengkapi pengaturan aktif/nonaktif di `Pengaturan`.
+- **Dukungan Gambar `.psd`**: decoder Adobe Photoshop `.psd` pure-Rust (`zune-psd`) dengan fallback FFmpeg.
+- **Unduh Awal Engine Runtime & Rilis Otomatis CI**: modal `EngineSetupDialog` dua kolom untuk mengunduh/memilih `libmpv`, `ffmpeg`, dan `whisper-cli`, ikon aplikasi Windows tersemat pada `.exe`, serta workflow GitHub Actions (`.github/workflows/release.yml`) untuk build `--release` dan packaging installer Windows x64 otomatis per tag rilis.
+
+### Diperbaiki
+- Penyesuaian label aksi tab `Pustaka` sesuai jenis media (`Putar`, `Dengarkan`, `Lihat`, `Buka`, `Baca`).
+
+## [1.0.0] - 2026-12-24
+
+### Ditambahkan
+- **Pemutar Video (`Sedang Diputar`)**: integrasi OpenGL `libmpv2`, `hwdec` otomatis (`auto-safe`/`d3d11va`/`nvdec`/`no`), kontrol P0/P1, OSD auto-hide, penanda resume SQLite, loop A–B, penyesuaian visual (brightness/contrast/saturation/gamma), rotasi, dan screenshot `PNG`/`JPEG`.
+- **Pemutar Audio, Antrian & Equalizer**: pemutaran lossless/lossy, ekstraksi metadata & cover art folder, antrian putar persisten dengan shuffle/repeat/reorder, serta equalizer grafis 10-band real-time via filter `lavfi` dengan preset.
+- **Penampil Gambar (`Penampil Gambar`)**: decoding pure-Rust untuk JPG, PNG, WebP, GIF, BMP, TIFF, ICO, HDR, EXR, AVIF, JXL, dan SVG dasar; navigasi folder + filmstrip dengan tooltip; zoom/pan, rotasi 90°, balik horizontal/vertikal, slideshow, dan panel metadata EXIF.
+- **Penampil Dokumen PDF (`PDF`)**: renderer pure-Rust berbasis `hayro` (tanpa sidecar biner), worker persisten dengan `RenderCache`, mode halaman tunggal & mode **Gulir** berkelanjutan (`ListView`), navigasi halaman kiri yang dapat disembunyikan, zoom `Ctrl + Scroll`, putar kiri/kanan, dukungan sandi PDF terenkripsi, panel informasi dokumen, dan resume halaman di SQLite.
+- **Radio & TV Streaming + EPG (`Radio & TV`)**: parser M3U/M3U8 & XMLTV streaming, filter/pencarian untuk 5.000+ saluran (`ListView`), grup saluran, favorit, deteksi cepat status saluran berprogres (`Diperiksa n/total`) + filter status (`Aktif`/`Gagal`/`Offline`/`Belum dicek`), cache logo aman, reconnect otomatis, serta EPG Now/Next dan jadwal harian.
+- **Media Converter (`Konverter`)**: batch konversi video, audio, dan gambar berbasis sidecar `ffprobe`/`ffmpeg` + decoder gambar native, split button `Tambah File` / `Tambah Folder`, preset per jenis media, pengaturan folder output, kebijakan konflik berkas (`Lewati`, `Ganti nama`, `Timpa`), penulisan `.part` + *atomic rename*, antrian persisten SQLite, serta pembatalan bersih tanpa proses yatim.
+- **Subtitle Studio (`Subtitle Studio`)**: pratinjau video independen `libmpv`, ekstraksi WAV 16kHz & deteksi puncak waveform nyata, model manager Whisper dengan verifikasi SHA-256, transkripsi streaming per potongan 2 menit (CPU & fallback GPU), editor segmen + timeline visual drag/resize dengan undo/redo, serta simpan `.srt`/`.vtt`/`.ass`/`.txt`.
+- **Pustaka (`Pustaka`) & Pengaturan (`Pengaturan`)**: riwayat tonton/baca lintas media (Video, Audio, Gambar, Stream, PDF), kelola playlist, tema terang/gelap/ikuti sistem dengan palet *Dek Studio Matte* (`rounded 8px` frameless window), konfigurasi `hwdec`/folder default/thread, tabel pintasan keyboard kontekstual, dan diagnostik komponen.
+- **Audit QA, Lisensi & Packaging v1.0**: laporan QA & benchmark ([docs/laporan-qa-v1.md](docs/laporan-qa-v1.md)), audit kepatuhan lisensi ([docs/audit-lisensi.md](docs/audit-lisensi.md)), daftar lisensi pihak ketiga ([THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)), dan skrip packaging Windows x64 (`packaging/`).

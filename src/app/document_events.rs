@@ -79,24 +79,39 @@ fn apply_opened_pdf(
                 .and_then(|h| usize::try_from(h.last_position_ms).ok())
                 .filter(|&p| p >= 1);
 
-            let is_scroll = {
+            let (is_scroll, active_page) = {
                 let st = state.borrow();
                 let mut du = st.document_ui.borrow_mut();
-                du.view.reset_for_document(meta.page_count, resume_page);
+                if let Some(mut restored) = du.pending_restore_view.take() {
+                    restored.page_count = meta.page_count;
+                    restored.current_page = restored.current_page.clamp(1, meta.page_count.max(1));
+                    du.view = restored;
+                } else {
+                    du.view.reset_for_document(meta.page_count, resume_page);
+                }
                 du.page_points = sizes;
                 du.meta = Some(meta.clone());
+                let cur_view = du.view.clone();
+                if let Some(tab) = du.tabs.active_mut() {
+                    tab.meta = Some(meta.clone());
+                    tab.view = cur_view;
+                }
                 document_models::rebuild_page_models(ui, &du);
                 ui.set_doc_nav_items(du.nav_model.clone().into());
                 ui.set_doc_scroll_pages(du.scroll_model.clone().into());
                 document_models::sync_meta_to_ui(ui, &meta, &du);
-                du.view.view_mode == DocumentViewMode::Scroll
+                (
+                    du.view.view_mode == DocumentViewMode::Scroll,
+                    du.view.current_page,
+                )
             };
             document_view::bump_nav_and_scroll_jump(ui, is_scroll);
             document_render::request_visible_pages_render(ui, state, None);
             document_render::request_nav_thumbs(state, None);
-            document_render::save_document_history(state, path, &meta, resume_page.unwrap_or(1));
+            document_render::save_document_history(state, path, &meta, active_page);
         }
         Err(err) => {
+            state.borrow().document_ui.borrow_mut().pending_restore_view = None;
             let needs_pw = matches!(
                 err,
                 DocumentError::PasswordRequired(_) | DocumentError::InvalidPassword(_)

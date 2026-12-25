@@ -1,11 +1,13 @@
 //! Wrapper engine `libmpv2` dengan deteksi DLL delay-load aman dan fallback `hwdec` otomatis.
 
 mod events;
+pub mod pip_fbo;
 mod render;
 
 use std::{
     env,
     path::{Path, PathBuf},
+    sync::RwLock,
 };
 
 use libmpv2::Mpv;
@@ -18,9 +20,15 @@ use crate::domain::playback::{
 use self::{events::DropMonitor, render::MpvGlContext};
 
 const MPV_DLL_NAME: &str = "libmpv-2.dll";
+static MANAGED_MPV_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
 
-/// Mengecek keberadaan `libmpv-2.dll` pada folder yang dicari delay-loader Windows
-/// (folder berdampingan `exe` dan `PATH`) agar pemanggilan simbol delay-load tidak memicu crash 0xC06D007E.
+pub fn set_managed_mpv_dir(dir: PathBuf) {
+    if let Ok(mut g) = MANAGED_MPV_DIR.write() {
+        *g = Some(dir);
+    }
+}
+
+/// Mengecek keberadaan `libmpv-2.dll` di direktori aplikasi, `bin/mpv`, `vendor/mpv`, atau `PATH`.
 #[must_use]
 pub fn locate_libmpv_dll() -> Option<PathBuf> {
     if let Ok(exe) = env::current_exe()
@@ -30,6 +38,18 @@ pub fn locate_libmpv_dll() -> Option<PathBuf> {
         if beside_exe.is_file() {
             return Some(beside_exe);
         }
+    }
+    if let Ok(g) = MANAGED_MPV_DIR.read()
+        && let Some(dir) = g.as_ref()
+    {
+        let managed = dir.join(MPV_DLL_NAME);
+        if managed.is_file() {
+            return Some(managed);
+        }
+    }
+    let vendor_dll = PathBuf::from("vendor").join("mpv").join(MPV_DLL_NAME);
+    if vendor_dll.is_file() {
+        return Some(vendor_dll);
     }
     if let Some(path_var) = env::var_os("PATH") {
         for dir in env::split_paths(&path_var) {
@@ -88,17 +108,24 @@ impl MpvEngine {
         }
     }
 
+    pub fn refresh_availability(&mut self) -> bool {
+        self.available = is_libmpv_available();
+        self.available
+    }
+
     pub fn setup_gl(
         &mut self,
         api: &slint::GraphicsAPI<'_>,
         on_update: impl Fn() + Send + 'static,
     ) -> Result<(), PlaybackError> {
+        self.available = is_libmpv_available();
         if !self.available {
             return Err(PlaybackError::EngineInit(
-                "libmpv-2.dll belum ditemukan di folder aplikasi atau PATH (salin dari vendor/mpv atau tunggu fitur unduh awal)"
+                "libmpv-2.dll belum ditemukan; buka Unduh Awal Engine di Pengaturan atau salin ke folder aplikasi"
                     .into(),
             ));
         }
+        prepare_dll_for_delay_load();
 
         let ctx = MpvGlContext::init(
             api,
@@ -118,6 +145,12 @@ impl MpvEngine {
     pub fn render_frame(&self, width: u32, height: u32) {
         if let Some(gl) = &self.gl {
             gl.render_frame(width, height);
+        }
+    }
+
+    pub fn render_to_fbo(&self, fbo_id: i32, width: u32, height: u32) {
+        if let Some(gl) = &self.gl {
+            gl.render_to_fbo(fbo_id, width, height);
         }
     }
 
@@ -351,6 +384,28 @@ fn set_hwdec_with_fallback(
 fn set_prop<T: libmpv2::SetData>(mpv: &Mpv, name: &str, value: T) -> Result<(), PlaybackError> {
     mpv.set_property(name, value)
         .map_err(|err| PlaybackError::CommandFailed(format!("{name}: {err}")))
+}
+
+fn prepare_dll_for_delay_load() {
+    let Some(dll_path) = locate_libmpv_dll() else {
+        return;
+    };
+    let Some(dll_dir) = dll_path.parent() else {
+        return;
+    };
+    if let Ok(exe) = env::current_exe()
+        && let Some(exe_dir) = exe.parent()
+    {
+        if exe_dir == dll_dir || exe_dir.join(MPV_DLL_NAME).is_file() {
+            return;
+        }
+        // Salin ke folder exe bila writable agar Windows delay-loader langsung menemukannya.
+        if std::fs::copy(&dll_path, exe_dir.join(MPV_DLL_NAME)).is_ok() {
+            return;
+        }
+    }
+    // Fallback aman tanpa `unsafe`: arahkan CWD ke folder DLL tepat sebelum simbol delay-load dipanggil.
+    let _ = env::set_current_dir(dll_dir);
 }
 
 fn display_name(path: &Path) -> String {

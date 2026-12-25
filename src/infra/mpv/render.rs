@@ -122,6 +122,10 @@ impl MpvGlContext {
     }
 
     pub fn render_frame(&self, width: u32, height: u32) {
+        self.render_to_fbo(0, width, height);
+    }
+
+    pub fn render_to_fbo(&self, fbo_id: i32, width: u32, height: u32) {
         let Some(ctx) = &self.render_ctx else {
             return;
         };
@@ -130,7 +134,7 @@ impl MpvGlContext {
         }
         let w = i32::try_from(width).unwrap_or(i32::MAX);
         let h = i32::try_from(height).unwrap_or(i32::MAX);
-        if let Err(err) = ctx.render::<()>(0, w, h, true) {
+        if let Err(err) = ctx.render::<()>(fbo_id, w, h, true) {
             tracing::trace!(error = %err, "libmpv render frame gagal");
         }
     }

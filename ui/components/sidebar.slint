@@ -11,6 +11,7 @@ export enum AppPage {
     converter,
     auto-subtitle,
     document-viewer,
+    markdown-viewer,
     settings,
 }
 
@@ -201,6 +202,13 @@ export component Sidebar inherits Rectangle {
             expanded: root.expanded;
             active: root.active-page == AppPage.document-viewer;
             clicked => { root.page-selected(AppPage.document-viewer); }
+        }
+        SidebarItem {
+            icon: IconSet.BookOpenText;
+            label: @tr("Markdown");
+            expanded: root.expanded;
+            active: root.active-page == AppPage.markdown-viewer;
+            clicked => { root.page-selected(AppPage.markdown-viewer); }
         }
 
         Rectangle { vertical-stretch: 1; }

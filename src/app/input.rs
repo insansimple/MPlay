@@ -12,16 +12,12 @@ use std::{
     thread,
 };
 
-use slint::{
-    ComponentHandle,
-    winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent},
-};
-
 use crate::{
     domain::{
         media_kind::{
-            AUDIO_EXTENSIONS, DOCUMENT_EXTENSIONS, IMAGE_EXTENSIONS, MediaKind,
-            PLAYLIST_EXTENSIONS, VIDEO_EXTENSIONS, all_supported_extensions, classify_path,
+            AUDIO_EXTENSIONS, DOCUMENT_EXTENSIONS, IMAGE_EXTENSIONS, MARKDOWN_EXTENSIONS,
+            MediaKind, PLAYLIST_EXTENSIONS, VIDEO_EXTENSIONS, all_supported_extensions,
+            classify_path,
         },
         playback::PlaybackEngine,
     },
@@ -29,8 +25,8 @@ use crate::{
 };
 
 use super::{
-    AppState, audio_view, convert_view, document_view, image_view, playback, shell, stream_view,
-    subtitle_dialogs, video_settings, video_view,
+    AppState, audio_view, convert_view, document_view, image_view, markdown_view, playback, shell,
+    stream_view, subtitle_dialogs, video_settings, video_view,
 };
 
 const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt", "ass", "ssa", "sub", "idx"];
@@ -42,6 +38,8 @@ const EPG_EXTENSIONS: &[&str] = &["xml", "xmltv"];
 pub struct PendingDialogs {
     dialog_open: Arc<AtomicBool>,
     picked_media: Arc<Mutex<Option<PathBuf>>>,
+    picked_documents: Arc<Mutex<Option<Vec<PathBuf>>>>,
+    picked_markdowns: Arc<Mutex<Option<Vec<PathBuf>>>>,
     picked_subtitle: Arc<Mutex<Option<PathBuf>>>,
     picked_queue_files: Arc<Mutex<Option<Vec<PathBuf>>>>,
     picked_stream_file: Arc<Mutex<Option<PathBuf>>>,
@@ -82,6 +80,7 @@ pub fn pick_and_open_media(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
             .add_filter("Audio", AUDIO_EXTENSIONS)
             .add_filter("Gambar", IMAGE_EXTENSIONS)
             .add_filter("Dokumen PDF", DOCUMENT_EXTENSIONS)
+            .add_filter("Markdown & Teks", MARKDOWN_EXTENSIONS)
             .add_filter("Playlist", PLAYLIST_EXTENSIONS)
             .pick_file();
         if let Some(path) = picked
@@ -116,25 +115,13 @@ pub fn pick_subtitle_async(state: &Rc<RefCell<AppState>>) {
 }
 
 pub fn pick_audio_files_async(state: &Rc<RefCell<AppState>>) {
-    let dialogs = state.borrow().pending_dialogs.clone();
-    if !dialogs.try_begin() {
-        return;
-    }
-
-    let slot = Arc::clone(&dialogs.picked_queue_files);
-    let open_flag = Arc::clone(&dialogs.dialog_open);
-    thread::spawn(move || {
-        let picked = rfd::FileDialog::new()
-            .set_title("Tambah lagu ke antrian")
-            .add_filter("Audio", AUDIO_EXTENSIONS)
-            .pick_files();
-        if let Some(files) = picked
-            && let Ok(mut guard) = slot.lock()
-        {
-            *guard = Some(files);
-        }
-        open_flag.store(false, Ordering::SeqCst);
-    });
+    pick_multi_files_into(
+        state,
+        "Tambah lagu ke antrian",
+        "Audio",
+        AUDIO_EXTENSIONS,
+        |d| Arc::clone(&d.picked_queue_files),
+    );
 }
 
 pub fn pick_m3u_async(state: &Rc<RefCell<AppState>>) {
@@ -158,34 +145,61 @@ pub fn pick_epg_async(state: &Rc<RefCell<AppState>>) {
 }
 
 pub fn pick_document_async(state: &Rc<RefCell<AppState>>) {
-    pick_file_into(
+    pick_multi_files_into(
         state,
         "Pilih dokumen PDF",
         "Dokumen PDF",
         DOCUMENT_EXTENSIONS,
-        |d| Arc::clone(&d.picked_media),
+        |d| Arc::clone(&d.picked_documents),
     );
 }
 
-pub fn pick_convert_files_async(state: &Rc<RefCell<AppState>>) {
+pub fn pick_markdown_async(state: &Rc<RefCell<AppState>>) {
+    pick_multi_files_into(
+        state,
+        "Pilih dokumen Markdown atau teks",
+        "Markdown & Teks",
+        MARKDOWN_EXTENSIONS,
+        |d| Arc::clone(&d.picked_markdowns),
+    );
+}
+
+fn pick_multi_files_into(
+    state: &Rc<RefCell<AppState>>,
+    title: &'static str,
+    filter_label: &'static str,
+    exts: &[&'static str],
+    slot_fn: impl FnOnce(&PendingDialogs) -> Arc<Mutex<Option<Vec<PathBuf>>>>,
+) {
     let dialogs = state.borrow().pending_dialogs.clone();
     if !dialogs.try_begin() {
         return;
     }
-    let slot = Arc::clone(&dialogs.picked_convert_files);
+    let slot = slot_fn(&dialogs);
     let open_flag = Arc::clone(&dialogs.dialog_open);
+    let ext_vec = exts.to_vec();
     thread::spawn(move || {
-        let all_exts = all_supported_extensions();
         if let Some(files) = rfd::FileDialog::new()
-            .set_title("Pilih berkas untuk dikonversi")
-            .add_filter("Semua media", &all_exts)
+            .set_title(title)
+            .add_filter(filter_label, &ext_vec)
             .pick_files()
-            && let Ok(mut g) = slot.lock()
+            && let Ok(mut guard) = slot.lock()
         {
-            *g = Some(files);
+            *guard = Some(files);
         }
         open_flag.store(false, Ordering::SeqCst);
     });
+}
+
+pub fn pick_convert_files_async(state: &Rc<RefCell<AppState>>) {
+    let all_exts = all_supported_extensions();
+    pick_multi_files_into(
+        state,
+        "Pilih berkas untuk dikonversi",
+        "Semua media",
+        &all_exts,
+        |d| Arc::clone(&d.picked_convert_files),
+    );
 }
 
 pub fn pick_convert_folder_async(state: &Rc<RefCell<AppState>>) {
@@ -253,10 +267,22 @@ fn take_slot<T>(slot: &Arc<Mutex<Option<T>>>) -> Option<T> {
 }
 
 pub fn drain_pending_dialogs(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
-    let (media, subtitle, queue_files, stream_file, conv_files, conv_folder, out_dir) = {
+    let (
+        media,
+        documents,
+        markdowns,
+        subtitle,
+        queue_files,
+        stream_file,
+        conv_files,
+        conv_folder,
+        out_dir,
+    ) = {
         let d = &state.borrow().pending_dialogs;
         (
             take_slot(&d.picked_media),
+            take_slot(&d.picked_documents),
+            take_slot(&d.picked_markdowns),
             take_slot(&d.picked_subtitle),
             take_slot(&d.picked_queue_files),
             take_slot(&d.picked_stream_file),
@@ -268,6 +294,28 @@ pub fn drain_pending_dialogs(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
 
     if let Some(path) = media {
         open_media_path(ui, state, path);
+    }
+    if let Some(files) = documents
+        && let Some(last) = files.last().cloned()
+    {
+        activate_doc_page(
+            ui,
+            state,
+            crate::domain::storage::ActivePageKind::DocumentViewer,
+            last,
+        );
+        document_view::open_documents(ui, state, &files);
+    }
+    if let Some(files) = markdowns
+        && let Some(last) = files.last().cloned()
+    {
+        activate_doc_page(
+            ui,
+            state,
+            crate::domain::storage::ActivePageKind::MarkdownViewer,
+            last,
+        );
+        markdown_view::open_markdowns(ui, state, &files);
     }
     if let Some(path) = subtitle {
         video_settings::add_subtitle_path(ui, state, path);
@@ -289,6 +337,19 @@ pub fn drain_pending_dialogs(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
         convert_view::set_output_dir(ui, state, dir);
     }
     subtitle_dialogs::drain_dialogs(ui, state);
+}
+
+fn activate_doc_page(
+    ui: &MainWindow,
+    state: &Rc<RefCell<AppState>>,
+    page: crate::domain::storage::ActivePageKind,
+    last: PathBuf,
+) {
+    shell::apply_page(ui, page);
+    let mut st = state.borrow_mut();
+    st.active_media_path = Some(last);
+    st.settings.active_page = page;
+    st.persist_settings();
 }
 
 pub fn open_media_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: PathBuf) {
@@ -341,6 +402,9 @@ pub fn open_media_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: Pat
     } else if kind == MediaKind::Document {
         drop(st);
         document_view::open_document(ui, state, &path, None);
+    } else if kind == MediaKind::Markdown {
+        drop(st);
+        markdown_view::open_markdown(ui, state, &path);
     } else {
         shell::set_status(
             ui,
@@ -361,6 +425,9 @@ fn open_playback_media(
     st.stream_ui.borrow_mut().active_channel_id = None;
     ui.set_has_playback_media(true);
     ui.set_is_audio_mode(is_audio);
+    if !is_audio {
+        ui.set_pip_dismissed(false);
+    }
     if let Ok(mut g) = st.video_ui.borrow().resume_pos_secs.lock() {
         *g = None;
     }
@@ -395,45 +462,7 @@ fn open_playback_media(
     }
 }
 
-pub fn wire_file_drop(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
-    let weak = ui.as_weak();
-    let state = Rc::clone(state);
-    ui.window().on_winit_window_event(move |_winit_win, event| {
-        if let WindowEvent::DroppedFile(path) = event
-            && let Some(win) = weak.upgrade()
-        {
-            if win.get_active_page() == crate::ui::AppPage::AutoSubtitle {
-                handle_subtitle_drop(&win, &state, path.clone());
-            } else {
-                open_media_path(&win, &state, path.clone());
-            }
-            return EventResult::PreventDefault;
-        }
-        EventResult::Propagate
-    });
-}
-
-fn handle_subtitle_drop(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: PathBuf) {
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|s| s.to_ascii_lowercase())
-        .unwrap_or_default();
-    let sub_ui = Rc::clone(&state.borrow().subtitle_ui);
-    if matches!(ext.as_str(), "srt" | "vtt" | "ass" | "ssa") {
-        super::subtitle_view::open_subtitle_file(ui, &sub_ui, &path);
-        return;
-    }
-    if matches!(classify_path(&path), MediaKind::Video | MediaKind::Audio) {
-        super::subtitle_view::set_input_media(ui, state, &sub_ui, path);
-    } else {
-        shell::set_status(
-            ui,
-            "Seret berkas video, audio, atau subtitle (.srt/.vtt/.ass)",
-            StatusTone::Warn,
-        );
-    }
-}
+pub use super::drop_handler::wire_file_drop;
 
 #[cfg(test)]
 mod tests {

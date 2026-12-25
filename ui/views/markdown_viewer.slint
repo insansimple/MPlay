@@ -1,0 +1,403 @@
+// Layar Penampil Dokumen Markdown & Teks (Plan 22): .md, .markdown, .txt read-only, multi-tab bawah, outline, gambar, chart/SVG, & Ctrl+Scroll zoom.
+import { LineEdit, ListView } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "../components/action_button.slint";
+import { IconButton, TooltipPlacement } from "../components/icon_button.slint";
+import { MdBlockItem, MdBlockRow, MdOutlineRow } from "../components/markdown_blocks.slint";
+import { PdfTabBar, PdfTabRow } from "../components/pdf_tab_bar.slint";
+import { EmptyState, ErrorState, LoadingState } from "../components/state_views.slint";
+import { Theme } from "../theme.slint";
+import { VideoViewState } from "now_playing_video.slint";
+
+export { MdBlockRow, MdOutlineRow }
+
+export struct MarkdownData {
+    view-state: VideoViewState,
+    file-name: string,
+    title: string,
+    file-size-text: string,
+    line-count-text: string,
+    word-count-text: string,
+    heading-count-text: string,
+    reading-time-text: string,
+    is-plain-text: bool,
+    raw-source: bool,
+    wrap-lines: bool,
+    outline-open: bool,
+    info-open: bool,
+    zoom-percent: int,
+    zoom-label: string,
+    fit-read-width: bool,
+    has-remote-images: bool,
+    remote-images-loaded: bool,
+    search-open: bool,
+    search-query: string,
+    search-status: string,
+    error-detail: string,
+    jump-seq: int,
+    jump-row: int,
+    focus-search-seq: int,
+}
+
+export component MarkdownViewerView inherits Rectangle {
+    in-out property <MarkdownData> data;
+    in property <[MdOutlineRow]> outline-items: [];
+    in property <[MdBlockRow]> block-items: [];
+    in property <[PdfTabRow]> tabs: [];
+    callback action(string, string);
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        // Bilah toolbar atas rapat menempel tepi.
+        Rectangle {
+            z: 20;
+            height: Theme.toolbar-height;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-sm;
+                padding-top: Theme.space-s;
+                padding-bottom: Theme.space-s;
+                spacing: Theme.space-s;
+
+                if root.data.view-state == VideoViewState.active && !root.data.is-plain-text: IconButton {
+                    icon: root.data.outline-open ? IconSet.PanelLeftClose : IconSet.PanelLeft;
+                    label: root.data.outline-open ? @tr("Sembunyikan outline") : @tr("Tampilkan outline");
+                    active: root.data.outline-open;
+                    clicked => { root.action("toggle-outline", ""); }
+                }
+
+                ActionButton {
+                    label: @tr("Buka Dokumen");
+                    icon: IconSet.FolderOpen;
+                    has-icon: true;
+                    primary: root.data.view-state == VideoViewState.empty;
+                    clicked => { root.action("open", ""); }
+                }
+
+                if root.data.view-state == VideoViewState.active: HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: Theme.space-xs;
+
+                    Rectangle { width: Theme.border-width; height: Theme.space-m; y: (parent.height - self.height) / 2; background: Theme.line; }
+
+                    if !root.data.is-plain-text: ActionButton {
+                        label: root.data.raw-source ? @tr("Pratinjau") : @tr("Sumber");
+                        icon: root.data.raw-source ? IconSet.Eye : IconSet.Code2;
+                        has-icon: true;
+                        quiet: !root.data.raw-source;
+                        secondary: root.data.raw-source;
+                        clicked => { root.action("toggle-raw", ""); }
+                    }
+                    if root.data.is-plain-text || root.data.raw-source: ActionButton {
+                        label: @tr("Wrap");
+                        icon: IconSet.WrapText;
+                        has-icon: true;
+                        quiet: !root.data.wrap-lines;
+                        secondary: root.data.wrap-lines;
+                        clicked => { root.action("toggle-wrap", ""); }
+                    }
+
+                    Rectangle { width: Theme.border-width; height: Theme.space-m; y: (parent.height - self.height) / 2; background: Theme.line; }
+
+                    IconButton {
+                        icon: IconSet.ZoomOut;
+                        label: @tr("Perkecil teks (Ctrl + Gulir bawah)");
+                        clicked => { root.action("zoom-out", ""); }
+                    }
+                    ActionButton {
+                        label: root.data.zoom-label != "" ? root.data.zoom-label : "100%";
+                        quiet: true;
+                        clicked => { root.action("zoom-reset", ""); }
+                    }
+                    IconButton {
+                        icon: IconSet.ZoomIn;
+                        label: @tr("Perbesar teks (Ctrl + Gulir atas)");
+                        clicked => { root.action("zoom-in", ""); }
+                    }
+                    if !root.data.is-plain-text && !root.data.raw-source: ActionButton {
+                        label: @tr("Lebar baca");
+                        quiet: !root.data.fit-read-width;
+                        secondary: root.data.fit-read-width;
+                        clicked => { root.action("toggle-fit-width", ""); }
+                    }
+
+                    if root.data.has-remote-images && !root.data.remote-images-loaded: ActionButton {
+                        label: @tr("Muat gambar eksternal");
+                        quiet: true;
+                        clicked => { root.action("load-remote", ""); }
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                if root.data.view-state == VideoViewState.active: HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: Theme.space-xs;
+                    IconButton {
+                        icon: IconSet.Copy;
+                        label: @tr("Salin isi dokumen");
+                        clicked => { root.action("copy-all", ""); }
+                    }
+                    IconButton {
+                        icon: IconSet.Search;
+                        label: @tr("Cari dalam dokumen (Ctrl+F)");
+                        active: root.data.search-open;
+                        clicked => { root.action("toggle-search", ""); }
+                    }
+                    IconButton {
+                        icon: IconSet.Info;
+                        label: @tr("Informasi dokumen");
+                        active: root.data.info-open;
+                        tooltip-placement: TooltipPlacement.bottom-end;
+                        clicked => { root.action("toggle-info", ""); }
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        // Bilah pencarian opsional (Ctrl+F).
+        if root.data.view-state == VideoViewState.active && root.data.search-open: Rectangle {
+            z: 18;
+            height: Theme.control-height + Theme.space-s * 2;
+            background: Theme.surface;
+            property <int> focus-seq: root.data.focus-search-seq;
+            changed focus-seq => {
+                search-edit.focus();
+                search-edit.select-all();
+            }
+
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-sm;
+                padding-top: Theme.space-s;
+                padding-bottom: Theme.space-s;
+                spacing: Theme.space-s;
+
+                search-edit := LineEdit {
+                    width: 260px;
+                    height: Theme.control-height;
+                    placeholder-text: @tr("Cari kata di dokumen...");
+                    text: root.data.search-query;
+                    edited(txt) => { root.action("search", txt); }
+                    accepted(_) => { root.action("next-match", ""); }
+                }
+                Text {
+                    text: root.data.search-status;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                }
+                IconButton {
+                    icon: IconSet.ChevronUp;
+                    label: @tr("Hasil sebelumnya");
+                    clicked => { root.action("prev-match", ""); }
+                }
+                IconButton {
+                    icon: IconSet.ChevronDown;
+                    label: @tr("Hasil berikutnya");
+                    clicked => { root.action("next-match", ""); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                IconButton {
+                    icon: IconSet.X;
+                    label: @tr("Tutup pencarian");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.action("close-search", ""); }
+                }
+            }
+        }
+        if root.data.view-state == VideoViewState.active && root.data.search-open: Rectangle {
+            height: Theme.border-width;
+            background: Theme.line;
+        }
+
+        // Area kerja: Outline kiri + Kanvas baca ListView + Panel Info kanan.
+        HorizontalLayout {
+            vertical-stretch: 1;
+
+            if !root.data.is-plain-text && !root.data.raw-source && root.data.view-state == VideoViewState.active && root.data.outline-open && root.outline-items.length > 0: Rectangle {
+                width: 224px;
+                background: Theme.surface;
+
+                VerticalLayout {
+                    Rectangle {
+                        height: Theme.control-height + Theme.space-xs * 2;
+                        HorizontalLayout {
+                            padding-left: Theme.space-sm;
+                            padding-right: Theme.space-s;
+                            spacing: Theme.space-xs;
+                            Text {
+                                text: @tr("Daftar Isi");
+                                color: Theme.text;
+                                font-family: Theme.font-sans;
+                                font-size: Theme.font-body;
+                                font-weight: Theme.weight-semibold;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    Rectangle { height: Theme.border-width; background: Theme.line; }
+                    ListView {
+                        vertical-stretch: 1;
+                        for item in root.outline-items: Rectangle {
+                            height: 30px;
+                            background: item.active ? Theme.selected-bg : (out-touch.has-hover ? Theme.hover-tint : transparent);
+
+                            out-touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.action("jump-block", item.block-index); }
+                            }
+                            HorizontalLayout {
+                                padding-left: Theme.space-s + max(0, item.level - 1) * Theme.space-sm;
+                                padding-right: Theme.space-s;
+                                Text {
+                                    text: item.title;
+                                    color: item.active ? Theme.text : Theme.text-muted;
+                                    font-family: Theme.font-sans;
+                                    font-size: Theme.font-caption;
+                                    font-weight: item.active ? Theme.weight-semibold : Theme.weight-regular;
+                                    overflow: elide;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !root.data.is-plain-text && !root.data.raw-source && root.data.view-state == VideoViewState.active && root.data.outline-open && root.outline-items.length > 0: Rectangle {
+                width: Theme.border-width;
+                background: Theme.line;
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.bg;
+
+                if root.data.view-state == VideoViewState.empty: EmptyState {
+                    width: 100%; height: 100%;
+                    icon: IconSet.BookOpenText;
+                    title: @tr("Belum ada dokumen Markdown/teks dibuka");
+                    description: @tr("Buka berkas .md, .markdown, atau .txt lokal, atau seret satu/banyak berkas langsung ke jendela.");
+                    action-label: @tr("Buka dokumen");
+                    action-clicked => { root.action("open", ""); }
+                }
+
+                if root.data.view-state == VideoViewState.loading: LoadingState {
+                    width: 100%; height: 100%;
+                    label: root.data.file-name != "" ? @tr("Memuat dokumen: ") + root.data.file-name : @tr("Memuat dokumen...");
+                }
+
+                if root.data.view-state == VideoViewState.failed: ErrorState {
+                    width: 100%; height: 100%;
+                    title: @tr("Dokumen tidak dapat dibuka");
+                    detail: root.data.error-detail;
+                    retry-label: @tr("Coba lagi");
+                    alt-label: @tr("Buka berkas lain");
+                    retry-clicked => { root.action("retry", ""); }
+                    alt-clicked => { root.action("open", ""); }
+                }
+
+                // Penangkap Ctrl + Scroll untuk area kosong di bawah dokumen pendek (berada di belakang ListView agar klik tetap tembus ke tombol).
+                if root.data.view-state == VideoViewState.active: TouchArea {
+                    width: 100%;
+                    height: 100%;
+                    scroll-event(ev) => {
+                        if ev.modifiers.control {
+                            root.action(ev.delta-y > 0px ? "zoom-in" : "zoom-out", "");
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+
+                if root.data.view-state == VideoViewState.active: doc-list := ListView {
+                    width: 100%;
+                    height: 100%;
+                    property <int> jump-seq: root.data.jump-seq;
+                    changed jump-seq => {
+                        if root.data.jump-row >= 0 && root.data.jump-row < root.block-items.length {
+                            self.ensure-row-visible(root.data.jump-row, ScrollBehavior.instant);
+                        }
+                    }
+
+                    for row in root.block-items: Rectangle {
+                        width: doc-list.visible-width;
+                        height: blk.preferred-height;
+                        property <float> zoom-s: max(0.5, min(2.5, root.data.zoom-percent / 100.0));
+                        property <bool> narrow-mode: root.data.fit-read-width && !root.data.is-plain-text && !root.data.raw-source && parent.width > 860px;
+                        property <length> base-margin: (parent.width - 840px) / 2;
+                        property <length> zoom-margin: zoom-s > 1.0 && base-margin > 50px
+                            ? max(50px, (parent.width - 840px * zoom-s) / 2)
+                            : base-margin;
+                        property <length> margin-x: narrow-mode ? zoom-margin : Theme.space-m;
+
+                        blk := MdBlockItem {
+                            x: margin-x;
+                            width: max(240px, parent.width - margin-x * 2);
+                            item: row;
+                            zoom-scale: zoom-s;
+                            wrap-lines: root.data.wrap-lines;
+                            copy-clicked(txt) => { root.action("copy-text", txt); }
+                            link-clicked(url) => { root.action("open-link", url); }
+                            wheel-zoom(dir) => { root.action(dir > 0 ? "zoom-in" : "zoom-out", ""); }
+                        }
+                    }
+                }
+            }
+
+            if root.data.view-state == VideoViewState.active && root.data.info-open: Rectangle {
+                width: Theme.border-width;
+                background: Theme.line;
+            }
+
+            if root.data.view-state == VideoViewState.active && root.data.info-open: Rectangle {
+                width: 260px;
+                background: Theme.surface;
+                VerticalLayout {
+                    padding: Theme.space-m;
+                    spacing: Theme.space-sm;
+                    alignment: start;
+                    Text {
+                        text: @tr("Informasi Dokumen");
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-section;
+                        font-weight: Theme.weight-semibold;
+                    }
+                    Rectangle { height: Theme.border-width; background: Theme.line; }
+                    for info-row in [
+                        { k: @tr("Nama berkas"), v: root.data.file-name },
+                        { k: @tr("Judul"), v: root.data.title != "" ? root.data.title : "-" },
+                        { k: @tr("Ukuran berkas"), v: root.data.file-size-text },
+                        { k: @tr("Jumlah baris"), v: root.data.line-count-text },
+                        { k: @tr("Jumlah kata"), v: root.data.word-count-text },
+                        { k: @tr("Jumlah heading"), v: root.data.heading-count-text },
+                        { k: @tr("Estimasi baca"), v: root.data.reading-time-text },
+                    ]: VerticalLayout {
+                        spacing: Theme.space-xs;
+                        Text { text: info-row.k; color: Theme.text-muted; font-family: Theme.font-sans; font-size: Theme.font-caption; }
+                        Text { text: info-row.v; color: Theme.text; font-family: Theme.font-mono; font-size: Theme.font-caption; wrap: word-wrap; }
+                    }
+                }
+            }
+        }
+
+        if root.tabs.length > 0: Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        if root.tabs.length > 0: PdfTabBar {
+            z: 20;
+            tabs: root.tabs;
+            add-label: @tr("Buka dokumen Markdown/teks lain");
+            tab-selected(id) => { root.action("switch-tab", id); }
+            tab-closed(id) => { root.action("close-tab", id); }
+            add-clicked => { root.action("open", ""); }
+        }
+    }
+}

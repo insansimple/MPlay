@@ -83,6 +83,7 @@ impl<E: PlaybackEngine> PlaybackController<E> {
             MediaKind::Audio => MediaType::Audio,
             MediaKind::Image => MediaType::Image,
             MediaKind::Document => MediaType::Document,
+            MediaKind::Markdown => MediaType::Markdown,
             MediaKind::Playlist => MediaType::Stream,
             MediaKind::Video | MediaKind::Unsupported => MediaType::Video,
         };
@@ -130,6 +131,8 @@ pub fn start_ui_sync_timer(ui: &MainWindow, state: &Rc<RefCell<super::AppState>>
             };
             super::input::drain_pending_dialogs(&win, &state_ref);
             super::document_view::drain_document_updates(&win, &state_ref);
+            super::markdown_view::drain_markdown_updates(&win, &state_ref);
+            super::engine_setup_view::drain_engine_updates(&win, &state_ref);
             super::library_view::drain_library_updates(&win, &state_ref);
             super::settings_view::drain_settings_updates(&win, &state_ref);
             super::stream_view::drain_stream_updates(&win, &state_ref);

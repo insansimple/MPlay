@@ -8,6 +8,9 @@ export component BottomChrome inherits VerticalLayout {
     in property <bool> immersive-video: false;
     in property <AppPage> active-page: AppPage.now-playing;
     in property <bool> has-playback-media: false;
+    in property <bool> is-audio-mode: false;
+    in property <bool> pip-enabled: true;
+    in property <bool> pip-dismissed: false;
     in property <string> active-media-title: "";
     in property <bool> playing: false;
     in property <bool> muted: false;
@@ -29,6 +32,7 @@ export component BottomChrome inherits VerticalLayout {
     callback toggle-settings-clicked;
     callback toggle-fullscreen-clicked;
     callback open-now-playing-clicked;
+    callback toggle-pip-clicked;
     callback seek-to-ratio(float);
     callback seek-hover-ratio(float);
 
@@ -42,6 +46,9 @@ export component BottomChrome inherits VerticalLayout {
         z: 20;
         compact-mode: root.active-page != AppPage.now-playing;
         has-media: root.has-playback-media;
+        is-audio-mode: root.is-audio-mode;
+        pip-enabled: root.pip-enabled;
+        pip-dismissed: root.pip-dismissed;
         media-title: root.has-playback-media ? root.active-media-title : "";
         playing: root.playing;
         muted: root.muted;
@@ -59,6 +66,7 @@ export component BottomChrome inherits VerticalLayout {
         toggle-settings-clicked => { root.toggle-settings-clicked(); }
         toggle-fullscreen-clicked => { root.toggle-fullscreen-clicked(); }
         open-now-playing-clicked => { root.open-now-playing-clicked(); }
+        toggle-pip-clicked => { root.toggle-pip-clicked(); }
         seek-to-ratio(r) => { root.seek-to-ratio(r); }
         seek-hover-ratio(r) => { root.seek-hover-ratio(r); }
     }

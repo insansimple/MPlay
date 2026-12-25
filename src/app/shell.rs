@@ -390,6 +390,7 @@ pub fn page_to_ui(page: ActivePageKind) -> AppPage {
         ActivePageKind::Converter => AppPage::Converter,
         ActivePageKind::AutoSubtitle => AppPage::AutoSubtitle,
         ActivePageKind::DocumentViewer => AppPage::DocumentViewer,
+        ActivePageKind::MarkdownViewer => AppPage::MarkdownViewer,
         ActivePageKind::Settings => AppPage::Settings,
     }
 }
@@ -403,6 +404,7 @@ pub fn page_from_ui(page: AppPage) -> ActivePageKind {
         AppPage::Converter => ActivePageKind::Converter,
         AppPage::AutoSubtitle => ActivePageKind::AutoSubtitle,
         AppPage::DocumentViewer => ActivePageKind::DocumentViewer,
+        AppPage::MarkdownViewer => ActivePageKind::MarkdownViewer,
         AppPage::Settings => ActivePageKind::Settings,
     }
 }

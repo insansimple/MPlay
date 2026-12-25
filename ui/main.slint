@@ -1,5 +1,7 @@
 // Shell utama MPlay (Plan 05/19): sudut membulat 15px, toolbar, sidebar, panggung konten, dan bilah bawah.
 import { BottomChrome } from "components/bottom_chrome.slint";
+import { EngineRow, EngineSetupDialog } from "components/engine_setup_dialog.slint";
+import { PipOverlay } from "components/pip_overlay.slint";
 import { AppPage, Sidebar } from "components/sidebar.slint";
 import { StatusTone } from "components/status_badge.slint";
 import { TopToolbar } from "components/top_toolbar.slint";
@@ -12,10 +14,11 @@ import { NowPlayingVideoView, VideoViewState } from "views/now_playing_video.sli
 import { AutoSubtitleData, AutoSubtitleView, CueRow, ModelItemRow, TickMark } from "views/auto_subtitle.slint";
 import { ConverterData, ConverterView, ConvertAdvancedData, ConvertJobRow } from "views/converter.slint";
 import { RadioTvData, RadioTvView, ChannelRow, EpgRow, StreamDialogMode } from "views/radio_tv.slint";
-import { DocumentData, DocumentViewerView, PdfNavRow, PdfPageRow } from "views/document_viewer.slint";
+import { DocumentData, DocumentViewerView, PdfNavRow, PdfPageRow, PdfTabRow } from "views/document_viewer.slint";
+import { MarkdownData, MarkdownViewerView, MdBlockRow, MdOutlineRow } from "views/markdown_viewer.slint";
 import { SettingsData, SettingsView, ShortcutDocRow } from "views/settings.slint";
 
-export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, DocumentData, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, ModelItemRow, PdfNavRow, PdfPageRow, PlaylistSummaryRow, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, Theme, ThemeMode, TickMark, VideoViewState }
+export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, DocumentData, EngineRow, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, MarkdownData, MdBlockRow, MdOutlineRow, ModelItemRow, PdfNavRow, PdfPageRow, PdfTabRow, PlaylistSummaryRow, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, Theme, ThemeMode, TickMark, VideoViewState }
 
 export component MainWindow inherits Window {
     title: @tr("MPlay");
@@ -35,6 +38,7 @@ export component MainWindow inherits Window {
     in-out property <bool> has-playback-media: false;
     in-out property <bool> is-audio-mode: false;
     in-out property <bool> video-surface-active: false;
+    in-out property <bool> pip-enabled: true; in-out property <bool> pip-dismissed: false; in-out property <image> pip-frame-image;
     in-out property <VideoViewState> video-view-state: VideoViewState.empty;
     in-out property <string> active-media-title: "";
     in-out property <string> audio-artist-text: "";
@@ -88,9 +92,12 @@ export component MainWindow inherits Window {
     in-out property <[HistoryItemRow]> library-history: [];
     in-out property <[PlaylistSummaryRow]> library-playlists: [];
     in-out property <SettingsData> app-settings;
+    in-out property <bool> engine-setup-open: false; in-out property <[EngineRow]> engine-rows: [];
+    in-out property <string> engine-bin-dir: ""; in-out property <int> engine-missing-count: 0; in-out property <bool> engine-any-busy: false;
     in-out property <DocumentData> document;
     in-out property <image> document-page-image;
-    in-out property <[PdfNavRow]> doc-nav-items: []; in-out property <[PdfPageRow]> doc-scroll-pages: [];
+    in-out property <[PdfNavRow]> doc-nav-items: []; in-out property <[PdfPageRow]> doc-scroll-pages: []; in-out property <[PdfTabRow]> doc-tabs: [];
+    in-out property <MarkdownData> markdown; in-out property <[MdOutlineRow]> md-outline-items: []; in-out property <[MdBlockRow]> md-block-items: []; in-out property <[PdfTabRow]> md-tabs: [];
     in-out property <length> document-page-w: 0px; in-out property <length> document-page-h: 0px;
     in-out property <length> doc-canvas-w: 800px; in-out property <length> doc-canvas-h: 600px;
     in-out property <VideoViewState> image-view-state: VideoViewState.empty;
@@ -128,7 +135,8 @@ export component MainWindow inherits Window {
     callback subtitle-cue-timeline-op(int, string, float); callback subtitle-cue-action(string, int);
     callback subtitle-seek-requested(float); callback subtitle-volume-changed(int);
     callback library-action(string, string); callback library-search-changed(string);
-    callback settings-action(string, string); callback document-action(string, string);
+    callback settings-action(string, string); callback document-action(string, string); callback markdown-action(string, string);
+    callback engine-setup-action(string, string);
     callback doc-scroll-viewport-changed(length, length); callback doc-nav-viewport-changed(length, length);
     callback bg-job-clicked;
 
@@ -160,19 +168,9 @@ export component MainWindow inherits Window {
     callback queue-move-up(int); callback queue-move-down(int); callback queue-remove-row(int);
     callback eq-toggle-enabled; callback eq-preset-selected(string);
     callback eq-band-changed(int, float); callback eq-reset-clicked;
-    callback page-selected(AppPage); callback toggle-sidebar-clicked;
-    callback theme-selected(ThemeMode);
-    callback window-drag-started;
-    callback window-resize-started(string);
-    callback window-minimize-clicked;
-    callback window-maximize-clicked;
-    callback window-close-clicked;
-    callback toggle-play-clicked;
-    callback stop-clicked;
-    callback prev-clicked;
-    callback next-clicked;
-    callback toggle-mute-clicked;
-    callback toggle-fullscreen-clicked;
+    callback page-selected(AppPage); callback toggle-sidebar-clicked; callback theme-selected(ThemeMode);
+    callback window-drag-started; callback window-resize-started(string); callback window-minimize-clicked; callback window-maximize-clicked; callback window-close-clicked;
+    callback toggle-play-clicked; callback stop-clicked; callback prev-clicked; callback next-clicked; callback toggle-mute-clicked; callback toggle-fullscreen-clicked;
     callback shortcut-pressed(string, bool) -> bool;
 
     shell-frame := Rectangle {
@@ -209,6 +207,7 @@ export component MainWindow inherits Window {
                         : root.active-page == AppPage.converter ? @tr("Konverter")
                         : root.active-page == AppPage.auto-subtitle ? @tr("Subtitle Studio")
                         : root.active-page == AppPage.document-viewer ? (root.document.file-name != "" ? root.document.file-name : @tr("Penampil PDF"))
+                        : root.active-page == AppPage.markdown-viewer ? (root.markdown.file-name != "" ? root.markdown.file-name : @tr("Penampil Markdown"))
                         : @tr("Pengaturan");
                     open-media-clicked => { root.open-media-clicked(); }
                     theme-selected(mode) => { root.theme-selected(mode); }
@@ -421,11 +420,16 @@ export component MainWindow inherits Window {
                     if root.active-page == AppPage.document-viewer: DocumentViewerView {
                         width: 100%; height: 100%; data <=> root.document; page-image: root.document-page-image;
                         page-image-w: root.document-page-w; page-image-h: root.document-page-h;
-                        nav-items: root.doc-nav-items; scroll-pages: root.doc-scroll-pages;
+                        nav-items: root.doc-nav-items; scroll-pages: root.doc-scroll-pages; tabs: root.doc-tabs;
                         canvas-w <=> root.doc-canvas-w; canvas-h <=> root.doc-canvas-h;
                         action(a, p) => { root.document-action(a, p); }
                         scroll-viewport-changed(y, h) => { root.doc-scroll-viewport-changed(y, h); }
                         nav-viewport-changed(y, h) => { root.doc-nav-viewport-changed(y, h); }
+                    }
+                    if root.active-page == AppPage.markdown-viewer: MarkdownViewerView {
+                        width: 100%; height: 100%; data <=> root.markdown;
+                        outline-items: root.md-outline-items; block-items: root.md-block-items; tabs: root.md-tabs;
+                        action(a, p) => { root.markdown-action(a, p); }
                     }
                     if root.active-page == AppPage.settings: SettingsView {
                         width: 100%; height: 100%;
@@ -433,13 +437,22 @@ export component MainWindow inherits Window {
                         action(a, p) => { root.settings-action(a, p); }
                         theme-selected(m) => { root.theme-selected(m); }
                     }
+                    if root.active-page != AppPage.now-playing && root.active-page != AppPage.auto-subtitle && root.pip-enabled && !root.pip-dismissed && root.video-surface-active && !root.is-audio-mode: PipOverlay {
+                        z: 90; container-w: parent.width; container-h: parent.height;
+                        title: root.active-media-title; playing: root.playing; frame-image: root.pip-frame-image;
+                        toggle-play-clicked => { root.toggle-play-clicked(); }
+                        open-player-clicked => { root.page-selected(AppPage.now-playing); }
+                        dismiss-clicked => { root.pip-dismissed = true; }
+                    }
                 }
             }
 
             BottomChrome {
                 z: 20;
                 immersive-video: root.immersive-video; active-page: root.active-page;
-                has-playback-media: root.has-playback-media; active-media-title: root.active-media-title;
+                has-playback-media: root.has-playback-media; is-audio-mode: root.is-audio-mode;
+                pip-enabled: root.pip-enabled; pip-dismissed: root.pip-dismissed;
+                active-media-title: root.active-media-title;
                 playing: root.playing; muted: root.muted; volume: root.volume;
                 time-text: root.time-text; speed-text: root.speed-text;
                 progress: root.progress; hover-time-text: root.hover-time-text;
@@ -450,9 +463,17 @@ export component MainWindow inherits Window {
                 toggle-mute-clicked => { root.toggle-mute-clicked(); } toggle-settings-clicked => { root.toggle-settings-clicked(); }
                 toggle-fullscreen-clicked => { root.toggle-fullscreen-clicked(); }
                 open-now-playing-clicked => { root.page-selected(AppPage.now-playing); }
+                toggle-pip-clicked => { root.pip-dismissed = !root.pip-dismissed; }
                 seek-to-ratio(r) => { root.seek-to-ratio(r); } seek-hover-ratio(r) => { root.seek-hover-ratio(r); }
             }
         }
+    }
+    if root.engine-setup-open: EngineSetupDialog {
+        z: 180; width: 100%; height: 100%;
+        engines: root.engine-rows; bin-dir: root.engine-bin-dir;
+        missing-count: root.engine-missing-count; any-busy: root.engine-any-busy;
+        close-clicked => { root.engine-setup-action("close", ""); }
+        engine-action(a, id) => { root.engine-setup-action(a, id); }
     }
     }
 

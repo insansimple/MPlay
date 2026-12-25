@@ -30,7 +30,62 @@ fn configure_libmpv_link_search() {
     {
         println!("cargo:rustc-link-arg-bins=/DELAYLOAD:libmpv-2.dll");
         println!("cargo:rustc-link-lib=delayimp");
+        embed_windows_app_icon();
     }
+}
+
+fn embed_windows_app_icon() {
+    let ico = PathBuf::from("ui/assets/mplay.ico");
+    println!("cargo:rerun-if-changed={}", ico.display());
+    let Ok(manifest_dir) = env::var("CARGO_MANIFEST_DIR") else {
+        return;
+    };
+    let Ok(out_dir) = env::var("OUT_DIR") else {
+        return;
+    };
+    let abs_ico = PathBuf::from(manifest_dir).join(&ico);
+    if !abs_ico.is_file() {
+        return;
+    }
+    let Some(rc_exe) = find_windows_rc_exe() else {
+        return;
+    };
+    let rc_path = PathBuf::from(&out_dir).join("mplay_icon.rc");
+    let res_path = PathBuf::from(&out_dir).join("mplay_icon.res");
+    let ico_escaped = abs_ico.display().to_string().replace('\\', "/");
+    if std::fs::write(&rc_path, format!("1 ICON \"{ico_escaped}\"\n")).is_err() {
+        return;
+    }
+    if let Ok(status) = std::process::Command::new(rc_exe)
+        .args(["/nologo", "/fo"])
+        .arg(&res_path)
+        .arg(&rc_path)
+        .status()
+        && status.success()
+        && res_path.is_file()
+    {
+        println!(
+            "cargo:rustc-link-arg-bin=media_player={}",
+            res_path.display()
+        );
+    }
+}
+
+fn find_windows_rc_exe() -> Option<PathBuf> {
+    if let Some(pf86) = env::var_os("ProgramFiles(x86)") {
+        let kits_bin = PathBuf::from(pf86).join("Windows Kits\\10\\bin");
+        if let Ok(entries) = std::fs::read_dir(&kits_bin) {
+            let mut vers: Vec<PathBuf> = entries.filter_map(Result::ok).map(|e| e.path()).collect();
+            vers.sort();
+            for v in vers.into_iter().rev() {
+                let candidate = v.join("x64").join("rc.exe");
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    Some(PathBuf::from("rc.exe"))
 }
 
 fn has_mpv_import_lib(dir: &Path) -> bool {

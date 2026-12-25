@@ -4,6 +4,7 @@
 #[allow(dead_code)]
 pub mod audio_extract;
 pub mod audio_meta;
+pub mod engine_installer;
 // Sidecar FFmpeg disiapkan di Plan 14 untuk UI Media Converter Plan 15.
 #[allow(dead_code)]
 pub mod ffmpeg;
@@ -13,6 +14,7 @@ pub mod http;
 pub mod image_decoder;
 #[allow(dead_code)]
 pub mod logo_cache;
+pub mod markdown_renderer;
 #[allow(dead_code)]
 pub mod model_manager;
 pub mod mpv;

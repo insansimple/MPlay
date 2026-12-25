@@ -4,11 +4,12 @@ import { IconSet } from "@lucide";
 import { ActionButton } from "../components/action_button.slint";
 import { IconButton, TooltipPlacement } from "../components/icon_button.slint";
 import { PdfNavPanel, PdfNavRow } from "../components/pdf_nav_panel.slint";
+import { PdfTabBar, PdfTabRow } from "../components/pdf_tab_bar.slint";
 import { EmptyState, ErrorState, LoadingState } from "../components/state_views.slint";
 import { Theme } from "../theme.slint";
 import { VideoViewState } from "now_playing_video.slint";
 
-export { PdfNavRow }
+export { PdfNavRow, PdfTabRow }
 
 export struct PdfPageRow {
     page-number: int,
@@ -53,6 +54,7 @@ export component DocumentViewerView inherits Rectangle {
     in property <length> page-image-h: 0px;
     in property <[PdfNavRow]> nav-items: [];
     in property <[PdfPageRow]> scroll-pages: [];
+    in property <[PdfTabRow]> tabs: [];
     in-out property <length> canvas-w: 800px;
     in-out property <length> canvas-h: 600px;
     property <string> password-input: "";
@@ -410,6 +412,16 @@ export component DocumentViewerView inherits Rectangle {
                     }
                 }
             }
+        }
+
+        if root.tabs.length > 0: Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        if root.tabs.length > 0: PdfTabBar {
+            z: 20;
+            tabs: root.tabs;
+            tab-selected(id) => { root.action("switch-tab", id); }
+            tab-closed(id) => { root.action("close-tab", id); }
+            add-clicked => { root.action("open", ""); }
         }
     }
 }

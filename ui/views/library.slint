@@ -110,6 +110,12 @@ export component LibraryView inherits Rectangle {
                         primary: root.data.filter-kind == "document";
                         clicked => { root.action("filter", "document"); }
                     }
+                    ActionButton {
+                        label: @tr("Markdown");
+                        quiet: root.data.filter-kind != "markdown";
+                        primary: root.data.filter-kind == "markdown";
+                        clicked => { root.action("filter", "markdown"); }
+                    }
                 }
 
                 Rectangle { horizontal-stretch: 1; }
@@ -224,6 +230,7 @@ export component LibraryView inherits Rectangle {
                                     : item.media-type == "image" ? IconSet.Image
                                     : item.media-type == "stream" ? IconSet.Radio
                                     : item.media-type == "document" ? IconSet.FileText
+                                    : item.media-type == "markdown" ? IconSet.BookOpenText
                                     : IconSet.Film;
                                 size: Theme.icon-s;
                                 stroke: Theme.accent;
@@ -295,8 +302,18 @@ export component LibraryView inherits Rectangle {
                         }
 
                         ActionButton {
-                            label: @tr("Putar");
-                            icon: IconSet.Play;
+                            width: 112px;
+                            label: item.media-type == "audio" ? @tr("Dengarkan")
+                                : item.media-type == "image" ? @tr("Lihat")
+                                : item.media-type == "document" ? @tr("Buka")
+                                : item.media-type == "markdown" ? @tr("Baca")
+                                : @tr("Putar");
+                            icon: item.media-type == "audio" ? IconSet.Headphones
+                                : item.media-type == "image" ? IconSet.Eye
+                                : item.media-type == "document" ? IconSet.BookOpen
+                                : item.media-type == "markdown" ? IconSet.BookOpenText
+                                : item.media-type == "stream" ? IconSet.Radio
+                                : IconSet.Play;
                             has-icon: true;
                             secondary: true;
                             y: (parent.height - self.height) / 2;
@@ -386,8 +403,9 @@ export component LibraryView inherits Rectangle {
                         }
 
                         ActionButton {
-                            label: @tr("Putar playlist");
-                            icon: IconSet.Play;
+                            width: 112px;
+                            label: pl.kind-label == "Playlist Audio" ? @tr("Dengarkan") : @tr("Putar");
+                            icon: pl.kind-label == "Playlist Audio" ? IconSet.Headphones : IconSet.Play;
                             has-icon: true;
                             secondary: true;
                             y: (parent.height - self.height) / 2;

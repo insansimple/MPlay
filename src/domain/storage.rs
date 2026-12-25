@@ -46,6 +46,7 @@ pub enum ActivePageKind {
     Converter,
     AutoSubtitle,
     DocumentViewer,
+    MarkdownViewer,
     Settings,
 }
 
@@ -95,6 +96,7 @@ pub struct AppSettings {
     pub default_hwdec: Option<String>,
     pub worker_threads: u16,
     pub ui_language: String,
+    pub pip_enabled: bool,
 }
 
 impl Default for AppSettings {
@@ -111,6 +113,7 @@ impl Default for AppSettings {
             default_hwdec: Some("auto-safe".into()),
             worker_threads: 0,
             ui_language: "id".into(),
+            pip_enabled: true,
         }
     }
 }
@@ -143,6 +146,7 @@ pub enum MediaType {
     Image,
     Stream,
     Document,
+    Markdown,
 }
 
 impl MediaType {
@@ -154,6 +158,7 @@ impl MediaType {
             Self::Image => "image",
             Self::Stream => "stream",
             Self::Document => "document",
+            Self::Markdown => "markdown",
         }
     }
 
@@ -164,6 +169,7 @@ impl MediaType {
             "image" => Ok(Self::Image),
             "stream" => Ok(Self::Stream),
             "document" => Ok(Self::Document),
+            "markdown" => Ok(Self::Markdown),
             other => Err(StorageError::InvalidData(format!(
                 "tipe media tidak dikenal: {other}"
             ))),

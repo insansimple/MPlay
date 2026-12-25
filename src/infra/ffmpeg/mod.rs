@@ -7,6 +7,7 @@ use std::{
     env,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::RwLock,
 };
 
 use thiserror::Error;
@@ -17,6 +18,13 @@ use crate::domain::convert::HwEncoder;
 pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[cfg(windows)]
 pub(crate) const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+static MANAGED_FFMPEG_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+pub fn set_managed_ffmpeg_dir(dir: PathBuf) {
+    if let Ok(mut g) = MANAGED_FFMPEG_DIR.write() {
+        *g = Some(dir);
+    }
+}
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum FfmpegError {
@@ -91,6 +99,14 @@ fn find_binary(name: &str, custom_dir: Option<&Path>) -> Option<PathBuf> {
             if candidate.is_file() {
                 return Some(candidate);
             }
+        }
+    }
+    if let Ok(g) = MANAGED_FFMPEG_DIR.read()
+        && let Some(dir) = g.as_ref()
+    {
+        let managed = dir.join(name);
+        if managed.is_file() {
+            return Some(managed);
         }
     }
     let cwd_vendor = PathBuf::from("vendor").join("ffmpeg").join(name);

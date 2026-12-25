@@ -1,6 +1,6 @@
 [package]
 name = "media_player"
-version = "0.1.0"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-only"
@@ -31,12 +31,17 @@ rfd = "0.18.0"
 # Engine pemutar video/audio/streaming lintas format (PRD §4.2, spike Plan 03 terverifikasi).
 # Di Windows MSVC memakai /DELAYLOAD:libmpv-2.dll agar aplikasi tetap terbuka saat DLL belum diunduh.
 libmpv2 = "7.0.1"
+# Pembuatan FBO/tekstur OpenGL offscreen untuk overlay PiP di atas tab lain (memakai crate yang sudah ada di Cargo.lock).
+glow = "0.18.0"
 # Decoder gambar multi-format pure Rust untuk Image Viewer (Plan 09: JPEG, PNG, WebP, GIF, BMP, TIFF, ICO, HDR, EXR, AVIF).
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff", "ico", "hdr", "exr", "avif"] }
 # Pembaca metadata & orientasi EXIF (tag 1–8) pure Rust tanpa FFI eksternal (Plan 09 FR-IMG-03).
 kamadak-exif = "0.6.2"
 # Decoder JPEG XL (.jxl) pure Rust tanpa ketergantungan FFmpeg/libjxl (Plan 09 FR-IMG-01).
 jxl-oxide = { version = "0.12.6", features = ["image"] }
+# Decoder Adobe Photoshop (.psd) pure Rust berlisensi MIT/Apache-2.0/Zlib (memakai zune-core yang sudah ada di Cargo.lock).
+zune-core = "0.5.5"
+zune-psd = "0.5.2"
 # Parser XMLTV streaming hemat memori untuk EPG Radio & TV (Plan 10 FR-STR-05).
 quick-xml = "0.43.0"
 # Client HTTP dengan timeout, batas ukuran download, dan User-Agent kustom (Plan 10 FR-STR-01/02/08).
@@ -46,6 +51,12 @@ reqwest = { version = "0.13.5", default-features = false, features = ["blocking"
 sha2 = "0.11.3"
 # Renderer PDF pure-Rust berlisensi MIT/Apache-2.0 tanpa sidecar DLL eksternal (Plan 21).
 hayro = "0.10.0"
+# Parser CommonMark + GFM pure-Rust untuk Penampil Markdown (Plan 22, sudah ada di Cargo.lock).
+pulldown-cmark = "0.13.6"
+# Rasterizer SVG untuk diagram Mermaid, chart, dan gambar .svg di Penampil Markdown (Plan 22, sudah ada di Cargo.lock).
+resvg = "0.49.0"
+# Akses papan klip lintas platform untuk tombol Salin blok kode & teks di Penampil Markdown (Plan 22, sudah ada di Cargo.lock).
+arboard = "3.7.0"
 
 [build-dependencies]
 # Kompilasi berkas .slint saat build melalui build.rs (aturan design §6).

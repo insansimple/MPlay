@@ -1,0 +1,250 @@
+// Dialog unduh awal & pengelolaan komponen engine runtime (libmpv, FFmpeg/FFprobe, Whisper CLI).
+import { ProgressIndicator } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { AppIcon } from "icons.slint";
+import { StatusBadge, StatusTone } from "status_badge.slint";
+import { Theme } from "../theme.slint";
+
+export struct EngineRow {
+    id: string,
+    name: string,
+    role: string,
+    license: string,
+    size-text: string,
+    status-text: string,
+    status-tone: StatusTone,
+    busy: bool,
+    indeterminate: bool,
+    progress: float,
+    installed: bool,
+    can-retry: bool,
+}
+
+export component EngineSetupDialog inherits Rectangle {
+    in property <[EngineRow]> engines: [];
+    in property <string> bin-dir: "";
+    in property <int> missing-count: 0;
+    in property <bool> any-busy: false;
+    callback close-clicked;
+    callback engine-action(string, string);
+
+    property <bool> all-ready: root.missing-count == 0 && !root.any-busy;
+
+    background: Theme.osd-bg;
+    TouchArea {
+        clicked => { root.close-clicked(); }
+    }
+
+    Rectangle {
+        width: min(parent.width - Theme.space-l, 760px);
+        height: min(parent.height - Theme.space-l, 520px);
+        clip: true;
+        background: Theme.surface;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+        border-radius: Theme.radius-panel;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-offset-y;
+        drop-shadow-color: Theme.shadow-color;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: Theme.space-m;
+            spacing: Theme.space-sm;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: @tr("Unduh Awal & Komponen Engine Runtime");
+                    color: Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-section;
+                    font-weight: Theme.weight-semibold;
+                    vertical-alignment: center;
+                }
+                IconButton {
+                    icon: IconSet.X;
+                    label: @tr("Tutup");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.close-clicked(); }
+                }
+            }
+
+            Text {
+                text: @tr("Komponen berikut tidak dibundel dalam installer agar ukuran ringkas. Unduhan resmi diverifikasi SHA-256 otomatis (file model Whisper dikelola terpisah di Subtitle Studio).");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                wrap: word-wrap;
+            }
+
+            Rectangle { height: Theme.border-width; background: Theme.line; }
+
+            Flickable {
+                vertical-stretch: 1;
+                content-height: list-col.preferred-height;
+
+                list-col := VerticalLayout {
+                    width: parent.width;
+                    spacing: Theme.space-s;
+                    alignment: start;
+
+                    // Tata letak 2 kolom per baris: info komponen di kiri, tombol aksi sejajar vertikal di kanan.
+                    for eng in root.engines: Rectangle {
+                        border-radius: Theme.radius-control;
+                        border-width: Theme.border-width;
+                        border-color: Theme.line;
+                        background: Theme.bg;
+
+                        HorizontalLayout {
+                            padding: Theme.space-sm;
+                            spacing: Theme.space-m;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: Theme.space-xs;
+                                alignment: center;
+
+                                HorizontalLayout {
+                                    spacing: Theme.space-s;
+                                    Text {
+                                        horizontal-stretch: 0;
+                                        text: eng.name;
+                                        color: Theme.text;
+                                        font-family: Theme.font-sans;
+                                        font-size: Theme.font-body;
+                                        font-weight: Theme.weight-semibold;
+                                        vertical-alignment: center;
+                                    }
+                                    StatusBadge {
+                                        horizontal-stretch: 1;
+                                        label: eng.status-text;
+                                        tone: eng.status-tone;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                Text {
+                                    text: eng.size-text + "  |  " + eng.license;
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.font-caption;
+                                    overflow: elide;
+                                }
+
+                                Text {
+                                    text: eng.role;
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-sans;
+                                    font-size: Theme.font-caption;
+                                    wrap: word-wrap;
+                                }
+
+                                if eng.busy: ProgressIndicator {
+                                    indeterminate: eng.indeterminate;
+                                    progress: eng.progress;
+                                    height: Theme.seek-track-height;
+                                }
+                            }
+
+                            VerticalLayout {
+                                width: 138px;
+                                horizontal-stretch: 0;
+                                spacing: Theme.space-xs;
+                                alignment: center;
+
+                                if !eng.busy: ActionButton {
+                                    width: 100%;
+                                    label: eng.installed ? @tr("Perbarui")
+                                        : eng.can-retry ? @tr("Coba lagi") : @tr("Unduh");
+                                    icon: IconSet.Download;
+                                    has-icon: true;
+                                    secondary: !eng.installed;
+                                    clicked => { root.engine-action("download-one", eng.id); }
+                                }
+                                if !eng.busy: ActionButton {
+                                    width: 100%;
+                                    label: @tr("Pilih Manual");
+                                    icon: IconSet.FolderOpen;
+                                    has-icon: true;
+                                    quiet: true;
+                                    clicked => { root.engine-action("import", eng.id); }
+                                }
+                                if eng.busy: ActionButton {
+                                    width: 100%;
+                                    label: @tr("Batal");
+                                    icon: IconSet.X;
+                                    has-icon: true;
+                                    clicked => { root.engine-action("cancel", eng.id); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: Theme.border-width; background: Theme.line; }
+
+            HorizontalLayout {
+                spacing: Theme.space-s;
+
+                if root.all-ready: HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: Theme.space-xs;
+                    AppIcon {
+                        y: (parent.height - self.height) / 2;
+                        icon: IconSet.Check;
+                        size: Theme.icon-s;
+                        stroke: Theme.status-ok;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: @tr("Semua sudah lengkap");
+                        color: Theme.status-ok;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        font-weight: Theme.weight-semibold;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                if !root.all-ready: Text {
+                    horizontal-stretch: 1;
+                    text: root.bin-dir != "" ? @tr("Direktori engine: ") + root.bin-dir : "";
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                if !root.all-ready: ActionButton {
+                    label: @tr("Nanti saja");
+                    quiet: true;
+                    clicked => { root.close-clicked(); }
+                }
+
+                if !root.all-ready: ActionButton {
+                    label: root.any-busy ? @tr("Mengunduh...") : @tr("Unduh Semua yang Hilang");
+                    icon: IconSet.Download;
+                    has-icon: true;
+                    primary: true;
+                    enabled: root.missing-count > 0 && !root.any-busy;
+                    clicked => { root.engine-action("download-all", ""); }
+                }
+
+                if root.all-ready: ActionButton {
+                    label: @tr("Selesai");
+                    icon: IconSet.Check;
+                    has-icon: true;
+                    primary: true;
+                    clicked => { root.close-clicked(); }
+                }
+            }
+        }
+    }
+}

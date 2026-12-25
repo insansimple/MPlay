@@ -1,0 +1,88 @@
+name: Build & Release Windows x64
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versi rilis tanpa awalan v (mis. 1.1.0)"
+        required: true
+        default: "1.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release-win64:
+    name: Build & Package Windows x64
+    runs-on: windows-latest
+    shell: pwsh
+
+    steps:
+      - name: Checkout repositori
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain (MSVC x64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache dependensi Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Tentukan versi rilis
+        id: ver
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $v = "${{ inputs.version }}".TrimStart('v')
+            $tag = "v$v"
+          } else {
+            $tag = "${{ github.ref_name }}"
+            $v = $tag.TrimStart('v')
+          }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Siapkan libmpv dev & mpv.lib untuk link MSVC
+        run: |
+          $mpvDir = "vendor\mpv"
+          New-Item -ItemType Directory -Force -Path $mpvDir | Out-Null
+          $url = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z"
+          $expectedHash = "9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5"
+          curl.exe -fL -o "$mpvDir\mpv-dev.7z" $url
+          if ($LASTEXITCODE -ne 0) { throw "Gagal mengunduh mpv-dev" }
+          $actual = (Get-FileHash "$mpvDir\mpv-dev.7z" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expectedHash) { throw "SHA-256 tidak cocok: $actual" }
+          7z x "$mpvDir\mpv-dev.7z" "-o$mpvDir" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Gagal mengekstrak mpv-dev.7z" }
+          Remove-Item "$mpvDir\mpv-dev.7z" -Force
+
+          $dll = (Get-ChildItem $mpvDir -Filter "libmpv-2.dll" -Recurse | Select-Object -First 1).FullName
+          if (-not $dll) { throw "libmpv-2.dll tidak ditemukan setelah ekstraksi" }
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $vcBin = (Get-ChildItem "$vsPath\VC\Tools\MSVC" -Recurse -Filter "dumpbin.exe" | Where-Object { $_.FullName -match 'Hostx64\\x64\\dumpbin.exe' } | Select-Object -First 1).DirectoryName
+          $exports = & "$vcBin\dumpbin.exe" /exports $dll | ForEach-Object {
+            if ($_ -match '^\s*\d+\s+[0-9A-Fa-f]+\s+[0-9A-Fa-f]+\s+(\S+)') { "    $($Matches[1])" }
+          }
+          @("LIBRARY libmpv-2.dll", "EXPORTS") + $exports | Set-Content "$mpvDir\mpv.def" -Encoding ASCII
+          & "$vcBin\lib.exe" /nologo /machine:x64 "/def:$mpvDir\mpv.def" "/out:$mpvDir\mpv.lib"
+          if ($LASTEXITCODE -ne 0) { throw "Gagal membuat mpv.lib" }
+
+      - name: Pasang Inno Setup 6
+        run: choco install innosetup --no-progress -y
+
+      - name: Build --release dan buat installer Windows x64
+        run: pwsh -File packaging/package_windows.ps1 -Version "${{ steps.ver.outputs.version }}"
+
+      - name: Unggah Release GitHub & aset installer
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: MPlay ${{ steps.ver.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            dist/win64/MPlay-v${{ steps.ver.outputs.version }}-win64-setup.exe
+            dist/win64/MPlay-v${{ steps.ver.outputs.version }}-win64-portable.zip
