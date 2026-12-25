@@ -18,7 +18,9 @@ jobs:
   release-win64:
     name: Build & Package Windows x64
     runs-on: windows-latest
-    shell: pwsh
+    defaults:
+      run:
+        shell: pwsh
 
     steps:
       - name: Checkout repositori
