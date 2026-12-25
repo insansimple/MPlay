@@ -28,86 +28,28 @@ pub fn parse_youtube_atom_feed(
     xml: &str,
 ) -> Result<(Option<String>, Vec<YoutubeVideoItem>), YoutubeError> {
     let mut reader = Reader::from_str(xml);
-
-    let mut feed_title: Option<String> = None;
-    let mut feed_title_buf = String::new();
-    let mut in_feed_title = false;
-    let mut items = Vec::new();
-    let mut in_entry = false;
-    let mut in_author = false;
-    let mut current_tag = String::new();
-    let mut cur = EntryDraft::default();
+    let mut st = FeedParseState::default();
 
     loop {
         match reader.read_event() {
-            Ok(Event::Start(e)) => {
-                let name = e.name().as_ref().to_string();
-                if name == "entry" {
-                    in_entry = true;
-                    cur = EntryDraft::default();
-                } else if !in_entry && name == "title" && feed_title.is_none() {
-                    in_feed_title = true;
-                    feed_title_buf.clear();
-                } else if in_entry && name == "author" {
-                    in_author = true;
-                } else if in_entry {
-                    handle_entry_attrs(&e, &name, &mut cur);
-                }
-                current_tag = name;
-            }
+            Ok(Event::Start(e)) => st.on_start(&e),
             Ok(Event::Empty(e)) => {
-                let name = e.name().as_ref().to_string();
-                if in_entry {
-                    handle_entry_attrs(&e, &name, &mut cur);
+                if st.in_entry {
+                    handle_entry_attrs(&e, e.name().as_ref(), &mut st.cur);
                 }
             }
             Ok(Event::Text(e)) => {
                 let txt = e
                     .xml_content(quick_xml::XmlVersion::Implicit1_0)
                     .into_owned();
-                if in_feed_title {
-                    feed_title_buf.push_str(&txt);
-                } else if in_entry {
-                    assign_entry_text(&current_tag, in_author, &txt, &mut cur);
-                }
+                st.push_text(&txt);
             }
             Ok(Event::GeneralRef(e)) => {
-                let ch = match e.as_ref() {
-                    "amp" => "&",
-                    "lt" => "<",
-                    "gt" => ">",
-                    "quot" => "\"",
-                    "apos" => "'",
-                    _ => "",
-                };
-                if !ch.is_empty() {
-                    if in_feed_title {
-                        feed_title_buf.push_str(ch);
-                    } else if in_entry {
-                        assign_entry_text(&current_tag, in_author, ch, &mut cur);
-                    }
+                if let Some(ch) = decode_xml_entity(e.as_ref()) {
+                    st.push_text(ch);
                 }
             }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if in_feed_title && name.as_ref() == "title" {
-                    in_feed_title = false;
-                    let clean = feed_title_buf.trim().to_string();
-                    if !clean.is_empty() {
-                        feed_title = Some(clean);
-                    }
-                } else if name.as_ref() == "author" {
-                    in_author = false;
-                } else if name.as_ref() == "entry" {
-                    in_entry = false;
-                    if let Some(item) =
-                        std::mem::take(&mut cur).finish(feed_title.as_deref().unwrap_or(""))
-                    {
-                        items.push(item);
-                    }
-                }
-                current_tag.clear();
-            }
+            Ok(Event::End(e)) => st.on_end(e.name().as_ref()),
             Ok(Event::Eof) => break,
             Err(e) => {
                 return Err(YoutubeError::ParseFailed(format!(
@@ -118,7 +60,76 @@ pub fn parse_youtube_atom_feed(
         }
     }
 
-    Ok((feed_title, items))
+    Ok((st.feed_title, st.items))
+}
+
+#[derive(Default)]
+struct FeedParseState {
+    feed_title: Option<String>,
+    feed_title_buf: String,
+    in_feed_title: bool,
+    items: Vec<YoutubeVideoItem>,
+    in_entry: bool,
+    in_author: bool,
+    current_tag: String,
+    cur: EntryDraft,
+}
+
+impl FeedParseState {
+    fn on_start(&mut self, e: &quick_xml::events::BytesStart<'_>) {
+        let name = e.name().as_ref().to_string();
+        if name == "entry" {
+            self.in_entry = true;
+            self.cur = EntryDraft::default();
+        } else if !self.in_entry && name == "title" && self.feed_title.is_none() {
+            self.in_feed_title = true;
+            self.feed_title_buf.clear();
+        } else if self.in_entry && name == "author" {
+            self.in_author = true;
+        } else if self.in_entry {
+            handle_entry_attrs(e, &name, &mut self.cur);
+        }
+        self.current_tag = name;
+    }
+
+    fn push_text(&mut self, txt: &str) {
+        if self.in_feed_title {
+            self.feed_title_buf.push_str(txt);
+        } else if self.in_entry {
+            assign_entry_text(&self.current_tag, self.in_author, txt, &mut self.cur);
+        }
+    }
+
+    fn on_end(&mut self, name: &str) {
+        if self.in_feed_title && name == "title" {
+            self.in_feed_title = false;
+            let clean = self.feed_title_buf.trim().to_string();
+            if !clean.is_empty() {
+                self.feed_title = Some(clean);
+            }
+        } else if name == "author" {
+            self.in_author = false;
+        } else if name == "entry" {
+            self.in_entry = false;
+            if let Some(item) =
+                std::mem::take(&mut self.cur).finish(self.feed_title.as_deref().unwrap_or(""))
+            {
+                self.items.push(item);
+            }
+        }
+        self.current_tag.clear();
+    }
+}
+
+fn decode_xml_entity(entity: &str) -> Option<&'static str> {
+    match entity {
+        "amp" => Some("&"),
+        "lt" => Some("<"),
+        "gt" => Some(">"),
+        "quot" => Some("\""),
+        "apos" => Some("'"),
+        _ => None,
+    }
 }
 
 #[derive(Default)]

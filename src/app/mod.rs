@@ -184,21 +184,7 @@ pub fn wire(
         &pending_media,
         &pending_sub_media,
     );
-    shell::wire_shell(ui, &state);
-    video_view::wire_video_view(ui, &state, &video_ui);
-    audio_view::wire_audio_view(ui, &state, &audio_ui);
-    image_view::wire_image_view(ui, &state, &image_ui);
-    document_view::wire_document_view(ui, &state, &document_ui);
-    markdown_view::wire_markdown_view(ui, &state);
-    engine_setup_view::wire_engine_setup_view(ui, &state);
-    library_view::wire_library_view(ui, &state, &library_ui);
-    settings_view::wire_settings_view(ui, &state, &settings_ui);
-    stream_view::wire_stream_view(ui, &state, &stream_ui);
-    convert_view::wire_convert_view(ui, &state, &convert_ui);
-    subtitle_view::wire_subtitle_view(ui, &state, &subtitle_ui);
-    youtube_view::wire_youtube_view(ui, &state, &youtube_ui);
-    input::wire_file_drop(ui, &state);
-    shortcuts::wire_shortcuts(ui, &state);
+    wire_views(ui, &state);
     wire_close_persistence(ui, &state);
 
     if let Some(cli_path) = input::cli_media_arg() {
@@ -209,6 +195,37 @@ pub fn wire(
     AppHandles {
         _sync_timer: sync_timer,
     }
+}
+
+fn wire_views(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
+    let st = state.borrow();
+    let video_ui = Rc::clone(&st.video_ui);
+    let audio_ui = Rc::clone(&st.audio_ui);
+    let image_ui = Rc::clone(&st.image_ui);
+    let document_ui = Rc::clone(&st.document_ui);
+    let settings_ui = Rc::clone(&st.settings_ui);
+    let library_ui = Rc::clone(&st.library_ui);
+    let stream_ui = Rc::clone(&st.stream_ui);
+    let convert_ui = Rc::clone(&st.convert_ui);
+    let subtitle_ui = Rc::clone(&st.subtitle_ui);
+    let youtube_ui = Rc::clone(&st.youtube_ui);
+    drop(st);
+
+    shell::wire_shell(ui, state);
+    video_view::wire_video_view(ui, state, &video_ui);
+    audio_view::wire_audio_view(ui, state, &audio_ui);
+    image_view::wire_image_view(ui, state, &image_ui);
+    document_view::wire_document_view(ui, state, &document_ui);
+    markdown_view::wire_markdown_view(ui, state);
+    engine_setup_view::wire_engine_setup_view(ui, state);
+    library_view::wire_library_view(ui, state, &library_ui);
+    settings_view::wire_settings_view(ui, state, &settings_ui);
+    stream_view::wire_stream_view(ui, state, &stream_ui);
+    convert_view::wire_convert_view(ui, state, &convert_ui);
+    subtitle_view::wire_subtitle_view(ui, state, &subtitle_ui);
+    youtube_view::wire_youtube_view(ui, state, &youtube_ui);
+    input::wire_file_drop(ui, state);
+    shortcuts::wire_shortcuts(ui, state);
 }
 
 fn apply_initial_window_state(ui: &MainWindow, settings: &AppSettings) {

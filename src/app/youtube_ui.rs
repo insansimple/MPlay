@@ -35,6 +35,12 @@ pub enum YoutubeListMode {
     DirectUrl,
 }
 
+pub struct RssRefreshPayload {
+    pub channels: Vec<YoutubeChannelSub>,
+    pub batches: Vec<(String, Vec<YoutubeVideoItem>)>,
+    pub merged: Vec<YoutubeVideoItem>,
+}
+
 pub enum YoutubeUiEvent {
     InitialLoaded {
         channels: Vec<YoutubeChannelSub>,
@@ -59,16 +65,7 @@ pub enum YoutubeUiEvent {
         items: Vec<YoutubeVideoItem>,
     },
     ChannelAdded(Result<(YoutubeChannelSub, Vec<YoutubeVideoItem>), String>),
-    RssRefreshed(
-        Result<
-            (
-                Vec<YoutubeChannelSub>,
-                Vec<(String, Vec<YoutubeVideoItem>)>,
-                Vec<YoutubeVideoItem>,
-            ),
-            String,
-        >,
-    ),
+    RssRefreshed(Result<RssRefreshPayload, String>),
     ThumbReady {
         video_id: String,
         thumb: Option<(u32, u32, Vec<u8>)>,

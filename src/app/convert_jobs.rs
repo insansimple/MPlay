@@ -405,32 +405,6 @@ pub fn file_name(path: &Path) -> String {
         .to_string()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::convert::preset::builtin_presets;
-
-    #[test]
-    fn filters_presets_by_media_kind() {
-        let all = builtin_presets();
-        let vid = allowed_presets_for_kind(MediaKind::Video, &all);
-        assert!(vid.iter().any(|p| p.category == PresetCategory::Video));
-        assert!(vid.iter().any(|p| p.category == PresetCategory::Audio));
-        assert!(vid.iter().all(|p| p.category != PresetCategory::Image));
-
-        let aud = allowed_presets_for_kind(MediaKind::Audio, &all);
-        assert!(!aud.is_empty());
-        assert!(aud.iter().all(|p| p.category == PresetCategory::Audio));
-
-        let img = allowed_presets_for_kind(MediaKind::Image, &all);
-        assert!(!img.is_empty());
-        assert!(img.iter().all(|p| p.category == PresetCategory::Image));
-
-        assert!(allowed_presets_for_kind(MediaKind::Document, &all).is_empty());
-        assert!(allowed_presets_for_kind(MediaKind::Markdown, &all).is_empty());
-    }
-}
-
 pub fn enqueue_paths(
     ui: &MainWindow,
     storage: &Rc<crate::infra::storage::StorageWorker>,
@@ -484,4 +458,30 @@ pub fn enqueue_folder(
         .filter(|p| p.is_file() && classify_path(p).is_convertible())
         .collect();
     enqueue_paths(ui, storage, conv, files);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::convert::preset::builtin_presets;
+
+    #[test]
+    fn filters_presets_by_media_kind() {
+        let all = builtin_presets();
+        let vid = allowed_presets_for_kind(MediaKind::Video, &all);
+        assert!(vid.iter().any(|p| p.category == PresetCategory::Video));
+        assert!(vid.iter().any(|p| p.category == PresetCategory::Audio));
+        assert!(vid.iter().all(|p| p.category != PresetCategory::Image));
+
+        let aud = allowed_presets_for_kind(MediaKind::Audio, &all);
+        assert!(!aud.is_empty());
+        assert!(aud.iter().all(|p| p.category == PresetCategory::Audio));
+
+        let img = allowed_presets_for_kind(MediaKind::Image, &all);
+        assert!(!img.is_empty());
+        assert!(img.iter().all(|p| p.category == PresetCategory::Image));
+
+        assert!(allowed_presets_for_kind(MediaKind::Document, &all).is_empty());
+        assert!(allowed_presets_for_kind(MediaKind::Markdown, &all).is_empty());
+    }
 }

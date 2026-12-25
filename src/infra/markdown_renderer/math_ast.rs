@@ -303,31 +303,7 @@ impl<'a> Parser<'a> {
                     den: Box::new(den),
                 }
             }
-            "sqrt" => {
-                let idx = if self.peek() == Some(&Tok::LBrack) {
-                    self.pos += 1;
-                    let mut idx_items = Vec::new();
-                    while let Some(t) = self.peek() {
-                        if *t == Tok::RBrack {
-                            self.pos += 1;
-                            break;
-                        }
-                        if let Some(n) = self.parse_scripted() {
-                            idx_items.push(n);
-                        } else {
-                            break;
-                        }
-                    }
-                    Some(Box::new(MathNode::Row(idx_items)))
-                } else {
-                    None
-                };
-                let body = self.parse_single_arg();
-                MathNode::Sqrt {
-                    idx,
-                    body: Box::new(body),
-                }
-            }
+            "sqrt" => self.parse_sqrt_cmd(),
             "overline" => MathNode::Accent {
                 kind: AccentKind::Overline,
                 body: Box::new(self.parse_single_arg()),
@@ -366,24 +342,33 @@ impl<'a> Parser<'a> {
             "qquad" => MathNode::Space(22.0),
             "sum" | "prod" | "int" => sym(cmd_glyph(cmd).into(), false, true),
             "lim" | "sup" | "inf" | "max" | "min" => sym(cmd.into(), false, true),
-            other => {
-                let g = cmd_glyph(other);
-                let is_fn = matches!(
-                    other,
-                    "sin"
-                        | "cos"
-                        | "tan"
-                        | "cot"
-                        | "sec"
-                        | "csc"
-                        | "log"
-                        | "ln"
-                        | "exp"
-                        | "det"
-                        | "mod"
-                );
-                sym(g.to_string(), false, is_fn)
+            other => parse_symbol_cmd(other),
+        }
+    }
+
+    fn parse_sqrt_cmd(&mut self) -> MathNode {
+        let idx = if self.peek() == Some(&Tok::LBrack) {
+            self.pos += 1;
+            let mut idx_items = Vec::new();
+            while let Some(t) = self.peek() {
+                if *t == Tok::RBrack {
+                    self.pos += 1;
+                    break;
+                }
+                if let Some(n) = self.parse_scripted() {
+                    idx_items.push(n);
+                } else {
+                    break;
+                }
             }
+            Some(Box::new(MathNode::Row(idx_items)))
+        } else {
+            None
+        };
+        let body = self.parse_single_arg();
+        MathNode::Sqrt {
+            idx,
+            body: Box::new(body),
         }
     }
 
@@ -477,4 +462,13 @@ fn sym(text: String, italic: bool, big_op: bool) -> MathNode {
         italic,
         big_op,
     }
+}
+
+fn parse_symbol_cmd(other: &str) -> MathNode {
+    let g = cmd_glyph(other);
+    let is_fn = matches!(
+        other,
+        "sin" | "cos" | "tan" | "cot" | "sec" | "csc" | "log" | "ln" | "exp" | "det" | "mod"
+    );
+    sym(g.into(), false, is_fn)
 }

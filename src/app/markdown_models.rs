@@ -294,22 +294,12 @@ fn fill_block_content(
         }
         MdBlock::ListItem { .. } => fill_list_row(row, block),
         MdBlock::TableHeader { cells, alignments } | MdBlock::TableRow { cells, alignments } => {
-            row.kind = if matches!(block, MdBlock::TableHeader { .. }) {
-                "table-header".into()
-            } else {
-                "table-row".into()
-            };
-            let cell_vec: Vec<SharedString> = cells.iter().map(|c| c.clone().into()).collect();
-            let align_vec: Vec<i32> = alignments
-                .iter()
-                .map(|a| match a {
-                    TableAlignment::Left => 0,
-                    TableAlignment::Center => 1,
-                    TableAlignment::Right => 2,
-                })
-                .collect();
-            row.cells = ModelRc::from(Rc::new(VecModel::from(cell_vec)));
-            row.table_aligns = ModelRc::from(Rc::new(VecModel::from(align_vec)));
+            fill_table_row(
+                row,
+                matches!(block, MdBlock::TableHeader { .. }),
+                cells,
+                alignments,
+            );
         }
         MdBlock::Image { alt, src, .. } => {
             row.kind = "image".into();
@@ -333,6 +323,30 @@ fn fill_block_content(
             row.text = text.clone().into();
         }
     }
+}
+
+fn fill_table_row(
+    row: &mut MdBlockRow,
+    is_header: bool,
+    cells: &[String],
+    alignments: &[TableAlignment],
+) {
+    row.kind = if is_header {
+        "table-header".into()
+    } else {
+        "table-row".into()
+    };
+    let cell_vec: Vec<SharedString> = cells.iter().map(|c| c.clone().into()).collect();
+    let align_vec: Vec<i32> = alignments
+        .iter()
+        .map(|a| match a {
+            TableAlignment::Left => 0,
+            TableAlignment::Center => 1,
+            TableAlignment::Right => 2,
+        })
+        .collect();
+    row.cells = ModelRc::from(Rc::new(VecModel::from(cell_vec)));
+    row.table_aligns = ModelRc::from(Rc::new(VecModel::from(align_vec)));
 }
 
 fn fill_list_row(row: &mut MdBlockRow, block: &MdBlock) {

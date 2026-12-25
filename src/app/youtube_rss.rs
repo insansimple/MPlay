@@ -20,7 +20,10 @@ use crate::{
 
 use super::{
     AppState, shell,
-    youtube_ui::{YoutubeListMode, YoutubeUiEvent, sync_youtube_data_only, sync_youtube_to_ui},
+    youtube_ui::{
+        RssRefreshPayload, YoutubeListMode, YoutubeUiEvent, sync_youtube_data_only,
+        sync_youtube_to_ui,
+    },
 };
 
 const CHANNEL_PAGE_SIZE: usize = 20;
@@ -258,14 +261,7 @@ fn fetch_sub_feed(
 fn refresh_channels_worker(
     channels: &[YoutubeChannelSub],
     active_cid: Option<&str>,
-) -> Result<
-    (
-        Vec<YoutubeChannelSub>,
-        Vec<(String, Vec<YoutubeVideoItem>)>,
-        Vec<YoutubeVideoItem>,
-    ),
-    String,
-> {
+) -> Result<RssRefreshPayload, String> {
     let client = HttpClient::new().map_err(|e| e.to_string())?;
     let mut updated_channels = Vec::with_capacity(channels.len());
     let mut batches = Vec::with_capacity(channels.len());
@@ -286,7 +282,11 @@ fn refresh_channels_worker(
         updated_channels.push(copy);
     }
     merged.sort_by(|a, b| b.published_label.cmp(&a.published_label));
-    Ok((updated_channels, batches, merged))
+    Ok(RssRefreshPayload {
+        channels: updated_channels,
+        batches,
+        merged,
+    })
 }
 
 /// Memuat video tambahan (>15 batas XML RSS) untuk channel tersimpan via `yt-dlp`.
