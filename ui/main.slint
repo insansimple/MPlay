@@ -17,9 +17,10 @@ import { ConverterData, ConverterView, ConvertAdvancedData, ConvertJobRow } from
 import { RadioTvData, RadioTvView, ChannelRow, EpgRow, StreamDialogMode } from "views/radio_tv.slint";
 import { DocumentData, DocumentViewerView, PdfNavRow, PdfPageRow, PdfTabRow } from "views/document_viewer.slint";
 import { MarkdownData, MarkdownViewerView, MdBlockRow, MdOutlineRow } from "views/markdown_viewer.slint";
+import { YoutubeChannelRow, YoutubeData, YoutubeDownloadRow, YoutubeVideoRow, YoutubeView } from "views/youtube.slint";
 import { SettingsData, SettingsView, ShortcutDocRow } from "views/settings.slint";
 
-export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, DocumentData, EngineRow, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, MarkdownData, MdBlockRow, MdOutlineRow, ModelItemRow, PdfNavRow, PdfPageRow, PdfTabRow, PlaylistSummaryRow, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, Theme, ThemeMode, TickMark, VideoViewState }
+export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, DocumentData, EngineRow, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, MarkdownData, MdBlockRow, MdOutlineRow, ModelItemRow, PdfNavRow, PdfPageRow, PdfTabRow, PlaylistSummaryRow, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, Theme, ThemeMode, TickMark, VideoViewState, YoutubeChannelRow, YoutubeData, YoutubeDownloadRow, YoutubeVideoRow }
 
 export component MainWindow inherits Window {
     title: @tr("MPlay");
@@ -120,6 +121,8 @@ export component MainWindow inherits Window {
     in-out property <[ChannelRow]> stream-channels: [];
     in-out property <[string]> stream-groups: [];
     in-out property <[EpgRow]> epg-entries: [];
+    in-out property <YoutubeData> youtube; in-out property <[YoutubeVideoRow]> yt-videos: [];
+    in-out property <[YoutubeChannelRow]> yt-channels: []; in-out property <[YoutubeDownloadRow]> yt-downloads: [];
     in-out property <ConverterData> converter; in-out property <[ConvertJobRow]> convert-jobs: []; in-out property <[string]> convert-presets: [];
     in-out property <AutoSubtitleData> auto-subtitle; in-out property <[string]> subtitle-model-options: [];
     in-out property <[string]> subtitle-audio-tracks: []; in-out property <[TickMark]> subtitle-ticks: [];
@@ -129,6 +132,7 @@ export component MainWindow inherits Window {
     in-out property <length> sub-video-w: 0px; in-out property <length> sub-video-h: 0px;
     callback stream-action(string); callback stream-tab-selected(int); callback stream-search-changed(string);
     callback stream-group-selected(string); callback stream-row-action(string, int); callback stream-dialog-submit(string, string, string, string, string);
+    callback yt-action(string, string); callback yt-row-action(string, int, string); callback yt-viewport-changed(length, length);
     callback convert-action(string); callback convert-preset-selected(string); callback convert-conflict-selected(string);
     callback convert-row-action(string, int); callback convert-row-preset-selected(int, string); callback convert-advanced-changed(string, string);
     callback subtitle-action(string); callback subtitle-config-changed(string, string); callback subtitle-model-action(string, string);
@@ -207,6 +211,7 @@ export component MainWindow inherits Window {
                         : root.active-page == AppPage.library ? @tr("Pustaka")
                         : root.active-page == AppPage.image-viewer ? (root.image-meta.file-name != "" ? root.image-meta.file-name : @tr("Penampil Gambar"))
                         : root.active-page == AppPage.radio-tv ? @tr("Radio & TV")
+                        : root.active-page == AppPage.youtube ? @tr("YouTube")
                         : root.active-page == AppPage.converter ? @tr("Konverter")
                         : root.active-page == AppPage.auto-subtitle ? @tr("Subtitle Studio")
                         : root.active-page == AppPage.document-viewer ? (root.document.file-name != "" ? root.document.file-name : @tr("Penampil PDF"))
@@ -258,36 +263,19 @@ export component MainWindow inherits Window {
                             : Theme.bg);
 
                     if root.active-page == AppPage.now-playing && root.is-audio-mode: NowPlayingAudioView {
-                        width: 100%;
-                        height: 100%;
-                        view-state: root.video-view-state;
-                        media-title: root.active-media-title;
-                        artist-text: root.audio-artist-text;
-                        album-text: root.audio-album-text;
-                        tech-text: root.audio-tech-text;
-                        error-detail: root.error-detail;
-                        has-cover: root.audio-has-cover;
-                        cover-image: root.audio-cover-image;
-                        queue-items: root.queue-items;
-                        shuffle-enabled: root.shuffle-enabled;
-                        repeat-label: root.repeat-label;
-                        eq-enabled: root.eq-enabled;
-                        active-preset: root.active-preset;
-                        eq-bands: root.eq-bands;
-                        open-media-clicked => { root.open-media-clicked(); }
-                        retry-clicked => { root.retry-media-clicked(); }
-                        add-files-clicked => { root.queue-add-files-clicked(); }
-                        save-playlist-clicked => { root.queue-save-playlist-clicked(); }
-                        clear-queue-clicked => { root.queue-clear-clicked(); }
-                        toggle-shuffle => { root.queue-toggle-shuffle(); }
-                        cycle-repeat => { root.queue-cycle-repeat(); }
-                        play-queue-row(i) => { root.queue-play-row(i); }
-                        move-queue-up(i) => { root.queue-move-up(i); }
-                        move-queue-down(i) => { root.queue-move-down(i); }
-                        remove-queue-row(i) => { root.queue-remove-row(i); }
-                        toggle-eq-enabled => { root.eq-toggle-enabled(); }
-                        eq-preset-selected(p) => { root.eq-preset-selected(p); }
-                        eq-band-changed(i, v) => { root.eq-band-changed(i, v); }
+                        width: 100%; height: 100%; view-state: root.video-view-state;
+                        media-title: root.active-media-title; artist-text: root.audio-artist-text;
+                        album-text: root.audio-album-text; tech-text: root.audio-tech-text;
+                        error-detail: root.error-detail; has-cover: root.audio-has-cover; cover-image: root.audio-cover-image;
+                        queue-items: root.queue-items; shuffle-enabled: root.shuffle-enabled; repeat-label: root.repeat-label;
+                        eq-enabled: root.eq-enabled; active-preset: root.active-preset; eq-bands: root.eq-bands;
+                        open-media-clicked => { root.open-media-clicked(); } retry-clicked => { root.retry-media-clicked(); }
+                        add-files-clicked => { root.queue-add-files-clicked(); } save-playlist-clicked => { root.queue-save-playlist-clicked(); }
+                        clear-queue-clicked => { root.queue-clear-clicked(); } toggle-shuffle => { root.queue-toggle-shuffle(); }
+                        cycle-repeat => { root.queue-cycle-repeat(); } play-queue-row(i) => { root.queue-play-row(i); }
+                        move-queue-up(i) => { root.queue-move-up(i); } move-queue-down(i) => { root.queue-move-down(i); }
+                        remove-queue-row(i) => { root.queue-remove-row(i); } toggle-eq-enabled => { root.eq-toggle-enabled(); }
+                        eq-preset-selected(p) => { root.eq-preset-selected(p); } eq-band-changed(i, v) => { root.eq-band-changed(i, v); }
                         eq-reset-clicked => { root.eq-reset-clicked(); }
                     }
 
@@ -382,6 +370,14 @@ export component MainWindow inherits Window {
                         dialog-submit(n, u, k, g, ua) => { root.stream-dialog-submit(n, u, k, g, ua); }
                     }
 
+                    if root.active-page == AppPage.youtube: YoutubeView {
+                        width: 100%; height: 100%; data <=> root.youtube;
+                        videos: root.yt-videos; channels: root.yt-channels; downloads: root.yt-downloads;
+                        action(a, p) => { root.yt-action(a, p); }
+                        row-action(a, idx, p) => { root.yt-row-action(a, idx, p); }
+                        list-viewport-changed(y, h) => { root.yt-viewport-changed(y, h); }
+                    }
+
                     if root.active-page == AppPage.converter: ConverterView {
                         data <=> root.converter; jobs: root.convert-jobs; presets: root.convert-presets;
                         action(a) => { root.convert-action(a); }
@@ -427,7 +423,7 @@ export component MainWindow inherits Window {
                     }
                     if root.active-page != AppPage.now-playing && root.active-page != AppPage.auto-subtitle && root.pip-enabled && !root.pip-dismissed && root.video-surface-active && !root.is-audio-mode: PipOverlay {
                         z: 90; container-w: parent.width; container-h: parent.height;
-                        title: root.active-media-title; playing: root.playing; frame-image: root.pip-frame-image;
+                        title: root.active-media-title; playing: root.playing; loading: root.video-view-state == VideoViewState.loading; frame-image: root.pip-frame-image;
                         toggle-play-clicked => { root.toggle-play-clicked(); }
                         open-player-clicked => { root.page-selected(AppPage.now-playing); }
                         dismiss-clicked => { root.pip-dismissed = true; }
@@ -441,7 +437,7 @@ export component MainWindow inherits Window {
                 has-playback-media: root.has-playback-media; is-audio-mode: root.is-audio-mode;
                 pip-enabled: root.pip-enabled; pip-dismissed: root.pip-dismissed;
                 active-media-title: root.active-media-title;
-                playing: root.playing; muted: root.muted; volume: root.volume;
+                playing: root.playing; loading: root.video-view-state == VideoViewState.loading; muted: root.muted; volume: root.volume;
                 time-text: root.time-text; speed-text: root.speed-text;
                 progress: root.progress; hover-time-text: root.hover-time-text;
                 settings-open: root.settings-open; status-text: root.status-text;

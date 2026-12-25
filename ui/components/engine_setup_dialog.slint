@@ -1,4 +1,4 @@
-// Dialog unduh awal & pengelolaan komponen engine runtime (libmpv, FFmpeg/FFprobe, Whisper CLI).
+// Dialog unduh awal & pengelolaan komponen engine runtime (libmpv, FFmpeg/FFprobe, Whisper CLI, yt-dlp).
 import { ProgressIndicator } from "std-widgets.slint";
 import { IconSet } from "@lucide";
 import { ActionButton } from "action_button.slint";
@@ -39,7 +39,7 @@ export component EngineSetupDialog inherits Rectangle {
 
     Rectangle {
         width: min(parent.width - Theme.space-l, 760px);
-        height: min(parent.height - Theme.space-l, 520px);
+        height: min(parent.height - Theme.space-l, 580px);
         clip: true;
         background: Theme.surface;
         border-width: Theme.border-width;

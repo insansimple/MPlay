@@ -1,0 +1,335 @@
+// Panel samping kiri tab YouTube: langganan channel RSS lokal & antrean unduhan video/audio.
+import { LineEdit, ListView, ProgressIndicator } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { AppIcon } from "icons.slint";
+import { Theme } from "../theme.slint";
+
+export struct YoutubeChannelRow {
+    channel-id: string,
+    name: string,
+    feed-info: string,
+    active: bool,
+}
+
+export struct YoutubeDownloadRow {
+    id: string,
+    title: string,
+    format-label: string,
+    status-label: string,
+    progress: float,
+    busy: bool,
+    completed: bool,
+    failed: bool,
+}
+
+export component YoutubeSidebar inherits Rectangle {
+    in property <[YoutubeChannelRow]> channels: [];
+    in property <[YoutubeDownloadRow]> downloads: [];
+    in property <string> active-channel-id: "";
+    in property <bool> adding-channel: false;
+    in-out property <string> add-channel-text: "";
+    in property <bool> add-channel-busy: false;
+    callback action(string, string);
+
+    width: 252px;
+    background: Theme.surface;
+
+    VerticalLayout {
+        // Header Langganan RSS
+        Rectangle {
+            z: 15;
+            height: Theme.toolbar-height;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-s;
+                padding-top: Theme.space-s;
+                padding-bottom: Theme.space-s;
+                spacing: Theme.space-xs;
+
+                AppIcon {
+                    icon: IconSet.Rss;
+                    size: Theme.icon-s;
+                    stroke: Theme.accent;
+                    y: (parent.height - self.height) / 2;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: @tr("Langganan RSS");
+                    color: Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-body;
+                    font-weight: Theme.weight-semibold;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                IconButton {
+                    icon: IconSet.Plus;
+                    label: @tr("Tambah channel RSS");
+                    active: root.adding-channel;
+                    clicked => { root.action("toggle-add-channel", ""); }
+                }
+                IconButton {
+                    icon: IconSet.RefreshCw;
+                    label: @tr("Segarkan semua feed RSS");
+                    clicked => { root.action("refresh-rss", ""); }
+                }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        if root.adding-channel: Rectangle {
+            background: Theme.bg;
+            height: add-box.preferred-height;
+
+            add-box := VerticalLayout {
+                padding: Theme.space-s;
+                spacing: Theme.space-xs;
+
+                LineEdit {
+                    height: Theme.control-height;
+                    text <=> root.add-channel-text;
+                    placeholder-text: @tr("URL channel, @handle, atau video...");
+                    accepted(t) => { root.action("submit-channel", t); }
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-xs;
+                    ActionButton {
+                        horizontal-stretch: 1;
+                        label: root.add-channel-busy ? @tr("Mencari...") : @tr("Ikuti");
+                        primary: true;
+                        enabled: !root.add-channel-busy && root.add-channel-text != "";
+                        clicked => { root.action("submit-channel", root.add-channel-text); }
+                    }
+                    ActionButton {
+                        label: @tr("Batal");
+                        quiet: true;
+                        enabled: !root.add-channel-busy;
+                        clicked => { root.action("toggle-add-channel", ""); }
+                    }
+                }
+            }
+        }
+        if root.adding-channel: Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        // Tombol Semua Feed RSS
+        Rectangle {
+            height: 34px;
+            background: root.active-channel-id == "" ? Theme.selected-bg
+                : all-touch.pressed ? Theme.pressed-tint
+                : all-touch.has-hover ? Theme.hover-tint : transparent;
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-sm;
+                spacing: Theme.space-s;
+                Text {
+                    horizontal-stretch: 1;
+                    text: @tr("Semua Feed RSS");
+                    color: root.active-channel-id == "" ? Theme.accent : Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-body;
+                    font-weight: root.active-channel-id == "" ? Theme.weight-semibold : Theme.weight-regular;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.channels.length;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                }
+            }
+            all-touch := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.action("select-channel", ""); }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        // Daftar channel favorit lokal
+        if root.channels.length == 0: Rectangle {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: center;
+                padding: Theme.space-m;
+                spacing: Theme.space-xs;
+                Text {
+                    text: @tr("Belum ada channel favorit.");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        if root.channels.length > 0: ListView {
+            vertical-stretch: 1;
+            for ch in root.channels: Rectangle {
+                height: 44px;
+                background: ch.active ? Theme.selected-bg
+                    : ch-touch.pressed ? Theme.pressed-tint
+                    : ch-touch.has-hover ? Theme.hover-tint : transparent;
+
+                ch-touch := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.action("select-channel", ch.channel-id); }
+                }
+
+                HorizontalLayout {
+                    padding-left: Theme.space-sm;
+                    padding-right: Theme.space-xs;
+                    spacing: Theme.space-xs;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text {
+                            text: ch.name;
+                            color: ch.active ? Theme.accent : Theme.text;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-body;
+                            font-weight: ch.active ? Theme.weight-semibold : Theme.weight-medium;
+                            overflow: elide;
+                        }
+                        if ch.feed-info != "": Text {
+                            text: ch.feed-info;
+                            color: Theme.text-muted;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-caption;
+                            overflow: elide;
+                        }
+                    }
+                    IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: IconSet.X;
+                        label: @tr("Berhenti ikuti");
+                        clicked => { root.action("unfollow-channel", ch.channel-id); }
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        // Bagian Antrean Unduhan Video / Audio
+        Rectangle {
+            z: 10;
+            height: 36px;
+            background: Theme.chrome;
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-s;
+                spacing: Theme.space-xs;
+                AppIcon {
+                    icon: IconSet.Download;
+                    size: Theme.icon-s;
+                    stroke: Theme.secondary;
+                    y: (parent.height - self.height) / 2;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: @tr("Unduhan Lokal");
+                    color: Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-body;
+                    font-weight: Theme.weight-semibold;
+                    vertical-alignment: center;
+                }
+                IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: IconSet.FolderOpen;
+                    label: @tr("Buka folder unduhan");
+                    tooltip-placement: TooltipPlacement.top;
+                    clicked => { root.action("open-download-dir", ""); }
+                }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        Rectangle {
+            height: root.downloads.length == 0 ? 52px : 176px;
+            background: Theme.bg;
+
+            if root.downloads.length == 0: Text {
+                text: @tr("Belum ada unduhan video/audio.");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            if root.downloads.length > 0: ListView {
+                width: 100%;
+                height: 100%;
+                for dl in root.downloads: Rectangle {
+                    height: dl.busy ? 58px : 46px;
+                    border-width: Theme.border-width;
+                    border-color: Theme.line;
+                    background: Theme.surface;
+
+                    VerticalLayout {
+                        padding-left: Theme.space-s;
+                        padding-right: Theme.space-xs;
+                        padding-top: Theme.space-xs;
+                        padding-bottom: Theme.space-xs;
+                        spacing: Theme.space-xs;
+
+                        HorizontalLayout {
+                            spacing: Theme.space-xs;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                Text {
+                                    text: dl.title;
+                                    color: Theme.text;
+                                    font-family: Theme.font-sans;
+                                    font-size: Theme.font-caption;
+                                    font-weight: Theme.weight-medium;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: dl.format-label + "  " + dl.status-label;
+                                    color: dl.failed ? Theme.status-error
+                                        : dl.completed ? Theme.status-ok : Theme.text-muted;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.font-caption;
+                                    overflow: elide;
+                                }
+                            }
+                            if dl.busy: IconButton {
+                                icon: IconSet.X;
+                                label: @tr("Batalkan unduhan");
+                                tooltip-placement: TooltipPlacement.top;
+                                clicked => { root.action("cancel-download", dl.id); }
+                            }
+                            if dl.completed: IconButton {
+                                icon: IconSet.FolderOpen;
+                                label: @tr("Tampilkan di folder");
+                                tooltip-placement: TooltipPlacement.top;
+                                clicked => { root.action("reveal-download", dl.id); }
+                            }
+                            if !dl.busy: IconButton {
+                                icon: IconSet.Trash2;
+                                label: @tr("Hapus dari daftar");
+                                tooltip-placement: TooltipPlacement.top;
+                                clicked => { root.action("dismiss-download", dl.id); }
+                            }
+                        }
+
+                        if dl.busy: ProgressIndicator {
+                            indeterminate: dl.progress <= 0.0;
+                            progress: dl.progress;
+                            height: Theme.seek-track-height;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -2,6 +2,17 @@
 
 Seluruh perubahan penting pada **MPlay** dicatat pada berkas ini.
 
+## [1.2.0] - 2026-12-25
+
+### Ditambahkan
+- **Tab YouTube Explorer (`YouTube`)**: penjelajah YouTube native Slint (*Dek Studio Matte*) + sidecar `yt-dlp` + pemutar `libmpv2` tanpa `wry`, lengkap dengan pencarian bertahap (*lazy pagination*), pembacaan metadata URL/playlist, pemilih kualitas (`Otomatis 1080p` s.d. `360p` dan `Audio saja`), putar video **Mini PiP langsung di tab `YouTube`**, mode **Audio-Only** di bar transport bawah, unduhan **Video MP4 / Audio M4A / Audio MP3** ke folder lokal, langganan channel favorit lokal via Atom **RSS** (`youtube_channels` & `youtube_feed_cache` pada migrasi SQLite `v4`) dengan *lazy loading* >15 video, serta *viewport lazy loading* thumbnail paralel 4 worker + dekode PNG/WebP/JPEG RGBA8.
+- **Katalog Engine `yt-dlp` di Pengaturan**: penambahan `EngineKind::YtDlp` di `Unduh Awal & Komponen Engine Runtime` (unduh otomatis terverifikasi SHA-256, pilih manual, serta tombol update mandiri) dan status diagnostik di `Pengaturan`.
+- **Integrasi Klik Kanan `Open With` Windows**: asosiasi registry per-pengguna (`HKCU\Software\Classes`) untuk seluruh ekstensi media/dokumen yang didukung pada installer Inno Setup (`mplay_setup.iss`) sekaligus tombol **`Daftarkan ke Open With`** di tab `Pengaturan` (`win_open_with.rs`).
+
+### Diperbaiki
+- **Indikator Loading Stream & Thumbnail**: overlay loading di `PipOverlay`, rel atas `MiniPlayer`, status tab `YouTube`, serta perbaikan fallback/dekode thumbnail YouTube agar tampil menyeluruh.
+- **Fullscreen dari Mode Maximize Windows**: melepas `WS_MAXIMIZE` sementara saat transisi ke `Fullscreen::Borderless` dan memulihkannya saat keluar fullscreen agar taskbar Windows tidak menimpa bagian bawah video.
+
 ## [1.1.0] - 2026-12-25
 
 ### Ditambahkan

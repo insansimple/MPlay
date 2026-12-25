@@ -29,3 +29,5 @@ pub mod stream_sync;
 pub mod waveform;
 #[allow(dead_code)]
 pub mod whisper;
+pub mod win_open_with;
+pub mod youtube;

@@ -43,6 +43,7 @@ pub enum ActivePageKind {
     Library,
     ImageViewer,
     RadioTv,
+    Youtube,
     Converter,
     AutoSubtitle,
     DocumentViewer,

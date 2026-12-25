@@ -23,6 +23,9 @@ export struct SettingsData {
     mpv-status: string,
     ffmpeg-status: string,
     whisper-status: string,
+    ytdlp-status: string,
+    open-with-status: string,
+    open-with-registered: bool,
     data-dir: string,
 }
 
@@ -423,6 +426,8 @@ export component SettingsView inherits Rectangle {
                     { k: @tr("Engine libmpv"), v: root.data.mpv-status },
                     { k: @tr("FFmpeg & FFprobe"), v: root.data.ffmpeg-status },
                     { k: @tr("Engine Whisper"), v: root.data.whisper-status },
+                    { k: @tr("Engine yt-dlp"), v: root.data.ytdlp-status },
+                    { k: @tr("Menu Open With"), v: root.data.open-with-status },
                     { k: @tr("Folder data & log"), v: root.data.data-dir },
                 ]: HorizontalLayout {
                     spacing: Theme.space-s;
@@ -453,6 +458,13 @@ export component SettingsView inherits Rectangle {
                         has-icon: true;
                         primary: true;
                         clicked => { root.action("open-engine-setup", ""); }
+                    }
+                    ActionButton {
+                        label: root.data.open-with-registered ? @tr("Perbarui Open With") : @tr("Daftarkan ke Open With");
+                        icon: IconSet.Check;
+                        has-icon: true;
+                        secondary: !root.data.open-with-registered;
+                        clicked => { root.action("register-open-with", ""); }
                     }
                     ActionButton {
                         label: @tr("Buka folder data");

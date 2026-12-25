@@ -1,4 +1,5 @@
 // Overlay video mini mengambang (Picture-in-Picture) saat berpindah ke tab lain.
+import { ProgressIndicator } from "std-widgets.slint";
 import { IconSet } from "@lucide";
 import { IconButton, TooltipPlacement } from "icon_button.slint";
 import { AppIcon } from "icons.slint";
@@ -9,6 +10,7 @@ export component PipOverlay inherits Rectangle {
     in property <length> container-h: 600px;
     in property <string> title: "";
     in property <bool> playing: false;
+    in property <bool> loading: false;
     in property <image> frame-image;
 
     callback toggle-play-clicked;
@@ -117,6 +119,29 @@ export component PipOverlay inherits Rectangle {
                 height: 100%;
                 source: root.frame-image;
                 image-fit: contain;
+            }
+
+            if root.loading: Rectangle {
+                background: Theme.osd-bg;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: Theme.space-s;
+                    HorizontalLayout {
+                        alignment: center;
+                        ProgressIndicator {
+                            indeterminate: true;
+                            width: 136px;
+                            height: Theme.seek-track-height;
+                        }
+                    }
+                    Text {
+                        text: @tr("Memuat stream video...");
+                        color: Theme.osd-text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                        horizontal-alignment: center;
+                    }
+                }
             }
 
             TouchArea {

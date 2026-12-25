@@ -15,7 +15,7 @@ use slint::{
     ComponentHandle, TimerMode,
     winit_030::{
         WinitWindowAccessor,
-        winit::window::{Theme as WinitTheme, WindowLevel},
+        winit::window::{Fullscreen, Theme as WinitTheme, WindowLevel},
     },
 };
 
@@ -34,6 +34,7 @@ pub use video_settings::VideoUiState;
 
 const OSD_AUTO_HIDE_MS: u64 = 2_500;
 const RESUME_MIN_POS_MS: i64 = 2_000;
+const FS_MAXIMIZE_SETTLE_MS: u64 = 30;
 
 pub fn wire_video_view(
     ui: &MainWindow,
@@ -48,16 +49,72 @@ pub fn wire_video_view(
 }
 
 pub fn toggle_fullscreen(ui: &MainWindow, video: &Rc<RefCell<VideoUiState>>) {
-    let next = !ui.window().is_fullscreen();
-    ui.window().set_fullscreen(next);
-    ui.set_is_fullscreen(next);
-    ui.set_osd_visible(true);
+    let currently_fs = ui.get_is_fullscreen() || ui.window().is_fullscreen();
+    let next = !currently_fs;
+    video.borrow().fs_transition_timer.stop();
+
     if next {
+        let was_max = ui.window().is_maximized() || ui.get_is_maximized();
+        video.borrow_mut().was_maximized_before_fs = was_max;
+        ui.set_is_fullscreen(true);
+        ui.set_osd_visible(true);
         restart_osd_timer(ui, video);
+
+        if was_max {
+            // Lepas status WS_MAXIMIZE terlebih dulu agar winit Borderless Fullscreen menutupi taskbar Windows.
+            ui.window().set_maximized(false);
+            ui.set_is_maximized(false);
+            let weak = ui.as_weak();
+            video.borrow().fs_transition_timer.start(
+                TimerMode::SingleShot,
+                Duration::from_millis(FS_MAXIMIZE_SETTLE_MS),
+                move || {
+                    if let Some(win) = weak.upgrade()
+                        && win.get_is_fullscreen()
+                    {
+                        apply_borderless_fullscreen(&win, true);
+                    }
+                },
+            );
+        } else {
+            apply_borderless_fullscreen(ui, true);
+        }
     } else {
         video.borrow().osd_timer.stop();
+        apply_borderless_fullscreen(ui, false);
+        ui.set_is_fullscreen(false);
+        ui.set_osd_visible(true);
+
+        let restore_max = std::mem::take(&mut video.borrow_mut().was_maximized_before_fs);
+        if restore_max {
+            let weak = ui.as_weak();
+            video.borrow().fs_transition_timer.start(
+                TimerMode::SingleShot,
+                Duration::from_millis(FS_MAXIMIZE_SETTLE_MS),
+                move || {
+                    if let Some(win) = weak.upgrade()
+                        && !win.get_is_fullscreen()
+                    {
+                        win.window().set_maximized(true);
+                        win.set_is_maximized(true);
+                        win.window().request_redraw();
+                    }
+                },
+            );
+        }
     }
-    // Meminta redraw segera agar mitigasi transisi frame klasik Win32 (winit-0.30.13) bersih.
+    ui.window().request_redraw();
+}
+
+fn apply_borderless_fullscreen(ui: &MainWindow, enable: bool) {
+    ui.window().set_fullscreen(enable);
+    ui.window().with_winit_window(|w| {
+        if enable {
+            w.set_fullscreen(Some(Fullscreen::Borderless(w.current_monitor())));
+        } else {
+            w.set_fullscreen(None);
+        }
+    });
     ui.window().request_redraw();
 }
 

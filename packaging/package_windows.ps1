@@ -1,7 +1,7 @@
 # Skrip packaging rilis Windows x64 untuk MPlay (Plan 20+).
 # Secara default tidak membundel model Whisper (*.bin) atau sidecar besar kecuali `-IncludeSidecars`.
 param(
-    [string]$Version = "1.1.0",
+    [string]$Version = "1.2.0",
     [switch]$IncludeSidecars,
     [switch]$SkipBuild
 )

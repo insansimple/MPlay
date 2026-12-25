@@ -13,6 +13,7 @@ export component BottomChrome inherits VerticalLayout {
     in property <bool> pip-dismissed: false;
     in property <string> active-media-title: "";
     in property <bool> playing: false;
+    in property <bool> loading: false;
     in property <bool> muted: false;
     in property <int> volume: 80;
     in property <string> time-text: "00:00:00 / 00:00:00";
@@ -53,6 +54,7 @@ export component BottomChrome inherits VerticalLayout {
         pip-dismissed: root.pip-dismissed;
         media-title: root.has-playback-media ? root.active-media-title : "";
         playing: root.playing;
+        loading: root.loading;
         muted: root.muted;
         volume: root.volume;
         time-text: root.time-text;

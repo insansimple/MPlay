@@ -3,8 +3,7 @@
 use std::{
     cell::RefCell,
     fs,
-    path::{Path, PathBuf},
-    process::Command,
+    path::PathBuf,
     rc::Rc,
     sync::{Arc, Mutex},
     thread,
@@ -14,18 +13,18 @@ use slint::ComponentHandle;
 
 use crate::{
     domain::playback::{HwDecMode, PlaybackCommand, PlaybackEngine},
-    infra::{ffmpeg::locate_ffmpeg_paths, whisper::locate_whisper_cli},
+    infra::win_open_with::register_open_with_current_exe,
     ui::{MainWindow, SettingsData, StatusTone},
 };
 
-use super::{AppState, shell};
-
-pub struct DiagnosticsSnapshot {
-    pub cache_bytes: u64,
-    pub mpv_status: String,
-    pub ffmpeg_status: String,
-    pub whisper_status: String,
-}
+pub use super::settings_diag::format_bytes;
+use super::{
+    AppState,
+    settings_diag::{
+        DiagnosticsSnapshot, dir_size_bytes, open_data_folder, probe_diagnostics_async,
+    },
+    shell,
+};
 
 type DirPickSlot = Arc<Mutex<Option<(String, Option<PathBuf>)>>>;
 
@@ -80,32 +79,7 @@ pub fn refresh_diagnostics_async(state: &Rc<RefCell<AppState>>) {
         (cache, ff, slot, mpv_ok)
     };
 
-    thread::spawn(move || {
-        let cache_bytes = dir_size_bytes(&cache_dir);
-        let mpv_status = if mpv_available {
-            "Aktif (libmpv2 OpenGL)".to_string()
-        } else if let Some(p) = crate::infra::mpv::locate_libmpv_dll() {
-            format!("Tersedia ({})", p.display())
-        } else {
-            "Belum tersedia (klik Unduh / Kelola Engine di bawah)".to_string()
-        };
-        let ffmpeg_status = match locate_ffmpeg_paths(ffmpeg_dir.as_deref()) {
-            Ok(p) => format!("Tersedia ({})", p.ffmpeg.display()),
-            Err(e) => e.to_string(),
-        };
-        let whisper_status = match locate_whisper_cli() {
-            Some(p) => format!("CPU / sidecar siap ({})", p.display()),
-            None => "whisper-cli.exe belum tersedia di vendor/whisper/Release".to_string(),
-        };
-        if let Ok(mut g) = slot.lock() {
-            *g = Some(DiagnosticsSnapshot {
-                cache_bytes,
-                mpv_status,
-                ffmpeg_status,
-                whisper_status,
-            });
-        }
-    });
+    probe_diagnostics_async(cache_dir, ffmpeg_dir, slot, mpv_available);
 }
 
 pub fn drain_settings_updates(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
@@ -128,6 +102,9 @@ pub fn drain_settings_updates(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
         s.mpv_status = d.mpv_status.into();
         s.ffmpeg_status = d.ffmpeg_status.into();
         s.whisper_status = d.whisper_status.into();
+        s.ytdlp_status = d.ytdlp_status.into();
+        s.open_with_registered = d.open_with_registered;
+        s.open_with_status = d.open_with_status.into();
         win.set_app_settings(s);
     }
 
@@ -172,6 +149,13 @@ fn handle_settings_action(win: &MainWindow, state: &Rc<RefCell<AppState>>, act: 
         "set-lang" => apply_language_setting(win, state, param),
         "open-data-dir" => open_data_folder(win, state),
         "open-engine-setup" => super::engine_setup_view::open_dialog(win, state),
+        "register-open-with" => match register_open_with_current_exe() {
+            Ok(msg) => {
+                shell::set_status(win, &msg, StatusTone::Ok);
+                refresh_diagnostics_async(state);
+            }
+            Err(err) => shell::set_status(win, &err, StatusTone::Error),
+        },
         "refresh" => refresh_diagnostics_async(state),
         _ => {}
     }
@@ -342,24 +326,6 @@ fn apply_language_setting(win: &MainWindow, state: &Rc<RefCell<AppState>>, code:
     shell::set_status(win, msg, StatusTone::Info);
 }
 
-fn open_data_folder(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
-    let dir = state.borrow().paths.data_dir.clone();
-    let res = if cfg!(windows) {
-        Command::new("explorer").arg(&dir).spawn()
-    } else if cfg!(target_os = "macos") {
-        Command::new("open").arg(&dir).spawn()
-    } else {
-        Command::new("xdg-open").arg(&dir).spawn()
-    };
-    if let Err(err) = res {
-        shell::set_status(
-            win,
-            &format!("Gagal membuka folder data: {err}"),
-            StatusTone::Warn,
-        );
-    }
-}
-
 pub fn sync_settings_to_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let prev = win.get_app_settings();
     let st = state.borrow();
@@ -405,24 +371,23 @@ pub fn sync_settings_to_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
         },
         pip_enabled: s.pip_enabled,
         app_version: format!("v{}", env!("CARGO_PKG_VERSION")).into(),
-        mpv_status: if prev.mpv_status.is_empty() {
-            "Memeriksa...".into()
-        } else {
-            prev.mpv_status
-        },
-        ffmpeg_status: if prev.ffmpeg_status.is_empty() {
-            "Memeriksa...".into()
-        } else {
-            prev.ffmpeg_status
-        },
-        whisper_status: if prev.whisper_status.is_empty() {
-            "Memeriksa...".into()
-        } else {
-            prev.whisper_status
-        },
+        mpv_status: keep_or_probe(prev.mpv_status),
+        ffmpeg_status: keep_or_probe(prev.ffmpeg_status),
+        whisper_status: keep_or_probe(prev.whisper_status),
+        ytdlp_status: keep_or_probe(prev.ytdlp_status),
+        open_with_status: keep_or_probe(prev.open_with_status),
+        open_with_registered: prev.open_with_registered,
         data_dir: paths.data_dir.to_string_lossy().into_owned().into(),
     });
     win.set_pip_enabled(s.pip_enabled);
+}
+
+fn keep_or_probe(val: slint::SharedString) -> slint::SharedString {
+    if val.is_empty() {
+        "Memeriksa...".into()
+    } else {
+        val
+    }
 }
 
 #[must_use]
@@ -432,35 +397,6 @@ pub fn parse_hwdec_mode(raw: &str) -> HwDecMode {
         "no" => HwDecMode::Off,
         _ => HwDecMode::AutoSafe,
     }
-}
-
-#[must_use]
-pub fn format_bytes(bytes: u64) -> String {
-    if bytes < 1024 {
-        format!("{bytes} B")
-    } else if bytes < 1024 * 1024 {
-        format!("{:.1} KB", bytes as f64 / 1024.0)
-    } else if bytes < 1024 * 1024 * 1024 {
-        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
-    } else {
-        format!("{:.2} GB", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
-    }
-}
-
-fn dir_size_bytes(path: &Path) -> u64 {
-    let Ok(rd) = fs::read_dir(path) else {
-        return 0;
-    };
-    let mut sum = 0u64;
-    for entry in rd.flatten() {
-        let p = entry.path();
-        if p.is_dir() {
-            sum = sum.saturating_add(dir_size_bytes(&p));
-        } else if let Ok(meta) = entry.metadata() {
-            sum = sum.saturating_add(meta.len());
-        }
-    }
-    sum
 }
 
 #[cfg(test)]

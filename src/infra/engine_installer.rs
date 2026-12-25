@@ -1,5 +1,5 @@
 //! Pengunduh awal, verifikasi SHA-256, ekstraksi arsip, dan import manual sidecar runtime
-//! (`libmpv-2.dll`, `ffmpeg`/`ffprobe`, `whisper-cli` + DLL) tanpa membundel file model Whisper.
+//! (`libmpv-2.dll`, `ffmpeg`/`ffprobe`, `whisper-cli` + DLL, `yt-dlp`) tanpa membundel file model Whisper.
 
 use std::{
     fs::{self, File, OpenOptions},
@@ -25,6 +25,7 @@ use super::{
     model_manager,
     mpv::{self, locate_libmpv_dll},
     whisper::{self, locate_whisper_cli},
+    youtube::{self, locate_ytdlp_binary},
 };
 
 const DOWNLOAD_TIMEOUT_SECS: u64 = 900;
@@ -37,6 +38,7 @@ pub fn register_managed_bin_dirs(bin_dir: &Path) {
     mpv::set_managed_mpv_dir(bin_dir.join(EngineKind::LibMpv.subdir_name()));
     ffmpeg::set_managed_ffmpeg_dir(bin_dir.join(EngineKind::Ffmpeg.subdir_name()));
     whisper::set_managed_whisper_dir(bin_dir.join(EngineKind::WhisperCli.subdir_name()));
+    youtube::set_managed_ytdlp_dir(bin_dir.join(EngineKind::YtDlp.subdir_name()));
 }
 
 #[must_use]
@@ -54,6 +56,10 @@ pub fn detect_engine_status(
             Err(_) => EngineInstallStatus::Missing,
         },
         EngineKind::WhisperCli => match locate_whisper_cli() {
+            Some(p) => EngineInstallStatus::Available(p.display().to_string()),
+            None => EngineInstallStatus::Missing,
+        },
+        EngineKind::YtDlp => match locate_ytdlp_binary() {
             Some(p) => EngineInstallStatus::Available(p.display().to_string()),
             None => EngineInstallStatus::Missing,
         },
@@ -78,13 +84,10 @@ pub fn download_and_install_engine(
     let archive_path = target_dir.join(spec.archive_name);
     let part_path = target_dir.join(format!("{}.part", spec.archive_name));
     download_archive(spec, &part_path, &cancel, &mut on_stage)?;
-    if archive_path.exists() {
-        let _ = fs::remove_file(&archive_path);
-    }
-    fs::rename(&part_path, &archive_path).map_err(|e| EngineSetupError::Io(e.to_string()))?;
 
+    // Verifikasi SHA-256 pada berkas .part sebelum mengganti biner yang sudah terpasang.
     on_stage(EngineInstallStatus::Verifying);
-    if let Err(err) = model_manager::verify_sha256_or_remove(&archive_path, spec.sha256) {
+    if let Err(err) = model_manager::verify_sha256_or_remove(&part_path, spec.sha256) {
         return Err(match err {
             model_manager::ModelError::ChecksumMismatch { expected, actual } => {
                 EngineSetupError::ChecksumMismatch { expected, actual }
@@ -93,13 +96,27 @@ pub fn download_and_install_engine(
         });
     }
 
-    on_stage(EngineInstallStatus::Extracting);
-    let installed_main = extract_engine_files(kind, &archive_path, &target_dir)?;
-    let _ = fs::remove_file(&archive_path);
+    if archive_path.exists() {
+        let _ = fs::remove_file(&archive_path);
+    }
+    fs::rename(&part_path, &archive_path).map_err(|e| EngineSetupError::Io(e.to_string()))?;
+
+    let installed_main = if is_archive_file(spec.archive_name) {
+        on_stage(EngineInstallStatus::Extracting);
+        let main = extract_engine_files(kind, &archive_path, &target_dir)?;
+        let _ = fs::remove_file(&archive_path);
+        main
+    } else {
+        archive_path
+    };
     register_managed_bin_dirs(bin_dir);
     let location = installed_main.display().to_string();
     on_stage(EngineInstallStatus::Available(location.clone()));
     Ok(location)
+}
+
+fn is_archive_file(name: &str) -> bool {
+    name.ends_with(".zip") || name.ends_with(".7z")
 }
 
 /// Mengimpor manual biner lokal yang dipilih pengguna ke `bin_dir/<subdir>`.
@@ -141,7 +158,7 @@ fn copy_companion_files(
     target_dir: &Path,
 ) -> Result<(), EngineSetupError> {
     match kind {
-        EngineKind::LibMpv => Ok(()),
+        EngineKind::LibMpv | EngineKind::YtDlp => Ok(()),
         EngineKind::Ffmpeg => {
             let probe_name = if cfg!(windows) {
                 "ffprobe.exe"
@@ -282,6 +299,7 @@ fn extract_engine_files(
             Ok(ff)
         }
         EngineKind::WhisperCli => collect_whisper_files(&staging, dest_dir),
+        EngineKind::YtDlp => collect_single_file(&staging, dest_dir, "yt-dlp.exe"),
     };
     let _ = fs::remove_dir_all(&staging);
     res
@@ -372,5 +390,12 @@ mod tests {
         assert!(dest.is_file());
         assert!(bin.join("ffmpeg").join(probe_name).is_file());
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn recognizes_archive_vs_direct_binary() {
+        assert!(is_archive_file("ffmpeg-9.1-essentials_build.zip"));
+        assert!(is_archive_file("mpv-dev.7z"));
+        assert!(!is_archive_file("yt-dlp.exe"));
     }
 }

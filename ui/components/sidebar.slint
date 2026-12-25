@@ -8,6 +8,7 @@ export enum AppPage {
     library,
     image-viewer,
     radio-tv,
+    youtube,
     converter,
     auto-subtitle,
     document-viewer,
@@ -181,6 +182,13 @@ export component Sidebar inherits Rectangle {
             expanded: root.expanded;
             active: root.active-page == AppPage.radio-tv;
             clicked => { root.page-selected(AppPage.radio-tv); }
+        }
+        SidebarItem {
+            icon: IconSet.MonitorPlay;
+            label: @tr("YouTube");
+            expanded: root.expanded;
+            active: root.active-page == AppPage.youtube;
+            clicked => { root.page-selected(AppPage.youtube); }
         }
         SidebarItem {
             icon: IconSet.ArrowLeftRight;

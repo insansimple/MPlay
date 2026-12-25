@@ -1,4 +1,4 @@
-//! Domain setup & katalog unduh awal engine runtime sidecar (`libmpv`, `ffmpeg`, `whisper-cli`).
+//! Domain setup & katalog unduh awal engine runtime sidecar (`libmpv`, `ffmpeg`, `whisper-cli`, `yt-dlp`).
 //! Model Whisper tetap dikelola terpisah lewat katalog model AI.
 
 use thiserror::Error;
@@ -8,6 +8,7 @@ pub enum EngineKind {
     LibMpv,
     Ffmpeg,
     WhisperCli,
+    YtDlp,
 }
 
 impl EngineKind {
@@ -17,6 +18,7 @@ impl EngineKind {
             Self::LibMpv => "libmpv",
             Self::Ffmpeg => "ffmpeg",
             Self::WhisperCli => "whisper-cli",
+            Self::YtDlp => "yt-dlp",
         }
     }
 
@@ -26,6 +28,7 @@ impl EngineKind {
             "libmpv" => Some(Self::LibMpv),
             "ffmpeg" => Some(Self::Ffmpeg),
             "whisper-cli" => Some(Self::WhisperCli),
+            "yt-dlp" => Some(Self::YtDlp),
             _ => None,
         }
     }
@@ -36,6 +39,7 @@ impl EngineKind {
             Self::LibMpv => "mpv",
             Self::Ffmpeg => "ffmpeg",
             Self::WhisperCli => "whisper",
+            Self::YtDlp => "yt-dlp",
         }
     }
 }
@@ -113,6 +117,16 @@ const SPECS: &[EnginePackageSpec] = &[
         sha256: "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
         approx_size_bytes: 9_168_428,
     },
+    EnginePackageSpec {
+        kind: EngineKind::YtDlp,
+        display_name: "YouTube Engine (yt-dlp)",
+        role_summary: "Pencarian, resolusi video/audio, streaming YouTube di libmpv, dan unduhan lokal.",
+        license_label: "Unlicense",
+        archive_name: "yt-dlp.exe",
+        download_url: "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
+        sha256: "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
+        approx_size_bytes: 23_676_803,
+    },
 ];
 
 #[must_use]
@@ -126,6 +140,7 @@ pub fn spec_for_kind(kind: EngineKind) -> &'static EnginePackageSpec {
         EngineKind::LibMpv => &SPECS[0],
         EngineKind::Ffmpeg => &SPECS[1],
         EngineKind::WhisperCli => &SPECS[2],
+        EngineKind::YtDlp => &SPECS[3],
     }
 }
 
@@ -136,12 +151,14 @@ pub fn expected_manual_filename(kind: EngineKind) -> &'static str {
             EngineKind::LibMpv => "libmpv-2.dll",
             EngineKind::Ffmpeg => "ffmpeg.exe",
             EngineKind::WhisperCli => "whisper-cli.exe",
+            EngineKind::YtDlp => "yt-dlp.exe",
         }
     } else {
         match kind {
             EngineKind::LibMpv => "libmpv.so",
             EngineKind::Ffmpeg => "ffmpeg",
             EngineKind::WhisperCli => "whisper-cli",
+            EngineKind::YtDlp => "yt-dlp",
         }
     }
 }
@@ -172,9 +189,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn catalogs_all_three_engines_with_valid_sha256_and_ids() {
+    fn catalogs_all_four_engines_with_valid_sha256_and_ids() {
         let specs = all_engine_specs();
-        assert_eq!(specs.len(), 3);
+        assert_eq!(specs.len(), 4);
         for spec in specs {
             assert_eq!(EngineKind::from_id(spec.kind.id()), Some(spec.kind));
             assert_eq!(spec.sha256.len(), 64, "{}", spec.kind.id());

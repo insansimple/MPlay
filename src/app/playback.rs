@@ -9,6 +9,7 @@ use std::{
 
 use slint::{ComponentHandle, Timer, TimerMode};
 
+pub use super::youtube_playback::open_stream_url;
 use crate::{
     domain::{
         media_kind::{MediaKind, is_network_url},
@@ -17,7 +18,7 @@ use crate::{
             PlaybackState, RESUME_SAVE_INTERVAL_SECS, format_speed, format_time_hms,
             should_save_resume,
         },
-        storage::{ActivePageKind, HistoryRepository, MediaHistoryEntry, MediaType},
+        storage::{HistoryRepository, MediaHistoryEntry, MediaType},
     },
     infra::{mpv::MpvEngine, storage::StorageWorker},
     ui::{MainWindow, StatusTone, VideoViewState},
@@ -37,8 +38,8 @@ struct TransientStatus {
 
 pub struct PlaybackController<E: PlaybackEngine> {
     pub engine: E,
-    last_resume_save: Instant,
-    last_media_type: MediaType,
+    pub(super) last_resume_save: Instant,
+    pub(super) last_media_type: MediaType,
     transient_status: Option<TransientStatus>,
 }
 
@@ -136,6 +137,7 @@ pub fn start_ui_sync_timer(ui: &MainWindow, state: &Rc<RefCell<super::AppState>>
             super::library_view::drain_library_updates(&win, &state_ref);
             super::settings_view::drain_settings_updates(&win, &state_ref);
             super::stream_view::drain_stream_updates(&win, &state_ref);
+            super::youtube_view::drain_youtube_updates(&win, &state_ref);
             super::convert_view::drain_convert_updates(&win, &state_ref);
             super::subtitle_models::drain_model_updates(&win, &state_ref);
             shell::update_bg_job_indicator(&win, &state_ref);
@@ -159,6 +161,7 @@ pub fn start_ui_sync_timer(ui: &MainWindow, state: &Rc<RefCell<super::AppState>>
             };
 
             apply_snapshot_to_ui(&win, &snap, transient);
+            super::youtube_view::sync_stream_loading_state(&win, &state_ref, &snap);
             super::audio_view::maybe_auto_advance(
                 &win,
                 &engine_ref,
@@ -313,37 +316,6 @@ pub fn format_bottom_tech_label(
     }
 }
 
-pub fn open_stream_url(
-    ui: &MainWindow,
-    state: &Rc<RefCell<AppState>>,
-    url: &str,
-    title: Option<&str>,
-    is_audio: bool,
-) {
-    let label = title
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or(url)
-        .to_string();
-    let kind = if is_audio {
-        MediaKind::Audio
-    } else {
-        MediaKind::Video
-    };
-    let path = PathBuf::from(url);
-    ui.set_has_active_media(true);
-    ui.set_active_media_title(label.into());
-    ui.set_resume_available(false);
-    ui.set_error_detail("".into());
-    shell::apply_page(ui, ActivePageKind::NowPlaying);
-
-    let mut st = state.borrow_mut();
-    st.active_media_path = Some(path.clone());
-    st.settings.active_page = ActivePageKind::NowPlaying;
-    st.persist_settings();
-    open_playback_media(ui, state, st, path, kind);
-}
-
 pub fn open_playback_media(
     ui: &MainWindow,
     state: &Rc<RefCell<AppState>>,
@@ -388,7 +360,7 @@ pub fn open_playback_media(
     }
     drop(ctrl);
     drop(st);
-    if is_audio {
+    if is_audio && !is_network_url(&path.to_string_lossy()) {
         audio_view::on_audio_opened(ui, state, &path);
     }
 }

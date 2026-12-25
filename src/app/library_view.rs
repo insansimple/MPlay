@@ -23,7 +23,7 @@ use crate::{
     ui::{HistoryItemRow, MainWindow, PlaylistSummaryRow, StatusTone, VideoViewState},
 };
 
-use super::{AppState, audio_view, input, playback, shell};
+use super::{AppState, audio_view, input, shell, youtube_playback};
 
 const HISTORY_FETCH_LIMIT: usize = 500;
 
@@ -214,7 +214,7 @@ fn play_history_entry(win: &MainWindow, state: &Rc<RefCell<AppState>>, param: &s
             .find(|h| h.path_or_url == param)
             .map(|h| (Some(h.title.clone()), h.media_type == MediaType::Audio))
             .unwrap_or((None, false));
-        playback::open_stream_url(win, state, param, title.as_deref(), is_audio);
+        youtube_playback::play_network_history_entry(win, state, param, title.as_deref(), is_audio);
     } else {
         input::open_media_path(win, state, PathBuf::from(param));
     }
@@ -471,7 +471,6 @@ fn to_playlist_row(pl: &Playlist, count: usize) -> PlaylistSummaryRow {
 #[cfg(test)]
 mod tests {
     use super::*;
-
     fn sample(path: &str, kind: MediaType, title: &str) -> MediaHistoryEntry {
         MediaHistoryEntry {
             path_or_url: path.into(),
@@ -483,7 +482,6 @@ mod tests {
             last_played_at: 100,
         }
     }
-
     #[test]
     fn filters_history_by_media_kind_and_query() {
         let items = vec![

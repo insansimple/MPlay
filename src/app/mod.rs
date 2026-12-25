@@ -24,6 +24,7 @@ mod markdown_tabs;
 mod markdown_view;
 mod mpv_router;
 mod playback;
+mod settings_diag;
 mod settings_view;
 mod shell;
 mod shortcuts;
@@ -41,6 +42,12 @@ mod subtitle_timeline;
 mod subtitle_view;
 mod video_settings;
 mod video_view;
+mod youtube_downloads;
+mod youtube_events;
+mod youtube_playback;
+mod youtube_rss;
+mod youtube_ui;
+mod youtube_view;
 
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
@@ -52,7 +59,7 @@ use crate::{
         engine_setup_view::EngineSetupUiState, image_view::ImageUiState,
         library_view::LibraryUiState, markdown_view::MarkdownUiState, playback::PlaybackController,
         settings_view::SettingsUiState, stream_view::StreamUiState, subtitle_view::SubtitleUiState,
-        video_view::VideoUiState,
+        video_view::VideoUiState, youtube_ui::YoutubeUiState,
     },
     domain::{
         media_kind::MediaKind,
@@ -84,6 +91,7 @@ pub struct AppState {
     pub stream_ui: Rc<RefCell<StreamUiState>>,
     pub convert_ui: Rc<RefCell<ConvertUiState>>,
     pub subtitle_ui: Rc<RefCell<SubtitleUiState>>,
+    pub youtube_ui: Rc<RefCell<YoutubeUiState>>,
     pub pending_dialogs: input::PendingDialogs,
     pub subtitle_dialogs: subtitle_dialogs::SubtitleDialogSlots,
     pub active_media_path: Option<PathBuf>,
@@ -141,6 +149,7 @@ pub fn wire(
         convert_ui.borrow_mut().output_dir = Some(PathBuf::from(out));
     }
     let subtitle_ui = Rc::new(RefCell::new(SubtitleUiState::default()));
+    let youtube_ui = Rc::new(RefCell::new(YoutubeUiState::new(&paths)));
 
     let state = Rc::new(RefCell::new(AppState {
         settings: settings.clone(),
@@ -161,6 +170,7 @@ pub fn wire(
         stream_ui: Rc::clone(&stream_ui),
         convert_ui: Rc::clone(&convert_ui),
         subtitle_ui: Rc::clone(&subtitle_ui),
+        youtube_ui: Rc::clone(&youtube_ui),
         pending_dialogs: input::PendingDialogs::default(),
         subtitle_dialogs: subtitle_dialogs::SubtitleDialogSlots::default(),
         active_media_path: None,
@@ -186,6 +196,7 @@ pub fn wire(
     stream_view::wire_stream_view(ui, &state, &stream_ui);
     convert_view::wire_convert_view(ui, &state, &convert_ui);
     subtitle_view::wire_subtitle_view(ui, &state, &subtitle_ui);
+    youtube_view::wire_youtube_view(ui, &state, &youtube_ui);
     input::wire_file_drop(ui, &state);
     shortcuts::wire_shortcuts(ui, &state);
     wire_close_persistence(ui, &state);
@@ -231,7 +242,8 @@ fn wire_close_persistence(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
             let mut st = state.borrow_mut();
             let size = win.window().size();
             let pos = win.window().position();
-            let maximized = win.window().is_maximized();
+            let maximized =
+                win.window().is_maximized() || st.video_ui.borrow().was_maximized_before_fs;
             st.settings.window = WindowGeometry {
                 width: size.width,
                 height: size.height,

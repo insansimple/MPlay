@@ -25,3 +25,4 @@ pub mod storage;
 // Modul domain Auto Subtitle disiapkan di Plan 16 untuk Plan 17–18.
 #[allow(dead_code)]
 pub mod subtitle;
+pub mod youtube;

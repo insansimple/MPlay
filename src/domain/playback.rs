@@ -224,7 +224,16 @@ impl Default for PlaybackSnapshot {
 
 #[derive(Debug, Clone)]
 pub enum PlaybackCommand {
-    Load { path: PathBuf, start_secs: f64 },
+    Load {
+        path: PathBuf,
+        start_secs: f64,
+    },
+    OpenYoutubeStream {
+        url: String,
+        title: String,
+        ytdl_format: String,
+        ytdl_path: Option<PathBuf>,
+    },
     TogglePause,
     SetPaused(bool),
     Stop,
@@ -234,7 +243,10 @@ pub enum PlaybackCommand {
     SetMuted(bool),
     SetSpeed(f64),
     SetHwDec(HwDecMode),
-    SelectTrack { kind: TrackKind, id: Option<i64> },
+    SelectTrack {
+        kind: TrackKind,
+        id: Option<i64>,
+    },
     AddSubtitle(PathBuf),
     SetVideoAdjustments(VideoAdjustments),
     SetSubtitleStyle(SubtitleStyle),
@@ -242,7 +254,10 @@ pub enum PlaybackCommand {
     SetRotation(i32),
     SetAspectRatio(String),
     SetLoopFile(bool),
-    SetAbLoop { a: Option<f64>, b: Option<f64> },
+    SetAbLoop {
+        a: Option<f64>,
+        b: Option<f64>,
+    },
     SetAudioFilter(String),
     Screenshot(PathBuf),
 }

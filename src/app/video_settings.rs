@@ -62,8 +62,10 @@ pub struct VideoUiState {
     pub audio_delay_secs: f64,
     pub adjustments: VideoAdjustments,
     pub always_on_top: bool,
+    pub was_maximized_before_fs: bool,
     pub resume_pos_secs: Arc<Mutex<Option<f64>>>,
     pub osd_timer: Timer,
+    pub fs_transition_timer: Timer,
 }
 
 impl Default for VideoUiState {
@@ -79,8 +81,10 @@ impl Default for VideoUiState {
             audio_delay_secs: 0.0,
             adjustments: VideoAdjustments::default(),
             always_on_top: false,
+            was_maximized_before_fs: false,
             resume_pos_secs: Arc::new(Mutex::new(None)),
             osd_timer: Timer::default(),
+            fs_transition_timer: Timer::default(),
         }
     }
 }

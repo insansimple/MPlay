@@ -1,4 +1,4 @@
-//! Kontroler pengunduhan awal & import manual komponen engine runtime (libmpv, FFmpeg, Whisper CLI).
+//! Kontroler pengunduhan awal & import manual komponen engine runtime (libmpv, FFmpeg, Whisper CLI, yt-dlp).
 
 use std::{
     cell::RefCell,
@@ -118,6 +118,7 @@ pub fn drain_engine_updates(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
             .refresh_availability();
         drop(st);
         settings_view::refresh_diagnostics_async(state);
+        super::youtube_view::refresh_engine_status(win, state);
     }
 }
 

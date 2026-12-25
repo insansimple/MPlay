@@ -222,6 +222,20 @@ fn apply_command(
         PlaybackCommand::Load { path, start_secs } => {
             load_file(mpv, path, start_secs, snap, drop_monitor)
         }
+        PlaybackCommand::OpenYoutubeStream {
+            url,
+            title,
+            ytdl_format,
+            ytdl_path,
+        } => open_youtube_stream(
+            mpv,
+            &url,
+            &title,
+            &ytdl_format,
+            ytdl_path.as_deref(),
+            snap,
+            drop_monitor,
+        ),
         PlaybackCommand::TogglePause => {
             let paused: bool = mpv.get_property("pause").unwrap_or(true);
             set_prop(mpv, "pause", !paused)
@@ -281,6 +295,7 @@ fn load_file(
         snap.state = PlaybackState::Failed(err.clone());
         return Err(err);
     }
+    let _ = mpv.set_property("ytdl-format", "");
     let load_res = if is_stream && start_secs <= 0.0 {
         mpv.command("loadfile", &[&path_str, "replace"])
     } else {
@@ -292,6 +307,42 @@ fn load_file(
         tracing::trace!(error = %err, "gagal memulai auto-play setelah loadfile");
     }
     snap.media_title = display_name(&path);
+    snap.path = Some(path);
+    snap.state = PlaybackState::Loading;
+    drop_monitor.reset();
+    Ok(())
+}
+
+fn open_youtube_stream(
+    mpv: &Mpv,
+    url: &str,
+    title: &str,
+    ytdl_format: &str,
+    ytdl_path: Option<&Path>,
+    snap: &mut PlaybackSnapshot,
+    drop_monitor: &mut DropMonitor,
+) -> Result<(), PlaybackError> {
+    set_prop(mpv, "ytdl", "yes")?;
+    set_prop(mpv, "ytdl-format", ytdl_format)?;
+    if let Some(bin) = ytdl_path {
+        let opt = format!("ytdl_hook-ytdl_path={}", bin.display());
+        set_prop(mpv, "script-opts", opt.as_str())?;
+    }
+    if let Some((kind, rt_path)) = super::youtube::ytdlp::locate_js_runtime() {
+        let raw_opt = format!("js-runtimes={kind}:{}", rt_path.display());
+        let _ = mpv.set_property("ytdl-raw-options", raw_opt.as_str());
+    }
+    mpv.command("loadfile", &[url, "replace"])
+        .map_err(|err| PlaybackError::CommandFailed(err.to_string()))?;
+    if let Err(err) = mpv.set_property("pause", false) {
+        tracing::trace!(error = %err, "gagal memulai auto-play stream YouTube");
+    }
+    let path = PathBuf::from(url);
+    snap.media_title = if title.trim().is_empty() {
+        display_name(&path)
+    } else {
+        title.trim().to_string()
+    };
     snap.path = Some(path);
     snap.state = PlaybackState::Loading;
     drop_monitor.reset();

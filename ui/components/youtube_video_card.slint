@@ -1,0 +1,293 @@
+// Kartu satu video pada daftar YouTube Explorer beserta dropdown simpan MP4/M4A/MP3.
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { AppIcon } from "icons.slint";
+import { Theme } from "../theme.slint";
+
+export struct YoutubeVideoRow {
+    video-id: string,
+    title: string,
+    channel-id: string,
+    channel-name: string,
+    duration-label: string,
+    published-label: string,
+    view-count-label: string,
+    watch-url: string,
+    has-thumb: bool,
+    thumb: image,
+    subscribed: bool,
+    active: bool,
+}
+
+component YoutubeSaveTrigger inherits Rectangle {
+    callback format-selected(string);
+
+    height: Theme.control-height;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-control;
+    border-width: focus.has-focus ? Theme.focus-ring-width : Theme.border-width;
+    border-color: focus.has-focus ? Theme.accent : Theme.line;
+    background: touch.pressed ? Theme.pressed-tint
+        : touch.has-hover ? Theme.hover-tint : Theme.surface;
+    animate background { duration: Theme.quick; }
+
+    accessible-role: button;
+    accessible-label: @tr("Simpan video atau audio");
+    accessible-action-default => { save-popup.show(); }
+
+    HorizontalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-s;
+        spacing: Theme.space-xs;
+
+        AppIcon {
+            icon: IconSet.Download;
+            size: Theme.icon-s;
+            stroke: Theme.text;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: @tr("Simpan");
+            color: Theme.text;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-body;
+            font-weight: Theme.weight-medium;
+            vertical-alignment: center;
+        }
+        AppIcon {
+            icon: IconSet.ChevronDown;
+            size: 12px;
+            stroke: Theme.text-muted;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { save-popup.show(); }
+    }
+
+    focus := FocusScope {
+        width: 0px;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                save-popup.show();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    save-popup := PopupWindow {
+        x: 0px;
+        y: root.height + Theme.space-xs;
+        width: 132px;
+        height: 92px;
+
+        Rectangle {
+            background: Theme.surface-raised;
+            border-radius: Theme.radius-panel;
+            border-width: Theme.border-width;
+            border-color: Theme.line;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-offset-y;
+            drop-shadow-color: Theme.shadow-color;
+
+            VerticalLayout {
+                padding: Theme.space-xs;
+
+                for opt in [
+                    { id: "mp4", label: @tr("Video MP4") },
+                    { id: "m4a", label: @tr("Audio M4A") },
+                    { id: "mp3", label: @tr("Audio MP3") },
+                ]: Rectangle {
+                    height: 28px;
+                    border-radius: Theme.radius-small;
+                    background: opt-touch.pressed ? Theme.pressed-tint
+                        : opt-touch.has-hover ? Theme.hover-tint : transparent;
+
+                    opt-touch := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.format-selected(opt.id);
+                            save-popup.close();
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-s;
+                        padding-right: Theme.space-s;
+                        Text {
+                            text: opt.label;
+                            color: Theme.text;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-caption;
+                            font-weight: Theme.weight-medium;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component YoutubeVideoCard inherits Rectangle {
+    in property <YoutubeVideoRow> vid;
+    in property <bool> thumbs-loading: false;
+    callback row-action(string, string);
+
+    height: 112px;
+    background: root.vid.active ? Theme.selected-bg
+        : row-touch.has-hover ? Theme.hover-tint : transparent;
+
+    row-touch := TouchArea {
+        double-clicked => { root.row-action("play-video", ""); }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        padding-top: Theme.space-s;
+        padding-bottom: Theme.space-s;
+        spacing: Theme.space-sm;
+
+        // Thumbnail 16:9 + lencana durasi
+        Rectangle {
+            width: 168px;
+            height: 94px;
+            border-radius: Theme.radius-control;
+            border-width: Theme.border-width;
+            border-color: root.vid.active ? Theme.accent : Theme.line;
+            background: Theme.viewport-bg;
+            clip: true;
+
+            if root.vid.has-thumb: Image {
+                width: 100%;
+                height: 100%;
+                source: root.vid.thumb;
+                image-fit: cover;
+            }
+            if !root.vid.has-thumb: VerticalLayout {
+                alignment: center;
+                spacing: Theme.space-xs;
+                HorizontalLayout {
+                    alignment: center;
+                    AppIcon {
+                        icon: IconSet.MonitorPlay;
+                        size: Theme.icon-m;
+                        stroke: Theme.text-muted;
+                    }
+                }
+                if root.thumbs-loading: Text {
+                    text: @tr("Memuat...");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                    horizontal-alignment: center;
+                }
+            }
+            if root.vid.duration-label != "": Rectangle {
+                x: parent.width - self.width - Theme.space-xs;
+                y: parent.height - self.height - Theme.space-xs;
+                width: dur-txt.preferred-width + Theme.space-s;
+                height: 18px;
+                border-radius: Theme.radius-small;
+                background: Theme.osd-bg;
+                dur-txt := Text {
+                    text: root.vid.duration-label;
+                    color: Theme.osd-text;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    font-weight: Theme.weight-medium;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Informasi video & baris tombol aksi
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Theme.space-xs;
+            alignment: space-between;
+
+            VerticalLayout {
+                spacing: Theme.space-xs;
+
+                Text {
+                    text: root.vid.title;
+                    color: root.vid.active ? Theme.accent : Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-section;
+                    font-weight: Theme.weight-semibold;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-height: 36px;
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.space-sm;
+                    Text {
+                        text: root.vid.channel-name;
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-medium;
+                        overflow: elide;
+                    }
+                    if root.vid.published-label != "": Text {
+                        text: root.vid.published-label;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-caption;
+                    }
+                    if root.vid.view-count-label != "": Text {
+                        text: root.vid.view-count-label;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                        overflow: elide;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-xs;
+                ActionButton {
+                    label: @tr("Putar");
+                    icon: IconSet.Play;
+                    has-icon: true;
+                    primary: true;
+                    clicked => { root.row-action("play-video", ""); }
+                }
+                ActionButton {
+                    label: @tr("Audio");
+                    icon: IconSet.Headphones;
+                    has-icon: true;
+                    secondary: true;
+                    clicked => { root.row-action("play-audio", ""); }
+                }
+                YoutubeSaveTrigger {
+                    format-selected(fmt) => { root.row-action("download", fmt); }
+                }
+                ActionButton {
+                    label: root.vid.subscribed ? @tr("Diikuti") : @tr("Ikuti");
+                    icon: IconSet.Rss;
+                    has-icon: true;
+                    quiet: !root.vid.subscribed;
+                    clicked => { root.row-action("toggle-follow", ""); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+    }
+
+    Rectangle {
+        y: parent.height - Theme.border-width;
+        width: 100%;
+        height: Theme.border-width;
+        background: Theme.line;
+    }
+}

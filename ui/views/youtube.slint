@@ -1,0 +1,283 @@
+// Layar YouTube Explorer (Plan 23): cari/paste URL, resolusi & audio-only, Mini PiP, unduhan, dan RSS lokal.
+import { ComboBox, LineEdit, ListView, ProgressIndicator } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "../components/action_button.slint";
+import { IconButton, TooltipPlacement } from "../components/icon_button.slint";
+import { EmptyState, ErrorState, LoadingState } from "../components/state_views.slint";
+import { YoutubeChannelRow, YoutubeDownloadRow, YoutubeSidebar } from "../components/youtube_sidebar.slint";
+import { YoutubeVideoCard, YoutubeVideoRow } from "../components/youtube_video_card.slint";
+import { Theme } from "../theme.slint";
+import { VideoViewState } from "now_playing_video.slint";
+
+export { VideoViewState, YoutubeChannelRow, YoutubeDownloadRow, YoutubeVideoRow }
+
+export struct YoutubeData {
+    view-state: VideoViewState,
+    search-text: string,
+    quality-label: string,
+    mode-title: string,
+    count-text: string,
+    loading-text: string,
+    error-detail: string,
+    searching: bool,
+    loading-more: bool,
+    has-more: bool,
+    thumbs-loading: bool,
+    thumbs-text: string,
+    stream-loading: bool,
+    stream-loading-text: string,
+    ytdlp-ready: bool,
+    ytdlp-updating: bool,
+    active-channel-id: string,
+    adding-channel: bool,
+    add-channel-text: string,
+    add-channel-busy: bool,
+    download-dir-text: string,
+}
+
+export component YoutubeView inherits Rectangle {
+    in-out property <YoutubeData> data;
+    in property <[YoutubeVideoRow]> videos: [];
+    in property <[YoutubeChannelRow]> channels: [];
+    in property <[YoutubeDownloadRow]> downloads: [];
+    callback action(string, string);
+    callback row-action(string, int, string);
+    callback list-viewport-changed(length, length);
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        // Toolbar atas rapat dengan padding seimbang dan z lebih tinggi agar tooltip tidak tertutup ListView.
+        Rectangle {
+            z: 20;
+            height: Theme.toolbar-height;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-sm;
+                padding-top: Theme.space-s;
+                padding-bottom: Theme.space-s;
+                spacing: Theme.space-s;
+
+                LineEdit {
+                    horizontal-stretch: 1;
+                    min-width: 140px;
+                    height: Theme.control-height;
+                    text <=> root.data.search-text;
+                    placeholder-text: @tr("Cari video atau tempel URL YouTube...");
+                    accepted(t) => {
+                        if !root.data.searching {
+                            root.action("search", t);
+                        }
+                    }
+                }
+
+                ActionButton {
+                    label: root.data.searching ? @tr("Mencari...") : @tr("Cari");
+                    icon: IconSet.Search;
+                    has-icon: true;
+                    primary: true;
+                    enabled: !root.data.searching;
+                    clicked => { root.action("search", root.data.search-text); }
+                }
+
+                ComboBox {
+                    width: 184px;
+                    height: Theme.control-height;
+                    model: [
+                        @tr("Otomatis (maks 1080p)"),
+                        @tr("1080p"),
+                        @tr("720p"),
+                        @tr("480p"),
+                        @tr("360p"),
+                        @tr("Audio saja"),
+                    ];
+                    current-value: root.data.quality-label != "" ? root.data.quality-label : @tr("Otomatis (maks 1080p)");
+                    selected(q) => { root.action("set-quality", q); }
+                }
+
+                IconButton {
+                    icon: IconSet.RefreshCw;
+                    label: @tr("Segarkan feed RSS");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.action("refresh-rss", ""); }
+                }
+
+                IconButton {
+                    icon: IconSet.FolderOpen;
+                    label: @tr("Pilih folder unduhan");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.action("pick-download-dir", ""); }
+                }
+
+                ActionButton {
+                    label: !root.data.ytdlp-ready ? @tr("Pasang yt-dlp")
+                        : root.data.ytdlp-updating ? @tr("Memperbarui...") : @tr("Update yt-dlp");
+                    icon: IconSet.Download;
+                    has-icon: true;
+                    quiet: root.data.ytdlp-ready;
+                    secondary: !root.data.ytdlp-ready;
+                    enabled: !root.data.ytdlp-updating;
+                    clicked => {
+                        root.action(root.data.ytdlp-ready ? "update-ytdlp" : "open-engine-setup", "");
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+
+            YoutubeSidebar {
+                z: 10;
+                channels: root.channels;
+                downloads: root.downloads;
+                active-channel-id: root.data.active-channel-id;
+                adding-channel: root.data.adding-channel;
+                add-channel-text <=> root.data.add-channel-text;
+                add-channel-busy: root.data.add-channel-busy;
+                action(a, p) => { root.action(a, p); }
+            }
+
+            Rectangle { width: Theme.border-width; background: Theme.line; }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+
+                // Bilah ringkas status mode aktif & folder unduhan.
+                Rectangle {
+                    height: Theme.statusbar-height;
+                    background: Theme.surface;
+                    HorizontalLayout {
+                        padding-left: Theme.space-sm;
+                        padding-right: Theme.space-sm;
+                        spacing: Theme.space-sm;
+
+                        Text {
+                            text: root.data.mode-title != "" ? root.data.mode-title : @tr("YouTube Explorer");
+                            color: Theme.text;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-caption;
+                            font-weight: Theme.weight-semibold;
+                            vertical-alignment: center;
+                        }
+                        if root.data.count-text != "": Text {
+                            text: root.data.count-text;
+                            color: Theme.text-muted;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-caption;
+                            vertical-alignment: center;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        if root.data.stream-loading: Text {
+                            text: root.data.stream-loading-text != "" ? root.data.stream-loading-text : @tr("Menyiapkan pemutar YouTube...");
+                            color: Theme.accent;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-caption;
+                            font-weight: Theme.weight-medium;
+                            vertical-alignment: center;
+                        }
+                        if !root.data.stream-loading && root.data.thumbs-loading: Text {
+                            text: root.data.thumbs-text != "" ? root.data.thumbs-text : @tr("Menyiapkan thumbnail...");
+                            color: Theme.text-muted;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-caption;
+                            vertical-alignment: center;
+                        }
+                        if !root.data.stream-loading && !root.data.thumbs-loading && root.data.download-dir-text != "": Text {
+                            text: @tr("Simpan ke: ") + root.data.download-dir-text;
+                            color: Theme.text-muted;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-caption;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                if root.data.searching || root.data.thumbs-loading || root.data.stream-loading || root.data.loading-more: ProgressIndicator {
+                    indeterminate: true;
+                    height: Theme.seek-track-height;
+                }
+
+                Rectangle { height: Theme.border-width; background: Theme.line; }
+
+                if root.data.view-state == VideoViewState.empty: EmptyState {
+                    vertical-stretch: 1;
+                    icon: IconSet.MonitorPlay;
+                    title: @tr("Jelajahi & Putar Video YouTube");
+                    description: @tr("Cari kata kunci atau tempel tautan YouTube di atas untuk memutar video di Mini PiP, mendengarkan Audio-Only, mengunduh, atau mengikuti channel favorit via RSS.");
+                    action-label: !root.data.ytdlp-ready ? @tr("Pasang yt-dlp") : @tr("Tambah Channel RSS");
+                    action-clicked => {
+                        root.action(!root.data.ytdlp-ready ? "open-engine-setup" : "toggle-add-channel", "");
+                    }
+                }
+
+                if root.data.view-state == VideoViewState.loading: LoadingState {
+                    vertical-stretch: 1;
+                    label: root.data.loading-text != "" ? root.data.loading-text : @tr("Memuat daftar video YouTube...");
+                }
+
+                if root.data.view-state == VideoViewState.failed: ErrorState {
+                    vertical-stretch: 1;
+                    title: @tr("Gagal memuat YouTube");
+                    detail: root.data.error-detail;
+                    retry-label: @tr("Coba lagi");
+                    alt-label: @tr("Kelola Engine");
+                    retry-clicked => { root.action("retry", ""); }
+                    alt-clicked => { root.action("open-engine-setup", ""); }
+                }
+
+                if root.data.view-state == VideoViewState.active: VerticalLayout {
+                    vertical-stretch: 1;
+
+                    yt-list := ListView {
+                        vertical-stretch: 1;
+                        changed content-y => {
+                            root.list-viewport-changed(self.content-y, self.height);
+                        }
+                        for vid[idx] in root.videos: YoutubeVideoCard {
+                            vid: vid;
+                            thumbs-loading: root.data.thumbs-loading;
+                            row-action(a, p) => { root.row-action(a, idx, p); }
+                        }
+                    }
+
+                    if root.data.has-more || root.data.loading-more: Rectangle {
+                        height: 36px;
+                        background: Theme.surface;
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: Theme.space-s;
+                            if root.data.loading-more: HorizontalLayout {
+                                spacing: Theme.space-s;
+                                ProgressIndicator {
+                                    indeterminate: true;
+                                    width: 96px;
+                                    height: Theme.seek-track-height;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                Text {
+                                    text: @tr("Memuat video berikutnya...");
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-sans;
+                                    font-size: Theme.font-caption;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            if !root.data.loading-more && root.data.has-more: ActionButton {
+                                y: (parent.height - self.height) / 2;
+                                label: @tr("Muat video lebih banyak");
+                                quiet: true;
+                                clicked => { root.action("load-more", ""); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -186,6 +186,37 @@ const MIGRATIONS: &[Migration] = &[
             ON media_history(last_played_at DESC);
     "#,
     },
+    Migration {
+        version: 4,
+        name: "create_youtube_tables",
+        sql: r#"
+        CREATE TABLE IF NOT EXISTS youtube_channels (
+            channel_id        TEXT PRIMARY KEY,
+            channel_name      TEXT NOT NULL,
+            channel_url       TEXT NOT NULL,
+            feed_url          TEXT NOT NULL,
+            added_at          INTEGER NOT NULL,
+            last_refreshed_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS youtube_feed_cache (
+            video_id         TEXT PRIMARY KEY,
+            channel_id       TEXT NOT NULL,
+            channel_name     TEXT NOT NULL,
+            title            TEXT NOT NULL,
+            watch_url        TEXT NOT NULL,
+            duration_secs    INTEGER NOT NULL DEFAULT 0,
+            duration_label   TEXT NOT NULL DEFAULT '',
+            published_label  TEXT NOT NULL DEFAULT '',
+            view_count_label TEXT NOT NULL DEFAULT '',
+            thumbnail_url    TEXT NOT NULL DEFAULT '',
+            is_live          INTEGER NOT NULL DEFAULT 0 CHECK (is_live IN (0, 1)),
+            cached_at        INTEGER NOT NULL,
+            FOREIGN KEY (channel_id) REFERENCES youtube_channels(channel_id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_yt_feed_channel
+            ON youtube_feed_cache(channel_id, cached_at DESC);
+    "#,
+    },
 ];
 
 pub(super) fn run_migrations(conn: &mut Connection) -> Result<(), StorageError> {
@@ -244,6 +275,8 @@ mod tests {
         "subtitle_jobs",
         "local_models",
         "app_settings",
+        "youtube_channels",
+        "youtube_feed_cache",
     ];
 
     #[test]
