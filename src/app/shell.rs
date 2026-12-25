@@ -221,6 +221,7 @@ fn wire_transport(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
         win.set_settings_open(false);
         win.set_progress(0.0);
         win.set_time_text("00:00:00 / 00:00:00".into());
+        win.set_hwdec_text("".into());
         set_status(&win, "Siap", StatusTone::Neutral);
     });
 
@@ -239,6 +240,22 @@ fn wire_transport(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
             .send(PlaybackCommand::SetMuted(next))
         {
             tracing::trace!(error = %err, "mute belum diterapkan ke engine");
+        }
+    });
+
+    let weak_vol = ui.as_weak();
+    let state_vol = Rc::clone(state);
+    ui.on_volume_changed(move |vol| {
+        if let Some(win) = weak_vol.upgrade() {
+            set_volume(&win, &state_vol, vol);
+        }
+    });
+
+    let weak_spd = ui.as_weak();
+    let state_spd = Rc::clone(state);
+    ui.on_speed_selected(move |speed| {
+        if let Some(win) = weak_spd.upgrade() {
+            super::shortcuts::set_speed(&win, &state_spd, f64::from(speed));
         }
     });
 }
@@ -275,20 +292,26 @@ fn wire_transport_secondary(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
 
 pub fn adjust_volume(ui: &MainWindow, state: &Rc<RefCell<AppState>>, delta: i32) {
     let current = i32::from(state.borrow().settings.volume);
-    let clamped = clamp_volume(u8::try_from((current + delta).clamp(0, 100)).unwrap_or(0));
+    set_volume(ui, state, current + delta);
+}
+
+pub fn set_volume(ui: &MainWindow, state: &Rc<RefCell<AppState>>, value: i32) {
+    let clamped = clamp_volume(u8::try_from(value.clamp(0, 100)).unwrap_or(0));
     ui.set_volume(i32::from(clamped));
-    if clamped > 0 {
+    let unmute = clamped > 0 && ui.get_muted();
+    if unmute {
         ui.set_muted(false);
     }
     let mut st = state.borrow_mut();
     st.settings.volume = clamped;
-    if st.playback.borrow().engine.is_available()
-        && let Err(err) = st
-            .playback
-            .borrow_mut()
-            .send(PlaybackCommand::SetVolume(clamped))
-    {
-        tracing::trace!(error = %err, "volume belum diterapkan ke engine");
+    if st.playback.borrow().engine.is_available() {
+        let mut pb = st.playback.borrow_mut();
+        if unmute && let Err(err) = pb.send(PlaybackCommand::SetMuted(false)) {
+            tracing::trace!(error = %err, "unmute belum diterapkan ke engine");
+        }
+        if let Err(err) = pb.send(PlaybackCommand::SetVolume(clamped)) {
+            tracing::trace!(error = %err, "volume belum diterapkan ke engine");
+        }
     }
     st.persist_settings();
 }

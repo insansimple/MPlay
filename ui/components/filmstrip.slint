@@ -1,5 +1,6 @@
 import { IconSet } from "@lucide";
 import { AppIcon } from "icons.slint";
+import { TooltipPlacement, TooltipState } from "icon_button.slint";
 import { Theme } from "../theme.slint";
 
 export struct FilmstripItem {
@@ -60,9 +61,26 @@ export component Filmstrip inherits Rectangle {
 
                 thumb-touch := TouchArea {
                     mouse-cursor: MouseCursor.pointer;
-                    clicked => { root.item-selected(item.index); }
+                    clicked => {
+                        TooltipState.active = false;
+                        root.item-selected(item.index);
+                    }
                     changed has-hover => {
-                        if self.has-hover {
+                        if TooltipState.host-mounted {
+                            if self.has-hover {
+                                TooltipState.text = item.name;
+                                TooltipState.anchor-x = thumb.absolute-position.x;
+                                TooltipState.anchor-y = thumb.absolute-position.y;
+                                TooltipState.anchor-w = thumb.width;
+                                TooltipState.anchor-h = thumb.height;
+                                TooltipState.placement = TooltipPlacement.top;
+                                TooltipState.active = true;
+                            } else if TooltipState.text == item.name
+                                && TooltipState.anchor-x == thumb.absolute-position.x
+                                && TooltipState.anchor-y == thumb.absolute-position.y {
+                                TooltipState.active = false;
+                            }
+                        } else if self.has-hover {
                             root.hovered-name = item.name;
                             root.hovered-center-x = thumb.absolute-position.x - root.absolute-position.x + thumb.width / 2;
                         } else if root.hovered-name == item.name {
@@ -74,8 +92,8 @@ export component Filmstrip inherits Rectangle {
         }
     }
 
-    // Tooltip melayang di atas bar agar tidak terpotong oleh clip horizontal Flickable.
-    if root.hovered-name != "": Rectangle {
+    // Fallback tooltip lokal jika dirender terpisah di luar MainWindow.
+    if root.hovered-name != "" && !TooltipState.host-mounted: Rectangle {
         z: 40;
         x: Math.max(Theme.space-s, Math.min(root.width - self.width - Theme.space-s, root.hovered-center-x - self.width / 2));
         y: -self.height - Theme.space-xs;

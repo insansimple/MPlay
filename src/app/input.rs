@@ -13,20 +13,17 @@ use std::{
 };
 
 use crate::{
-    domain::{
-        media_kind::{
-            AUDIO_EXTENSIONS, DOCUMENT_EXTENSIONS, IMAGE_EXTENSIONS, MARKDOWN_EXTENSIONS,
-            MediaKind, PLAYLIST_EXTENSIONS, VIDEO_EXTENSIONS, all_supported_extensions,
-            classify_path,
-        },
-        playback::PlaybackEngine,
+    domain::media_kind::{
+        AUDIO_EXTENSIONS, DOCUMENT_EXTENSIONS, IMAGE_EXTENSIONS, MARKDOWN_EXTENSIONS, MediaKind,
+        PLAYLIST_EXTENSIONS, VIDEO_EXTENSIONS, all_supported_extensions, classify_path,
+        convertible_extensions, is_network_url,
     },
     ui::{MainWindow, StatusTone},
 };
 
 use super::{
     AppState, audio_view, convert_view, document_view, image_view, markdown_view, playback, shell,
-    stream_view, subtitle_dialogs, video_settings, video_view,
+    stream_view, subtitle_dialogs, video_settings,
 };
 
 const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt", "ass", "ssa", "sub", "idx"];
@@ -192,12 +189,12 @@ fn pick_multi_files_into(
 }
 
 pub fn pick_convert_files_async(state: &Rc<RefCell<AppState>>) {
-    let all_exts = all_supported_extensions();
+    let media_exts = convertible_extensions();
     pick_multi_files_into(
         state,
-        "Pilih berkas untuk dikonversi",
-        "Semua media",
-        &all_exts,
+        "Pilih media untuk dikonversi",
+        "Media (Video, Audio, Gambar)",
+        &media_exts,
         |d| Arc::clone(&d.picked_convert_files),
     );
 }
@@ -353,6 +350,13 @@ fn activate_doc_page(
 }
 
 pub fn open_media_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: PathBuf) {
+    let raw = path.to_string_lossy();
+    if is_network_url(&raw) {
+        let is_audio = classify_path(&path) == MediaKind::Audio;
+        playback::open_stream_url(ui, state, &raw, None, is_audio);
+        return;
+    }
+
     if !path.is_file() {
         shell::set_status(
             ui,
@@ -392,7 +396,7 @@ pub fn open_media_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: Pat
     st.persist_settings();
 
     if matches!(kind, MediaKind::Video | MediaKind::Audio) {
-        open_playback_media(ui, state, st, path, kind);
+        playback::open_playback_media(ui, state, st, path, kind);
     } else if kind == MediaKind::Image {
         drop(st);
         image_view::open_image(ui, state, &path);
@@ -411,54 +415,6 @@ pub fn open_media_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: Pat
             &format!("Dibuka ({}): {display_name}", kind.label_id()),
             StatusTone::Info,
         );
-    }
-}
-
-fn open_playback_media(
-    ui: &MainWindow,
-    state: &Rc<RefCell<AppState>>,
-    st: std::cell::RefMut<'_, AppState>,
-    path: PathBuf,
-    kind: MediaKind,
-) {
-    let is_audio = matches!(kind, MediaKind::Audio);
-    st.stream_ui.borrow_mut().active_channel_id = None;
-    ui.set_has_playback_media(true);
-    ui.set_is_audio_mode(is_audio);
-    if !is_audio {
-        ui.set_pip_dismissed(false);
-    }
-    if let Ok(mut g) = st.video_ui.borrow().resume_pos_secs.lock() {
-        *g = None;
-    }
-    ui.set_video_view_state(crate::ui::VideoViewState::Loading);
-    let mut ctrl = st.playback.borrow_mut();
-    if let Some(entry) = ctrl.build_resume_entry(true) {
-        playback::save_resume_async(&st.storage, entry);
-    }
-    if ctrl.engine.is_available() {
-        match ctrl.load_media(path.clone(), kind, 0.0) {
-            Ok(()) => {
-                ui.set_video_surface_active(!is_audio);
-                shell::set_status(ui, "Memuat", StatusTone::Info);
-                video_view::query_resume_async(ui, &st.storage, &st.video_ui, &path);
-            }
-            Err(err) => {
-                let msg = err.to_string();
-                ui.set_error_detail(msg.clone().into());
-                ui.set_video_view_state(crate::ui::VideoViewState::Failed);
-                shell::set_status(ui, &msg, StatusTone::Error);
-            }
-        }
-    } else {
-        // Konteks OpenGL belum siap (mis. argumen CLI sebelum frame pertama): antrikan.
-        *st.pending_media.borrow_mut() = Some((path.clone(), kind));
-        shell::set_status(ui, "Menyiapkan pemutar...", StatusTone::Info);
-    }
-    drop(ctrl);
-    drop(st);
-    if is_audio {
-        audio_view::on_audio_opened(ui, state, &path);
     }
 }
 

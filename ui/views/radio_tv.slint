@@ -6,6 +6,7 @@ import { EpgPanel, EpgRow } from "../components/epg_panel.slint";
 import { IconButton, TooltipPlacement } from "../components/icon_button.slint";
 import { EmptyState, ErrorState, LoadingState } from "../components/state_views.slint";
 import { StatusBadge, StatusTone } from "../components/status_badge.slint";
+import { StreamCheckBanner, StreamPruneBar } from "../components/stream_check_bar.slint";
 import { StreamDialogMode, StreamSourceDialog } from "../components/stream_source_dialog.slint";
 import { Theme } from "../theme.slint";
 import { VideoViewState } from "now_playing_video.slint";
@@ -36,6 +37,13 @@ export struct RadioTvData {
     error-detail: string,
     count-text: string,
     checking: bool,
+    check-progress: float,
+    check-status-text: string,
+    check-current-name: string,
+    live-count: int,
+    failed-count: int,
+    offline-count: int,
+    prune-open: bool,
     epg-open: bool,
     selected-name: string,
     selected-group-label: string,
@@ -201,6 +209,13 @@ export component RadioTvView inherits Rectangle {
                     clicked => { root.action(root.data.checking ? "cancel-check" : "check-status"); }
                 }
                 IconButton {
+                    icon: IconSet.Trash2;
+                    active: root.data.prune-open;
+                    label: @tr("Hapus Gagal / Offline");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.action("toggle-prune-menu"); }
+                }
+                IconButton {
                     icon: IconSet.RefreshCw;
                     label: @tr("Segarkan");
                     tooltip-placement: TooltipPlacement.bottom-end;
@@ -250,6 +265,34 @@ export component RadioTvView inherits Rectangle {
         }
 
         if root.data.view-state == VideoViewState.active: Rectangle {
+            height: Theme.border-width;
+            background: Theme.line;
+        }
+
+        if root.data.view-state == VideoViewState.active && root.data.checking: StreamCheckBanner {
+            progress: root.data.check-progress;
+            status-text: root.data.check-status-text;
+            current-name: root.data.check-current-name;
+            live-count: root.data.live-count;
+            failed-count: root.data.failed-count;
+            offline-count: root.data.offline-count;
+            cancel-clicked => { root.action("cancel-check"); }
+        }
+        if root.data.view-state == VideoViewState.active && root.data.checking: Rectangle {
+            height: Theme.border-width;
+            background: Theme.line;
+        }
+
+        if root.data.view-state == VideoViewState.active && root.data.prune-open: StreamPruneBar {
+            checking: root.data.checking;
+            failed-count: root.data.failed-count;
+            offline-count: root.data.offline-count;
+            delete-failed => { root.action("delete-failed"); }
+            delete-offline => { root.action("delete-offline"); }
+            delete-both => { root.action("delete-failed-offline"); }
+            close-clicked => { root.action("toggle-prune-menu"); }
+        }
+        if root.data.view-state == VideoViewState.active && root.data.prune-open: Rectangle {
             height: Theme.border-width;
             background: Theme.line;
         }

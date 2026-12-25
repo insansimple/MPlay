@@ -48,6 +48,11 @@ impl MediaKind {
     }
 
     #[must_use]
+    pub const fn is_convertible(self) -> bool {
+        matches!(self, Self::Video | Self::Audio | Self::Image)
+    }
+
+    #[must_use]
     pub const fn target_page(self) -> Option<ActivePage> {
         match self {
             Self::Video | Self::Audio => Some(ActivePage::NowPlaying),
@@ -89,6 +94,15 @@ pub fn classify_extension(ext: &str) -> MediaKind {
 }
 
 #[must_use]
+pub fn is_network_url(target: &str) -> bool {
+    let lower = target.trim().to_ascii_lowercase();
+    lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("rtmp://")
+        || lower.starts_with("rtsp://")
+}
+
+#[must_use]
 pub fn all_supported_extensions() -> Vec<&'static str> {
     let mut out = Vec::with_capacity(
         VIDEO_EXTENSIONS.len()
@@ -104,6 +118,18 @@ pub fn all_supported_extensions() -> Vec<&'static str> {
     out.extend_from_slice(PLAYLIST_EXTENSIONS);
     out.extend_from_slice(DOCUMENT_EXTENSIONS);
     out.extend_from_slice(MARKDOWN_EXTENSIONS);
+    out
+}
+
+/// Ekstensi yang valid untuk diproses di Media Converter (video, audio, dan gambar saja).
+#[must_use]
+pub fn convertible_extensions() -> Vec<&'static str> {
+    let mut out = Vec::with_capacity(
+        VIDEO_EXTENSIONS.len() + AUDIO_EXTENSIONS.len() + IMAGE_EXTENSIONS.len(),
+    );
+    out.extend_from_slice(VIDEO_EXTENSIONS);
+    out.extend_from_slice(AUDIO_EXTENSIONS);
+    out.extend_from_slice(IMAGE_EXTENSIONS);
     out
 }
 
@@ -234,6 +260,35 @@ mod tests {
             Some(ActivePage::MarkdownViewer)
         );
         assert_eq!(MediaKind::Unsupported.target_page(), None);
+    }
+
+    #[test]
+    fn converter_only_accepts_video_audio_image() {
+        assert!(MediaKind::Video.is_convertible());
+        assert!(MediaKind::Audio.is_convertible());
+        assert!(MediaKind::Image.is_convertible());
+        assert!(!MediaKind::Document.is_convertible());
+        assert!(!MediaKind::Markdown.is_convertible());
+        assert!(!MediaKind::Playlist.is_convertible());
+        assert!(!MediaKind::Unsupported.is_convertible());
+
+        let exts = convertible_extensions();
+        assert!(exts.contains(&"mp4"));
+        assert!(exts.contains(&"flac"));
+        assert!(exts.contains(&"png"));
+        assert!(!exts.contains(&"pdf"));
+        assert!(!exts.contains(&"md"));
+        assert!(!exts.contains(&"txt"));
+        assert!(!exts.contains(&"m3u"));
+    }
+
+    #[test]
+    fn recognizes_network_stream_urls_safely() {
+        assert!(is_network_url("https://tv.test/live/index.m3u8?token=abc"));
+        assert!(is_network_url("HTTP://radio.test:8000/stream"));
+        assert!(is_network_url("rtsp://cam.test/live"));
+        assert!(!is_network_url("D:\\Video\\clip.mp4"));
+        assert!(!is_network_url("file:///C:/test.mp4"));
     }
 
     #[test]

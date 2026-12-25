@@ -32,7 +32,10 @@ export component StreamSourceDialog inherits Rectangle {
     }
 
     modal := Rectangle {
-        width: min(parent.width - Theme.space-xl, 460px);
+        width: min(parent.width - Theme.space-xl, 440px);
+        height: modal-body.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
         background: Theme.surface;
         border-width: Theme.border-width;
         border-color: Theme.line;
@@ -43,9 +46,9 @@ export component StreamSourceDialog inherits Rectangle {
 
         TouchArea {}
 
-        VerticalLayout {
+        modal-body := VerticalLayout {
             padding: Theme.space-m;
-            spacing: Theme.space-sm;
+            spacing: Theme.space-s;
 
             HorizontalLayout {
                 alignment: space-between;
@@ -104,7 +107,9 @@ export component StreamSourceDialog inherits Rectangle {
                         text <=> root.url-text;
                         placeholder-text: root.mode == StreamDialogMode.import-epg
                             ? @tr("https://... atau pilih berkas .xml")
-                            : @tr("https://... atau pilih berkas .m3u8");
+                            : root.mode == StreamDialogMode.import-m3u
+                                ? @tr("https://... atau pilih berkas .m3u8")
+                                : @tr("https://...");
                         height: Theme.control-height;
                     }
                     if root.mode != StreamDialogMode.add-channel: ActionButton {

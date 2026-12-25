@@ -1,0 +1,60 @@
+// Overlay tooltip global di layer paling atas MainWindow agar tidak pernah tertutup atau terpotong clip/ListView.
+import { TooltipPlacement, TooltipState } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+export { TooltipState }
+
+export component GlobalTooltipOverlay inherits Rectangle {
+    init => {
+        TooltipState.host-mounted = true;
+    }
+
+    if TooltipState.active && TooltipState.text != "": Rectangle {
+        property <bool> is-right: TooltipState.placement == TooltipPlacement.right;
+        property <bool> want-top: TooltipState.placement == TooltipPlacement.top
+            || TooltipState.placement == TooltipPlacement.top-start
+            || TooltipState.placement == TooltipPlacement.top-end;
+        property <length> raw-x: is-right
+            ? TooltipState.anchor-x + TooltipState.anchor-w + Theme.space-xs
+            : (TooltipState.placement == TooltipPlacement.bottom-end || TooltipState.placement == TooltipPlacement.top-end)
+                ? TooltipState.anchor-x + TooltipState.anchor-w - self.width
+            : TooltipState.placement == TooltipPlacement.top-start
+                ? TooltipState.anchor-x
+            : TooltipState.anchor-x + (TooltipState.anchor-w - self.width) / 2;
+        property <length> raw-y: is-right
+            ? TooltipState.anchor-y + (TooltipState.anchor-h - self.height) / 2
+            : want-top
+                ? (TooltipState.anchor-y - self.height - Theme.space-xs < Theme.space-xs
+                    ? TooltipState.anchor-y + TooltipState.anchor-h + Theme.space-xs
+                    : TooltipState.anchor-y - self.height - Theme.space-xs)
+                : (TooltipState.anchor-y + TooltipState.anchor-h + Theme.space-xs + self.height > root.height - Theme.space-xs
+                    ? TooltipState.anchor-y - self.height - Theme.space-xs
+                    : TooltipState.anchor-y + TooltipState.anchor-h + Theme.space-xs);
+
+        x: Math.clamp(raw-x, Theme.space-xs, max(Theme.space-xs, root.width - self.width - Theme.space-xs));
+        y: Math.clamp(raw-y, Theme.space-xs, max(Theme.space-xs, root.height - self.height - Theme.space-xs));
+        width: min(tip-label.preferred-width + Theme.space-s * 2, max(80px, root.width - Theme.space-m));
+        height: tip-label.preferred-height + Theme.space-xs * 2;
+        background: Theme.surface-raised;
+        border-radius: Theme.radius-small;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-offset-y;
+        drop-shadow-color: Theme.shadow-color;
+
+        tip-label := Text {
+            x: Theme.space-s;
+            y: Theme.space-xs;
+            width: parent.width - Theme.space-s * 2;
+            text: TooltipState.text;
+            color: Theme.text;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-caption;
+            font-weight: Theme.weight-medium;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}

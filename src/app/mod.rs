@@ -29,6 +29,7 @@ mod shell;
 mod shortcuts;
 mod stream_list;
 mod stream_ops;
+mod stream_prune;
 mod stream_view;
 mod subtitle_dialogs;
 mod subtitle_gen;

@@ -1,6 +1,7 @@
 // Pratinjau video independen (libmpv ke-2) & overlay subtitle live untuk Auto Subtitle (Plan 18.a).
 import { IconDisplay, IconSet } from "@lucide";
 import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { VolumeSliderControl } from "transport_controls.slint";
 import { Theme } from "../theme.slint";
 
 export component SubtitlePreview inherits Rectangle {
@@ -127,47 +128,12 @@ export component SubtitlePreview inherits Rectangle {
                     tooltip-placement: TooltipPlacement.top-start;
                     clicked => { root.play-pause-clicked(); }
                 }
-                IconButton {
-                    icon: root.muted ? IconSet.VolumeX : IconSet.Volume2;
-                    label: root.muted ? @tr("Aktifkan suara pratinjau") : @tr("Bisukan pratinjau");
+                VolumeSliderControl {
+                    volume: root.volume;
+                    muted: root.muted;
                     on-dark: true;
-                    tooltip-placement: TooltipPlacement.top;
-                    clicked => { root.mute-clicked(); }
-                }
-
-                vol-area := TouchArea {
-                    width: 64px;
-                    height: Theme.control-height;
-                    property <bool> dragging: false;
-                    pointer-event(ev) => {
-                        if ev.kind == PointerEventKind.down && self.width > 0px {
-                            self.dragging = true;
-                            root.volume-changed(Math.round(max(0.0, min(1.0, self.mouse-x / self.width)) * 100));
-                        } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
-                            self.dragging = false;
-                        }
-                    }
-                    moved => {
-                        if self.dragging && self.width > 0px {
-                            root.volume-changed(Math.round(max(0.0, min(1.0, self.mouse-x / self.width)) * 100));
-                        }
-                    }
-                    Rectangle {
-                        x: 0px;
-                        y: (parent.height - self.height) / 2;
-                        width: parent.width;
-                        height: Theme.seek-track-height;
-                        border-radius: Theme.radius-small;
-                        background: Theme.osd-line;
-                        Rectangle {
-                            x: 0px;
-                            y: 0px;
-                            width: parent.width * max(0.0, min(1.0, root.volume / 100.0));
-                            height: parent.height;
-                            border-radius: Theme.radius-small;
-                            background: Theme.accent;
-                        }
-                    }
+                    toggle-mute-clicked => { root.mute-clicked(); }
+                    volume-changed(v) => { root.volume-changed(v); }
                 }
 
                 Text {

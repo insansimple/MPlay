@@ -3,7 +3,6 @@
 
 use std::{
     cell::RefCell,
-    fs,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, Mutex},
@@ -12,12 +11,9 @@ use std::{
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
-    domain::{
-        convert::{
-            ConflictPolicy, ConvertMode, HwEncoder, JobStatus, SubtitleHandling,
-            preset::{ConvertPreset, builtin_presets},
-        },
-        media_kind::{MediaKind, classify_path},
+    domain::convert::{
+        ConflictPolicy, ConvertMode, HwEncoder, JobStatus, SubtitleHandling,
+        preset::{ConvertPreset, builtin_presets},
     },
     ui::{ConvertJobRow, MainWindow, StatusTone, VideoViewState},
 };
@@ -124,36 +120,13 @@ pub fn wire_convert_view(
 }
 
 pub fn enqueue_paths(ui: &MainWindow, state: &Rc<RefCell<AppState>>, paths: Vec<PathBuf>) {
-    let conv = Rc::clone(&state.borrow().convert_ui);
-    let mut added = 0usize;
-    for input_path in paths {
-        if !input_path.is_file() || classify_path(&input_path) == MediaKind::Unsupported {
-            continue;
-        }
-        if convert_jobs::enqueue_one(&state.borrow().storage, &conv, input_path) {
-            added += 1;
-        }
-    }
-    if added > 0 {
-        convert_jobs::sync_ui_summary(ui, &conv);
-        shell::set_status(
-            ui,
-            &format!("{added} berkas ditambahkan ke antrian konversi"),
-            StatusTone::Info,
-        );
-    }
+    let st = state.borrow();
+    convert_jobs::enqueue_paths(ui, &st.storage, &st.convert_ui, paths);
 }
 
 pub fn enqueue_folder(ui: &MainWindow, state: &Rc<RefCell<AppState>>, folder: &Path) {
-    let Ok(entries) = fs::read_dir(folder) else {
-        return;
-    };
-    let files: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.is_file() && classify_path(p) != MediaKind::Unsupported)
-        .collect();
-    enqueue_paths(ui, state, files);
+    let st = state.borrow();
+    convert_jobs::enqueue_folder(ui, &st.storage, &st.convert_ui, folder);
 }
 
 pub fn set_output_dir(ui: &MainWindow, state: &Rc<RefCell<AppState>>, dir: PathBuf) {
@@ -377,7 +350,7 @@ fn handle_row_action(
                 .find(|j| j.id == id)
                 .map(|j| j.output_path.clone());
             if let Some(p) = path {
-                convert_jobs::reveal_output_file(&p);
+                reveal_output_file(&p);
             }
         }
         "cancel" => {
@@ -494,4 +467,19 @@ fn wire_advanced_callbacks(ui: &MainWindow, conv: &Rc<RefCell<ConvertUiState>>) 
             win.set_converter(d);
         }
     });
+}
+
+fn reveal_output_file(path: &Path) {
+    #[cfg(windows)]
+    {
+        use std::process::Command;
+        let arg = format!("/select,{}", path.display());
+        if let Err(err) = Command::new("explorer.exe").arg(arg).spawn() {
+            tracing::warn!(error = %err, "gagal membuka Explorer untuk hasil konversi");
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+    }
 }

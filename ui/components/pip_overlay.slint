@@ -34,17 +34,17 @@ export component PipOverlay inherits Rectangle {
     border-width: Theme.border-width;
     border-color: Theme.line;
     background: Theme.chrome;
-    clip: true;
     drop-shadow-blur: Theme.shadow-blur;
     drop-shadow-offset-y: Theme.shadow-offset-y;
     drop-shadow-color: Theme.shadow-color;
 
     VerticalLayout {
+        padding: Theme.border-width;
+
         // Bilah judul & kontrol PiP yang dapat diseret untuk memindahkan posisi.
         Rectangle {
             z: 20;
             height: Theme.control-height;
-            background: Theme.chrome;
 
             drag-touch := TouchArea {
                 mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
@@ -109,6 +109,8 @@ export component PipOverlay inherits Rectangle {
         Rectangle {
             vertical-stretch: 1;
             background: Theme.osd-bg;
+            // Klip kotak tanpa radius menghindari cache layer offscreen FemtoVG saat video PiP berjalan.
+            clip: true;
 
             Image {
                 width: 100%;

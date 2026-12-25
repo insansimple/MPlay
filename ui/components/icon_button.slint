@@ -11,6 +11,17 @@ export enum TooltipPlacement {
     right,
 }
 
+export global TooltipState {
+    in-out property <bool> host-mounted: false;
+    in-out property <bool> active: false;
+    in-out property <string> text: "";
+    in-out property <length> anchor-x: 0px;
+    in-out property <length> anchor-y: 0px;
+    in-out property <length> anchor-w: 0px;
+    in-out property <length> anchor-h: 0px;
+    in-out property <TooltipPlacement> placement: TooltipPlacement.bottom;
+}
+
 export component IconButton inherits Rectangle {
     in property <Icon> icon;
     in property <string> label;
@@ -35,6 +46,29 @@ export component IconButton inherits Rectangle {
     // Pisahkan fokus mouse vs keyboard agar tooltip tidak menempel setelah klik mouse.
     property <bool> mouse-focused: false;
     property <bool> show-tooltip: (touch.has-hover || (focus.has-focus && !root.mouse-focused)) && root.label != "";
+
+    changed show-tooltip => {
+        if TooltipState.host-mounted {
+            if self.show-tooltip {
+                TooltipState.text = root.label;
+                TooltipState.anchor-x = root.absolute-position.x;
+                TooltipState.anchor-y = root.absolute-position.y;
+                TooltipState.anchor-w = root.width;
+                TooltipState.anchor-h = root.height;
+                TooltipState.placement = root.tooltip-placement;
+                TooltipState.active = true;
+            } else if TooltipState.text == root.label
+                && TooltipState.anchor-x == root.absolute-position.x
+                && TooltipState.anchor-y == root.absolute-position.y {
+                TooltipState.active = false;
+            }
+        }
+    }
+    changed label => {
+        if TooltipState.host-mounted && self.show-tooltip {
+            TooltipState.text = root.label;
+        }
+    }
 
     // Angkat tombol yang sedang di-hover (atau fokus keyboard) agar tooltip tidak tertutup tombol saudara.
     z: touch.has-hover ? 20 : (root.show-tooltip ? 10 : 0);
@@ -66,9 +100,8 @@ export component IconButton inherits Rectangle {
         stroke: root.active ? Theme.accent : (root.on-dark ? Theme.osd-text : Theme.text);
     }
 
-    // Tooltip melayang saat hover atau fokus keyboard (pakai token bayangan).
-    // Container induk (toolbar/rail/transport) tetap harus punya z lebih tinggi dari viewport.
-    if root.show-tooltip: Rectangle {
+    // Fallback tooltip lokal hanya jika komponen dipakai terpisah di luar MainWindow.
+    if root.show-tooltip && !TooltipState.host-mounted: Rectangle {
         y: root.tooltip-placement == TooltipPlacement.right ? (root.height - self.height) / 2
             : (root.tooltip-placement == TooltipPlacement.top || root.tooltip-placement == TooltipPlacement.top-start || root.tooltip-placement == TooltipPlacement.top-end)
                 ? -(self.height + Theme.space-xs)
@@ -104,6 +137,7 @@ export component IconButton inherits Rectangle {
         enabled: root.enabled;
         mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
         clicked => {
+            TooltipState.active = false;
             root.mouse-focused = true;
             focus.focus();
             root.clicked();

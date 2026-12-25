@@ -265,9 +265,14 @@ fn send_seek(ui: &MainWindow, state: &Rc<RefCell<AppState>>, delta_secs: f64) {
 }
 
 pub fn adjust_speed(ui: &MainWindow, state: &Rc<RefCell<AppState>>, delta: f64) {
+    let next = state.borrow().playback.borrow().engine.snapshot().speed + delta;
+    set_speed(ui, state, next);
+}
+
+pub fn set_speed(ui: &MainWindow, state: &Rc<RefCell<AppState>>, speed: f64) {
     let st = state.borrow();
     let mut ctrl = st.playback.borrow_mut();
-    let next = clamp_speed(ctrl.engine.snapshot().speed + delta);
+    let next = clamp_speed(speed);
     if let Err(err) = ctrl.send(PlaybackCommand::SetSpeed(next)) {
         let msg = err.to_string();
         ctrl.set_transient_status(msg.clone(), StatusTone::Warn);

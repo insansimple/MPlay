@@ -1,0 +1,166 @@
+// Panel khusus progres pemeriksaan status saluran & bar aksi hapus saluran Gagal/Offline.
+import { ProgressIndicator } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { AppIcon } from "icons.slint";
+import { Theme } from "../theme.slint";
+
+export component StreamCheckBanner inherits Rectangle {
+    in property <float> progress: 0.0;
+    in property <string> status-text: "";
+    in property <string> current-name: "";
+    in property <int> live-count: 0;
+    in property <int> failed-count: 0;
+    in property <int> offline-count: 0;
+    callback cancel-clicked;
+
+    background: Theme.surface-raised;
+
+    VerticalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        padding-top: Theme.space-s;
+        padding-bottom: Theme.space-s;
+        spacing: Theme.space-xs;
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+
+            AppIcon {
+                icon: IconSet.Activity;
+                size: Theme.icon-s;
+                stroke: Theme.accent;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                text: @tr("Memeriksa status saluran dari atas ke bawah");
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-body;
+                font-weight: Theme.weight-semibold;
+                vertical-alignment: center;
+            }
+            if root.current-name != "": Text {
+                horizontal-stretch: 1;
+                text: root.current-name;
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if root.current-name == "": Rectangle {
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: root.status-text;
+                color: Theme.text;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-caption;
+                font-weight: Theme.weight-medium;
+                vertical-alignment: center;
+            }
+        }
+
+        ProgressIndicator {
+            height: 6px;
+            indeterminate: root.progress <= 0.0;
+            progress: root.progress;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-m;
+
+            Text {
+                text: @tr("Aktif: ") + root.live-count;
+                color: Theme.status-ok;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-caption;
+                font-weight: Theme.weight-medium;
+                vertical-alignment: center;
+            }
+            Text {
+                text: @tr("Gagal: ") + root.failed-count;
+                color: Theme.status-error;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-caption;
+                font-weight: Theme.weight-medium;
+                vertical-alignment: center;
+            }
+            Text {
+                text: @tr("Offline: ") + root.offline-count;
+                color: Theme.status-warn;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-caption;
+                font-weight: Theme.weight-medium;
+                vertical-alignment: center;
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            ActionButton {
+                label: @tr("Hentikan");
+                icon: IconSet.Square;
+                has-icon: true;
+                clicked => { root.cancel-clicked(); }
+            }
+        }
+    }
+}
+
+export component StreamPruneBar inherits Rectangle {
+    in property <bool> checking: false;
+    in property <int> failed-count: 0;
+    in property <int> offline-count: 0;
+    callback delete-failed;
+    callback delete-offline;
+    callback delete-both;
+    callback close-clicked;
+
+    background: Theme.surface-raised;
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        padding-top: Theme.space-s;
+        padding-bottom: Theme.space-s;
+        spacing: Theme.space-s;
+
+        AppIcon {
+            icon: IconSet.Trash2;
+            size: Theme.icon-s;
+            stroke: Theme.status-error;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: @tr("Hapus saluran bermasalah:");
+            color: Theme.text;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-body;
+            font-weight: Theme.weight-medium;
+            vertical-alignment: center;
+        }
+        ActionButton {
+            label: @tr("Hapus Gagal") + " (" + root.failed-count + ")";
+            enabled: !root.checking && root.failed-count > 0;
+            clicked => { root.delete-failed(); }
+        }
+        ActionButton {
+            label: @tr("Hapus Offline") + " (" + root.offline-count + ")";
+            enabled: !root.checking && root.offline-count > 0;
+            clicked => { root.delete-offline(); }
+        }
+        ActionButton {
+            label: @tr("Hapus Gagal & Offline") + " (" + (root.failed-count + root.offline-count) + ")";
+            primary: true;
+            enabled: !root.checking && (root.failed-count + root.offline-count) > 0;
+            clicked => { root.delete-both(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        ActionButton {
+            label: @tr("Tutup");
+            quiet: true;
+            clicked => { root.close-clicked(); }
+        }
+    }
+}

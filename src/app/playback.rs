@@ -11,19 +11,19 @@ use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::{
     domain::{
-        media_kind::MediaKind,
+        media_kind::{MediaKind, is_network_url},
         playback::{
             HwDecMode, PlaybackCommand, PlaybackEngine, PlaybackError, PlaybackSnapshot,
             PlaybackState, RESUME_SAVE_INTERVAL_SECS, format_speed, format_time_hms,
             should_save_resume,
         },
-        storage::{HistoryRepository, MediaHistoryEntry, MediaType},
+        storage::{ActivePageKind, HistoryRepository, MediaHistoryEntry, MediaType},
     },
     infra::{mpv::MpvEngine, storage::StorageWorker},
     ui::{MainWindow, StatusTone, VideoViewState},
 };
 
-use super::shell;
+use super::{AppState, audio_view, shell, video_view};
 
 const UI_REFRESH_MS: u64 = 100;
 const TRANSIENT_STATUS_SECS: u64 = 2;
@@ -196,6 +196,7 @@ fn apply_snapshot_to_ui(
     );
 
     if !has_media {
+        win.set_hwdec_text("".into());
         if !win.get_has_active_media() {
             win.set_video_view_state(VideoViewState::Empty);
         }
@@ -232,28 +233,15 @@ fn apply_snapshot_to_ui(
     };
     win.set_progress(progress);
 
-    let hwdec_label = if snap.width > 0 && snap.height > 0 {
-        let codec = if snap.video_codec.is_empty() {
-            ""
-        } else {
-            snap.video_codec.as_str()
-        };
-        if codec.is_empty() {
-            format!(
-                "{}x{} {:.0}fps  hwdec: {}",
-                snap.width, snap.height, snap.fps, snap.hwdec_current
-            )
-        } else {
-            format!(
-                "{}x{} {:.0}fps  {}  hwdec: {}",
-                snap.width, snap.height, snap.fps, codec, snap.hwdec_current
-            )
-        }
-    } else {
-        format!("hwdec: {}", snap.hwdec_current)
-    };
-    win.set_hwdec_text(hwdec_label.clone().into());
-    win.set_info_text(hwdec_label.into());
+    let audio_tech = win.get_audio_tech_text();
+    let tech_label = format_bottom_tech_label(
+        win.get_is_audio_mode(),
+        win.get_has_playback_media(),
+        audio_tech.as_str(),
+        snap,
+    );
+    win.set_hwdec_text(tech_label.clone().into());
+    win.set_info_text(tech_label.into());
 
     if let Some((text, tone)) = transient {
         shell::set_status(win, &text, tone);
@@ -289,6 +277,120 @@ fn now_unix_secs() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
         .unwrap_or(0)
+}
+
+pub fn format_bottom_tech_label(
+    is_audio: bool,
+    has_playback_media: bool,
+    audio_tech: &str,
+    snap: &PlaybackSnapshot,
+) -> String {
+    if !has_playback_media {
+        return String::new();
+    }
+    if is_audio {
+        let trimmed = audio_tech.trim();
+        return if trimmed.is_empty() {
+            "Mode Audio".into()
+        } else {
+            trimmed.to_string()
+        };
+    }
+    if snap.width > 0 && snap.height > 0 {
+        if snap.video_codec.is_empty() {
+            format!(
+                "{}x{} {:.0}fps  hwdec: {}",
+                snap.width, snap.height, snap.fps, snap.hwdec_current
+            )
+        } else {
+            format!(
+                "{}x{} {:.0}fps  {}  hwdec: {}",
+                snap.width, snap.height, snap.fps, snap.video_codec, snap.hwdec_current
+            )
+        }
+    } else {
+        format!("hwdec: {}", snap.hwdec_current)
+    }
+}
+
+pub fn open_stream_url(
+    ui: &MainWindow,
+    state: &Rc<RefCell<AppState>>,
+    url: &str,
+    title: Option<&str>,
+    is_audio: bool,
+) {
+    let label = title
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(url)
+        .to_string();
+    let kind = if is_audio {
+        MediaKind::Audio
+    } else {
+        MediaKind::Video
+    };
+    let path = PathBuf::from(url);
+    ui.set_has_active_media(true);
+    ui.set_active_media_title(label.into());
+    ui.set_resume_available(false);
+    ui.set_error_detail("".into());
+    shell::apply_page(ui, ActivePageKind::NowPlaying);
+
+    let mut st = state.borrow_mut();
+    st.active_media_path = Some(path.clone());
+    st.settings.active_page = ActivePageKind::NowPlaying;
+    st.persist_settings();
+    open_playback_media(ui, state, st, path, kind);
+}
+
+pub fn open_playback_media(
+    ui: &MainWindow,
+    state: &Rc<RefCell<AppState>>,
+    st: std::cell::RefMut<'_, AppState>,
+    path: PathBuf,
+    kind: MediaKind,
+) {
+    let is_audio = matches!(kind, MediaKind::Audio);
+    st.stream_ui.borrow_mut().active_channel_id = None;
+    ui.set_has_playback_media(true);
+    ui.set_is_audio_mode(is_audio);
+    if !is_audio {
+        ui.set_pip_dismissed(false);
+    }
+    if let Ok(mut g) = st.video_ui.borrow().resume_pos_secs.lock() {
+        *g = None;
+    }
+    ui.set_video_view_state(VideoViewState::Loading);
+    let mut ctrl = st.playback.borrow_mut();
+    if let Some(entry) = ctrl.build_resume_entry(true) {
+        save_resume_async(&st.storage, entry);
+    }
+    if ctrl.engine.is_available() {
+        match ctrl.load_media(path.clone(), kind, 0.0) {
+            Ok(()) => {
+                ui.set_video_surface_active(!is_audio);
+                shell::set_status(ui, "Memuat", StatusTone::Info);
+                if !is_network_url(&path.to_string_lossy()) {
+                    video_view::query_resume_async(ui, &st.storage, &st.video_ui, &path);
+                }
+            }
+            Err(err) => {
+                let msg = err.to_string();
+                ui.set_error_detail(msg.clone().into());
+                ui.set_video_view_state(VideoViewState::Failed);
+                shell::set_status(ui, &msg, StatusTone::Error);
+            }
+        }
+    } else {
+        *st.pending_media.borrow_mut() = Some((path.clone(), kind));
+        shell::set_status(ui, "Menyiapkan pemutar...", StatusTone::Info);
+    }
+    drop(ctrl);
+    drop(st);
+    if is_audio {
+        audio_view::on_audio_opened(ui, state, &path);
+    }
 }
 
 #[cfg(test)]
@@ -367,5 +469,30 @@ mod tests {
         let active = ctrl.active_transient_status().unwrap();
         assert_eq!(active.0, "Kecepatan: 1.25x");
         assert_eq!(active.1, StatusTone::Info);
+    }
+
+    #[test]
+    fn hides_cover_art_png_dimensions_in_audio_or_idle_mode() {
+        let snap = PlaybackSnapshot {
+            width: 200,
+            height: 159,
+            fps: 1.0,
+            video_codec: "PNG (Portable Network Graphics) image".into(),
+            hwdec_current: "none".into(),
+            ..PlaybackSnapshot::default()
+        };
+        assert_eq!(format_bottom_tech_label(false, false, "", &snap), "");
+        assert_eq!(
+            format_bottom_tech_label(true, true, "MP3 320 kbps", &snap),
+            "MP3 320 kbps"
+        );
+        assert_eq!(
+            format_bottom_tech_label(true, true, "", &snap),
+            "Mode Audio"
+        );
+        assert!(
+            format_bottom_tech_label(false, true, "", &snap)
+                .contains("200x159 1fps  PNG (Portable Network Graphics) image")
+        );
     }
 }

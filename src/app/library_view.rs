@@ -12,7 +12,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 use crate::{
     domain::{
         audio::QueueItem,
-        media_kind::{MediaKind, classify_path},
+        media_kind::{MediaKind, classify_path, is_network_url},
         playback::format_time_hms,
         storage::{
             HistoryRepository, MediaHistoryEntry, MediaType, Playlist, PlaylistItem, PlaylistKind,
@@ -23,7 +23,7 @@ use crate::{
     ui::{HistoryItemRow, MainWindow, PlaylistSummaryRow, StatusTone, VideoViewState},
 };
 
-use super::{AppState, audio_view, input, shell};
+use super::{AppState, audio_view, input, playback, shell};
 
 const HISTORY_FETCH_LIMIT: usize = 500;
 
@@ -195,11 +195,28 @@ fn handle_library_action(win: &MainWindow, state: &Rc<RefCell<AppState>>, act: &
         }
         "confirm-clear" => clear_history(win, state),
         "open-media" => input::pick_and_open_media(win, state),
-        "play-history" => input::open_media_path(win, state, PathBuf::from(param)),
+        "play-history" => play_history_entry(win, state, param),
         "delete-history" => delete_history_entry(win, state, param),
         "play-playlist" => trigger_play_playlist(win, state, param),
         "delete-playlist" => delete_playlist_entry(win, state, param),
         _ => {}
+    }
+}
+
+fn play_history_entry(win: &MainWindow, state: &Rc<RefCell<AppState>>, param: &str) {
+    if is_network_url(param) {
+        let (title, is_audio) = state
+            .borrow()
+            .library_ui
+            .borrow()
+            .history_cache
+            .iter()
+            .find(|h| h.path_or_url == param)
+            .map(|h| (Some(h.title.clone()), h.media_type == MediaType::Audio))
+            .unwrap_or((None, false));
+        playback::open_stream_url(win, state, param, title.as_deref(), is_audio);
+    } else {
+        input::open_media_path(win, state, PathBuf::from(param));
     }
 }
 
@@ -313,10 +330,8 @@ fn load_playlist_into_player(
             a.queue.replace_items(queue_items, Some(0));
             a.queue_model.set_vec(rows);
         }
-        input::open_media_path(win, state, first_path);
-    } else {
-        input::open_media_path(win, state, first_path);
     }
+    input::open_media_path(win, state, first_path);
 }
 
 fn apply_filter_and_state(win: &MainWindow, lib_ref: &Rc<RefCell<LibraryUiState>>) {

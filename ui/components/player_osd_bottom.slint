@@ -1,5 +1,6 @@
 import { IconSet } from "@lucide";
 import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { SpeedDropdownTrigger, VolumeSliderControl } from "transport_controls.slint";
 import { Theme } from "../theme.slint";
 
 // Overlay OSD bawah dengan seekbar interaktif + preview waktu hover untuk mode video/fullscreen.
@@ -22,6 +23,8 @@ export component PlayerOsdBottom inherits Rectangle {
     callback stop-clicked;
     callback next-clicked;
     callback toggle-mute-clicked;
+    callback volume-changed(int);
+    callback speed-selected(float);
     callback speed-step-clicked(int);
     callback toggle-settings-clicked;
     callback toggle-fullscreen-clicked;
@@ -155,37 +158,18 @@ export component PlayerOsdBottom inherits Rectangle {
 
             Rectangle { horizontal-stretch: 1; }
 
-            TouchArea {
-                width: spd-text.preferred-width + Theme.space-s;
-                height: Theme.control-height;
-                mouse-cursor: MouseCursor.pointer;
-                clicked => { root.speed-step-clicked(1); }
-                spd-text := Text {
-                    width: 100%;
-                    height: 100%;
-                    text: root.speed-text;
-                    color: Theme.osd-text-muted;
-                    font-family: Theme.font-mono;
-                    font-size: Theme.font-caption;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
+            SpeedDropdownTrigger {
+                speed-text: root.speed-text;
+                on-dark: true;
+                speed-selected(s) => { root.speed-selected(s); }
             }
 
-            Text {
-                text: root.muted ? @tr("Bisukan") : (root.volume + "%");
-                color: Theme.osd-text-muted;
-                font-family: Theme.font-mono;
-                font-size: Theme.font-caption;
-                vertical-alignment: center;
-            }
-            IconButton {
-                icon: root.muted ? IconSet.VolumeX : IconSet.Volume2;
-                label: root.muted ? @tr("Nyalakan suara") : @tr("Bisukan suara");
+            VolumeSliderControl {
+                volume: root.volume;
+                muted: root.muted;
                 on-dark: true;
-                tooltip-placement: TooltipPlacement.top;
-                active: root.muted;
-                clicked => { root.toggle-mute-clicked(); }
+                toggle-mute-clicked => { root.toggle-mute-clicked(); }
+                volume-changed(v) => { root.volume-changed(v); }
             }
             IconButton {
                 icon: IconSet.SlidersHorizontal;

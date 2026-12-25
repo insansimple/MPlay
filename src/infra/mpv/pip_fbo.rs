@@ -8,6 +8,51 @@ mod gl_ops {
     use glow::HasContext;
     use slint::{BorrowedOpenGLTextureBuilder, BorrowedOpenGLTextureOrigin, GraphicsAPI, Image};
 
+    pub struct SavedGlState {
+        prev_fbo: i32,
+        viewport: [i32; 4],
+        active_texture: i32,
+        texture_2d: i32,
+    }
+
+    pub struct PipFboPair {
+        buffers: [PipFbo; 2],
+        next_write: usize,
+    }
+
+    impl PipFboPair {
+        pub fn init(api: &GraphicsAPI<'_>, width: u32, height: u32) -> Option<Self> {
+            let first = PipFbo::init(api, width, height)?;
+            let Some(second) = PipFbo::init(api, width, height) else {
+                let mut f = first;
+                f.teardown();
+                return None;
+            };
+            Some(Self {
+                buffers: [first, second],
+                next_write: 0,
+            })
+        }
+
+        #[must_use]
+        pub fn write_target(&self) -> &PipFbo {
+            &self.buffers[self.next_write]
+        }
+
+        #[must_use]
+        pub fn present_written(&mut self) -> Image {
+            let img = self.buffers[self.next_write].image();
+            self.next_write ^= 1;
+            img
+        }
+
+        pub fn teardown(&mut self) {
+            for buf in &mut self.buffers {
+                buf.teardown();
+            }
+        }
+    }
+
     pub struct PipFbo {
         gl: glow::Context,
         fbo: Option<glow::NativeFramebuffer>,
@@ -117,29 +162,50 @@ mod gl_ops {
         }
 
         #[must_use]
-        pub fn save_gl_state(&self) -> (i32, [i32; 4]) {
+        pub fn save_gl_state(&self) -> SavedGlState {
             let mut viewport = [0i32; 4];
             // SAFETY: Konteks OpenGL Slint sedang aktif pada callback `BeforeRendering`.
-            let prev_fbo = unsafe {
+            unsafe {
                 self.gl
                     .get_parameter_i32_slice(glow::VIEWPORT, &mut viewport);
-                self.gl.get_parameter_i32(glow::FRAMEBUFFER_BINDING)
-            };
-            (prev_fbo, viewport)
+                let prev_fbo = self.gl.get_parameter_i32(glow::FRAMEBUFFER_BINDING);
+                let active_texture = self.gl.get_parameter_i32(glow::ACTIVE_TEXTURE);
+                let texture_2d = self.gl.get_parameter_i32(glow::TEXTURE_BINDING_2D);
+                SavedGlState {
+                    prev_fbo,
+                    viewport,
+                    active_texture,
+                    texture_2d,
+                }
+            }
         }
 
-        pub fn restore_gl_state(&self, prev_fbo: i32, viewport: [i32; 4]) {
-            // SAFETY: Memulihkan FBO & viewport FemtoVG segera setelah `libmpv` merender ke FBO PiP.
+        pub fn restore_gl_state(&self, saved: SavedGlState) {
+            // SAFETY: Memastikan render FBO selesai ter-flush lalu memulihkan state GL FemtoVG.
             unsafe {
+                self.gl.flush();
                 self.gl.bind_framebuffer(
                     glow::FRAMEBUFFER,
-                    u32::try_from(prev_fbo)
+                    u32::try_from(saved.prev_fbo)
                         .ok()
                         .and_then(NonZeroU32::new)
                         .map(glow::NativeFramebuffer),
                 );
+                self.gl.viewport(
+                    saved.viewport[0],
+                    saved.viewport[1],
+                    saved.viewport[2],
+                    saved.viewport[3],
+                );
                 self.gl
-                    .viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+                    .active_texture(u32::try_from(saved.active_texture).unwrap_or(glow::TEXTURE0));
+                self.gl.bind_texture(
+                    glow::TEXTURE_2D,
+                    u32::try_from(saved.texture_2d)
+                        .ok()
+                        .and_then(NonZeroU32::new)
+                        .map(glow::NativeTexture),
+                );
             }
         }
 
@@ -201,4 +267,4 @@ mod gl_ops {
     }
 }
 
-pub use gl_ops::PipFbo;
+pub use gl_ops::PipFboPair;

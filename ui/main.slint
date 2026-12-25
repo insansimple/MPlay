@@ -5,6 +5,7 @@ import { PipOverlay } from "components/pip_overlay.slint";
 import { AppPage, Sidebar } from "components/sidebar.slint";
 import { StatusTone } from "components/status_badge.slint";
 import { TopToolbar } from "components/top_toolbar.slint";
+import { GlobalTooltipOverlay, TooltipState } from "components/tooltip_overlay.slint";
 import { WindowResizeHandles } from "components/window_resize_handles.slint";
 import { Theme, ThemeMode } from "theme.slint";
 import { FilmstripItem, ImageMetaUi, ImageViewerView } from "views/image_viewer.slint";
@@ -143,9 +144,11 @@ export component MainWindow inherits Window {
     property <bool> immersive-video: root.is-fullscreen && root.active-page == AppPage.now-playing;
 
     // Kembalikan fokus ke root-focus saat elemen yang mungkin sedang fokus disembunyikan/dihancurkan.
-    changed immersive-video => { root-focus.focus(); }
-    changed osd-visible => { if !self.osd-visible { root-focus.focus(); } }
-    changed settings-open => { if !self.settings-open { root-focus.focus(); } }
+    changed active-page => { TooltipState.active = false; }
+    changed immersive-video => { TooltipState.active = false; root-focus.focus(); }
+    changed osd-visible => { if !self.osd-visible { TooltipState.active = false; root-focus.focus(); } }
+    changed settings-open => { TooltipState.active = false; if !self.settings-open { root-focus.focus(); } }
+    changed engine-setup-open => { TooltipState.active = false; }
     changed video-view-state => { if self.video-view-state == VideoViewState.active { root-focus.focus(); } }
 
     out property <length> video-x: viewport.absolute-position.x;
@@ -156,7 +159,7 @@ export component MainWindow inherits Window {
     callback open-media-clicked; callback retry-media-clicked; callback pointer-activity;
     callback resume-accepted; callback resume-dismissed; callback load-subtitle-clicked;
     callback toggle-pin-clicked; callback seek-to-ratio(float); callback seek-hover-ratio(float);
-    callback skip-relative(int); callback speed-step-clicked(int); callback toggle-settings-clicked;
+    callback skip-relative(int); callback speed-step-clicked(int); callback speed-selected(float); callback volume-changed(int); callback toggle-settings-clicked;
     callback cycle-hwdec; callback cycle-aspect; callback rotate-clicked; callback toggle-loop;
     callback cycle-ab-repeat; callback cycle-sub-color; callback adjust-sub-delay(int);
     callback adjust-sub-size(int); callback adjust-sub-pos(int); callback adjust-audio-delay(int);
@@ -211,7 +214,7 @@ export component MainWindow inherits Window {
                         : @tr("Pengaturan");
                     open-media-clicked => { root.open-media-clicked(); }
                     theme-selected(mode) => { root.theme-selected(mode); }
-                    window-drag-started => { root.window-drag-started(); }
+                    window-drag-started => { TooltipState.active = false; root.window-drag-started(); }
                     window-minimize-clicked => { root.window-minimize-clicked(); }
                     window-maximize-clicked => { root.window-maximize-clicked(); }
                     window-close-clicked => { root.window-close-clicked(); }
@@ -330,31 +333,23 @@ export component MainWindow inherits Window {
                         stop-clicked => { root.stop-clicked(); }
                         next-clicked => { root.next-clicked(); }
                         toggle-mute-clicked => { root.toggle-mute-clicked(); }
+                        volume-changed(v) => { root.volume-changed(v); } speed-selected(s) => { root.speed-selected(s); }
                         speed-step-clicked(d) => { root.speed-step-clicked(d); }
                         toggle-settings-clicked => { root.toggle-settings-clicked(); }
                         toggle-fullscreen-clicked => { root.toggle-fullscreen-clicked(); }
-                        cycle-hwdec => { root.cycle-hwdec(); }
-                        cycle-aspect => { root.cycle-aspect(); }
-                        rotate-clicked => { root.rotate-clicked(); }
-                        toggle-loop => { root.toggle-loop(); }
-                        cycle-ab-repeat => { root.cycle-ab-repeat(); }
-                        cycle-sub-color => { root.cycle-sub-color(); }
-                        adjust-sub-delay(d) => { root.adjust-sub-delay(d); }
-                        adjust-sub-size(d) => { root.adjust-sub-size(d); }
-                        adjust-sub-pos(d) => { root.adjust-sub-pos(d); }
-                        adjust-audio-delay(d) => { root.adjust-audio-delay(d); }
-                        adjust-visual(k, d) => { root.adjust-visual(k, d); }
-                        reset-visual => { root.reset-visual(); }
+                        cycle-hwdec => { root.cycle-hwdec(); } cycle-aspect => { root.cycle-aspect(); }
+                        rotate-clicked => { root.rotate-clicked(); } toggle-loop => { root.toggle-loop(); }
+                        cycle-ab-repeat => { root.cycle-ab-repeat(); } cycle-sub-color => { root.cycle-sub-color(); }
+                        adjust-sub-delay(d) => { root.adjust-sub-delay(d); } adjust-sub-size(d) => { root.adjust-sub-size(d); }
+                        adjust-sub-pos(d) => { root.adjust-sub-pos(d); } adjust-audio-delay(d) => { root.adjust-audio-delay(d); }
+                        adjust-visual(k, d) => { root.adjust-visual(k, d); } reset-visual => { root.reset-visual(); }
                         screenshot-clicked(fmt) => { root.screenshot-clicked(fmt); }
                     }
 
                     if root.active-page == AppPage.library: LibraryView {
-                        width: 100%; height: 100%;
-                        data <=> root.library;
-                        history-items: root.library-history;
-                        playlist-items: root.library-playlists;
-                        action(a, p) => { root.library-action(a, p); }
-                        search-changed(q) => { root.library-search-changed(q); }
+                        width: 100%; height: 100%; data <=> root.library;
+                        history-items: root.library-history; playlist-items: root.library-playlists;
+                        action(a, p) => { root.library-action(a, p); } search-changed(q) => { root.library-search-changed(q); }
                     }
 
                     if root.active-page == AppPage.image-viewer: ImageViewerView {
@@ -366,22 +361,15 @@ export component MainWindow inherits Window {
                         rotation-angle: root.image-rotation; flip-h: root.image-flip-h;
                         flip-v: root.image-flip-v; slideshow-active: root.image-slideshow-active;
                         info-open: root.image-info-open; filmstrip-items: root.filmstrip-items;
-                        open-image-clicked => { root.open-media-clicked(); }
-                        retry-clicked => { root.image-action("retry"); }
+                        open-image-clicked => { root.open-media-clicked(); } retry-clicked => { root.image-action("retry"); }
                         filmstrip-selected(i) => { root.filmstrip-selected(i); }
-                        prev-clicked => { root.image-action("prev"); }
-                        next-clicked => { root.image-action("next"); }
-                        zoom-in-clicked => { root.image-action("zoom-in"); }
-                        zoom-out-clicked => { root.image-action("zoom-out"); }
-                        zoom-fit-clicked => { root.image-action("zoom-fit"); }
-                        zoom-actual-clicked => { root.image-action("zoom-actual"); }
+                        prev-clicked => { root.image-action("prev"); } next-clicked => { root.image-action("next"); }
+                        zoom-in-clicked => { root.image-action("zoom-in"); } zoom-out-clicked => { root.image-action("zoom-out"); }
+                        zoom-fit-clicked => { root.image-action("zoom-fit"); } zoom-actual-clicked => { root.image-action("zoom-actual"); }
                         pan-delta(dx, dy) => { root.image-pan-delta(dx, dy); }
-                        rotate-ccw-clicked => { root.image-action("rotate-ccw"); }
-                        rotate-cw-clicked => { root.image-action("rotate-cw"); }
-                        flip-h-clicked => { root.image-action("flip-h"); }
-                        flip-v-clicked => { root.image-action("flip-v"); }
-                        toggle-slideshow => { root.image-action("slideshow"); }
-                        toggle-info => { root.image-action("info"); }
+                        rotate-ccw-clicked => { root.image-action("rotate-ccw"); } rotate-cw-clicked => { root.image-action("rotate-cw"); }
+                        flip-h-clicked => { root.image-action("flip-h"); } flip-v-clicked => { root.image-action("flip-v"); }
+                        toggle-slideshow => { root.image-action("slideshow"); } toggle-info => { root.image-action("info"); }
                         convert-image-clicked => { root.page-selected(AppPage.converter); }
                     }
 
@@ -461,6 +449,7 @@ export component MainWindow inherits Window {
                 prev-clicked => { root.prev-clicked(); } toggle-play-clicked => { root.toggle-play-clicked(); }
                 stop-clicked => { root.stop-clicked(); } next-clicked => { root.next-clicked(); }
                 toggle-mute-clicked => { root.toggle-mute-clicked(); } toggle-settings-clicked => { root.toggle-settings-clicked(); }
+                volume-changed(v) => { root.volume-changed(v); } speed-selected(s) => { root.speed-selected(s); }
                 toggle-fullscreen-clicked => { root.toggle-fullscreen-clicked(); }
                 open-now-playing-clicked => { root.page-selected(AppPage.now-playing); }
                 toggle-pip-clicked => { root.pip-dismissed = !root.pip-dismissed; }
@@ -493,5 +482,11 @@ export component MainWindow inherits Window {
         width: 100%;
         height: 100%;
         resize-started(dir) => { root.window-resize-started(dir); }
+    }
+
+    GlobalTooltipOverlay {
+        z: 999;
+        width: 100%;
+        height: 100%;
     }
 }

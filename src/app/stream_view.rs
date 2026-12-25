@@ -321,6 +321,28 @@ fn handle_stream_action(
         }
         "check-status" => stream_ops::start_channel_check(ui, stream),
         "cancel-check" => stream_ops::cancel_channel_check(ui, stream),
+        "toggle-prune-menu" => {
+            d.prune_open = !d.prune_open;
+            ui.set_radio_tv(d);
+        }
+        "delete-failed" => super::stream_prune::delete_channels_by_statuses(
+            ui,
+            state,
+            stream,
+            &[StreamStatus::Error],
+        ),
+        "delete-offline" => super::stream_prune::delete_channels_by_statuses(
+            ui,
+            state,
+            stream,
+            &[StreamStatus::Offline],
+        ),
+        "delete-failed-offline" => super::stream_prune::delete_channels_by_statuses(
+            ui,
+            state,
+            stream,
+            &[StreamStatus::Error, StreamStatus::Offline],
+        ),
         other => {
             if let Some(label) = other.strip_prefix("status:") {
                 stream.borrow_mut().filter.status = parse_status_filter(label);
@@ -411,7 +433,7 @@ fn play_channel(
             .tvg_id
             .as_deref()
             .and_then(|tid| s.epg_by_tvg_id.get(tid))
-            .map(|list| list.iter().map(stream_ops::to_epg_row).collect())
+            .map(|list| list.iter().map(stream_list::to_epg_row).collect())
             .unwrap_or_default();
         (ch, rows)
     };

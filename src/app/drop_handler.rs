@@ -12,7 +12,7 @@ use crate::{
     ui::{MainWindow, StatusTone},
 };
 
-use super::{AppState, input, shell, subtitle_view};
+use super::{AppState, convert_view, input, shell, subtitle_view};
 
 pub fn wire_file_drop(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let weak = ui.as_weak();
@@ -23,6 +23,8 @@ pub fn wire_file_drop(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
         {
             if win.get_active_page() == crate::ui::AppPage::AutoSubtitle {
                 handle_subtitle_drop(&win, &state, path.clone());
+            } else if win.get_active_page() == crate::ui::AppPage::Converter {
+                convert_view::enqueue_paths(&win, &state, vec![path.clone()]);
             } else {
                 input::open_media_path(&win, &state, path.clone());
             }

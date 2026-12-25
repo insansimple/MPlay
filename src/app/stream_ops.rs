@@ -3,7 +3,7 @@
 
 use std::{
     cell::RefCell,
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     rc::Rc,
     sync::{
         Arc, Mutex,
@@ -17,7 +17,7 @@ use std::{
 use slint::Model;
 
 use crate::{
-    domain::stream::{Channel, EpgProgram, StreamKind, StreamStatus},
+    domain::stream::{Channel, EpgProgram, StreamStatus},
     infra::{
         http::HttpClient,
         storage::{StorageWorker, stream_repo::NewStreamSource},
@@ -26,10 +26,10 @@ use crate::{
             fetch_and_parse_m3u,
         },
     },
-    ui::{ChannelRow, EpgRow, MainWindow, StatusTone},
+    ui::{MainWindow, StatusTone},
 };
 
-use super::{AppState, shell, stream_list, stream_view::StreamUiState};
+use super::{AppState, shell, stream_list, stream_prune, stream_view::StreamUiState};
 
 pub const ALL_GROUPS_LABEL: &str = "Semua grup";
 const MANUAL_SOURCE_LOC: &str = "mplay://manual";
@@ -276,42 +276,56 @@ pub fn start_health_check(
 }
 
 pub fn start_channel_check(ui: &MainWindow, stream: &Rc<RefCell<StreamUiState>>) {
-    let channels: Vec<Channel> = {
+    let (channels, counts) = {
         let mut s = stream.borrow_mut();
-        let target_ids: HashSet<i64> = s.filtered_ids.iter().copied().collect();
-        let list: Vec<Channel> = if target_ids.is_empty() {
+        let list: Vec<Channel> = if s.filtered_ids.is_empty() {
             s.all_channels.clone()
         } else {
-            s.all_channels
+            let mut by_id: HashMap<i64, &Channel> = HashMap::with_capacity(s.all_channels.len());
+            for ch in &s.all_channels {
+                by_id.insert(ch.id, ch);
+            }
+            s.filtered_ids
                 .iter()
-                .filter(|c| target_ids.contains(&c.id))
-                .cloned()
+                .filter_map(|id| by_id.get(id).copied().cloned())
                 .collect()
         };
         if list.is_empty() {
             return;
         }
+        let queued_ids: HashSet<i64> = list.iter().map(|c| c.id).collect();
         for ch in &mut s.all_channels {
-            if target_ids.is_empty() || target_ids.contains(&ch.id) {
+            if queued_ids.contains(&ch.id) {
                 ch.status = StreamStatus::Checking;
             }
         }
         for idx in 0..s.channels_model.row_count() {
             if let Some(mut row) = s.channels_model.row_data(idx) {
                 row.status_label = StreamStatus::Checking.label_id().into();
-                row.status_tone = status_tone(StreamStatus::Checking);
+                row.status_tone = stream_list::status_tone(StreamStatus::Checking);
                 s.channels_model.set_row_data(idx, row);
             }
         }
         s.checking = true;
         s.check_done = 0;
         s.check_total = list.len();
-        list
+        let counts = stream_prune::count_channel_statuses(&s.all_channels);
+        (list, counts)
     };
     let total = channels.len();
     let label = format!("Diperiksa 0/{total}");
     let mut d = ui.get_radio_tv();
     d.checking = true;
+    d.check_progress = 0.0;
+    d.check_status_text = format!("0 / {total}").into();
+    d.check_current_name = channels
+        .first()
+        .map(|c| c.name.as_str())
+        .unwrap_or("")
+        .into();
+    d.live_count = counts.live;
+    d.failed_count = counts.failed;
+    d.offline_count = counts.offline;
     d.count_text = label.clone().into();
     ui.set_radio_tv(d);
     let cancel = Arc::clone(&stream.borrow().health_cancel);
@@ -324,10 +338,17 @@ pub fn cancel_channel_check(ui: &MainWindow, stream: &Rc<RefCell<StreamUiState>>
     let (done, total) = {
         let mut s = stream.borrow_mut();
         s.checking = false;
+        for ch in &mut s.all_channels {
+            if ch.status == StreamStatus::Checking {
+                ch.status = StreamStatus::Unknown;
+            }
+        }
         (s.check_done, s.check_total)
     };
     let mut d = ui.get_radio_tv();
     d.checking = false;
+    d.check_progress = 0.0;
+    d.check_current_name = "".into();
     ui.set_radio_tv(d);
     stream_list::apply_filter_to_ui(ui, stream);
     shell::set_status(
@@ -345,7 +366,8 @@ pub fn apply_health_results(
 ) {
     let mut persisted = Vec::new();
     let mut finished_canceled = None;
-    let (done, total, shown, all_total, still_checking) = {
+    let mut latest_name: Option<String> = None;
+    let (done, total, shown, all_total, still_checking, counts) = {
         let mut s = stream.borrow_mut();
         for upd in updates {
             match upd {
@@ -353,12 +375,13 @@ pub fn apply_health_results(
                     s.check_done = s.check_done.saturating_add(1).min(s.check_total);
                     if let Some(ch) = s.all_channels.iter_mut().find(|c| c.id == id) {
                         ch.status = st;
+                        latest_name = Some(ch.name.clone());
                     }
                     if let Some(idx) = s.filtered_ids.iter().position(|cid| *cid == id)
                         && let Some(mut row) = s.channels_model.row_data(idx)
                     {
                         row.status_label = st.label_id().into();
-                        row.status_tone = status_tone(st);
+                        row.status_tone = stream_list::status_tone(st);
                         s.channels_model.set_row_data(idx, row);
                     }
                     persisted.push((id, st));
@@ -375,6 +398,7 @@ pub fn apply_health_results(
             s.filtered_ids.len(),
             s.all_channels.len(),
             s.checking,
+            stream_prune::count_channel_statuses(&s.all_channels),
         )
     };
     if !persisted.is_empty() {
@@ -382,7 +406,12 @@ pub fn apply_health_results(
     }
     let mut d = ui.get_radio_tv();
     d.checking = still_checking;
+    d.live_count = counts.live;
+    d.failed_count = counts.failed;
+    d.offline_count = counts.offline;
     if finished_canceled.is_some() {
+        d.check_progress = 0.0;
+        d.check_current_name = "".into();
         d.count_text = format!("{shown} / {all_total} saluran").into();
         ui.set_radio_tv(d);
         shell::set_status(
@@ -392,6 +421,15 @@ pub fn apply_health_results(
         );
     } else if still_checking {
         let label = format!("Diperiksa {done}/{total}");
+        d.check_progress = if total > 0 {
+            done as f32 / total as f32
+        } else {
+            0.0
+        };
+        d.check_status_text = format!("{done} / {total}").into();
+        if let Some(name) = latest_name {
+            d.check_current_name = name.into();
+        }
         d.count_text = label.clone().into();
         ui.set_radio_tv(d);
         shell::set_status(ui, &label, StatusTone::Info);
@@ -423,51 +461,4 @@ pub fn persist_health_results_async(
     })) {
         tracing::warn!(error = %err, "gagal mengirim hasil health check");
     }
-}
-
-pub fn to_channel_row(
-    ch: &Channel,
-    now_text: String,
-    next_text: String,
-    active: bool,
-) -> ChannelRow {
-    ChannelRow {
-        id: i32::try_from(ch.id).unwrap_or(0),
-        name: ch.name.clone().into(),
-        group: ch.group_title.clone().into(),
-        is_radio: ch.kind == StreamKind::Radio,
-        is_favorite: ch.is_favorite,
-        status_label: ch.status.label_id().into(),
-        status_tone: status_tone(ch.status),
-        now_text: now_text.into(),
-        next_text: next_text.into(),
-        has_logo: false,
-        logo: slint::Image::default(),
-        active,
-    }
-}
-
-pub fn status_tone(status: StreamStatus) -> StatusTone {
-    match status {
-        StreamStatus::Live => StatusTone::Ok,
-        StreamStatus::Checking | StreamStatus::Buffering => StatusTone::Info,
-        StreamStatus::Offline => StatusTone::Warn,
-        StreamStatus::Error => StatusTone::Error,
-        StreamStatus::Unknown => StatusTone::Neutral,
-    }
-}
-
-pub fn to_epg_row(p: &EpgProgram) -> EpgRow {
-    EpgRow {
-        time_range: format!("{} - {}", fmt_hhmm(p.start_ts), fmt_hhmm(p.end_ts)).into(),
-        title: p.title.clone().into(),
-        description: p.description.clone().unwrap_or_default().into(),
-    }
-}
-
-fn fmt_hhmm(ts: i64) -> String {
-    let day_secs = ts.rem_euclid(86_400);
-    let h = day_secs / 3600;
-    let m = (day_secs % 3600) / 60;
-    format!("{h:02}:{m:02}")
 }

@@ -10,7 +10,7 @@ use crate::{
         filter::{collect_groups, filter_channel_indices},
         m3u::is_allowed_stream_url,
     },
-    ui::{ChannelRow, MainWindow, StreamDialogMode, VideoViewState},
+    ui::{ChannelRow, EpgRow, MainWindow, StatusTone, StreamDialogMode, VideoViewState},
 };
 
 use super::{AppState, stream_ops, stream_view::StreamUiState};
@@ -114,7 +114,7 @@ pub fn apply_filter_to_ui(ui: &MainWindow, stream: &Rc<RefCell<StreamUiState>>) 
             let ch = &s.all_channels[i];
             let (now_txt, next_txt) = now_next_labels(&s.epg_by_tvg_id, ch, now_ts);
             ids.push(ch.id);
-            rows.push(stream_ops::to_channel_row(
+            rows.push(to_channel_row(
                 ch,
                 now_txt,
                 next_txt,
@@ -123,15 +123,19 @@ pub fn apply_filter_to_ui(ui: &MainWindow, stream: &Rc<RefCell<StreamUiState>>) 
         }
         (rows, ids, s.all_channels.len(), s.all_channels.is_empty())
     };
-    let (shown, checking, done, check_total) = {
+    let (shown, checking, done, check_total, live_c, fail_c, off_c) = {
         let mut s = stream.borrow_mut();
         s.filtered_ids = ids;
         s.channels_model.set_vec(rows);
+        let counts = super::stream_prune::count_channel_statuses(&s.all_channels);
         (
             s.filtered_ids.len(),
             s.checking,
             s.check_done,
             s.check_total,
+            counts.live,
+            counts.failed,
+            counts.offline,
         )
     };
     let mut d = ui.get_radio_tv();
@@ -140,6 +144,9 @@ pub fn apply_filter_to_ui(ui: &MainWindow, stream: &Rc<RefCell<StreamUiState>>) 
     } else {
         VideoViewState::Active
     };
+    d.live_count = live_c;
+    d.failed_count = fail_c;
+    d.offline_count = off_c;
     d.count_text = if checking {
         format!("Diperiksa {done}/{check_total}").into()
     } else {
@@ -209,6 +216,53 @@ pub fn next_wrapped_id(ids: &[i64], current: i64, delta: isize) -> Option<i64> {
     let pos = ids.iter().position(|id| *id == current).unwrap_or(0);
     let next = (isize::try_from(pos).ok()? + delta).rem_euclid(len);
     usize::try_from(next).ok().and_then(|i| ids.get(i).copied())
+}
+
+pub fn to_channel_row(
+    ch: &Channel,
+    now_text: String,
+    next_text: String,
+    active: bool,
+) -> ChannelRow {
+    ChannelRow {
+        id: i32::try_from(ch.id).unwrap_or(0),
+        name: ch.name.clone().into(),
+        group: ch.group_title.clone().into(),
+        is_radio: ch.kind == StreamKind::Radio,
+        is_favorite: ch.is_favorite,
+        status_label: ch.status.label_id().into(),
+        status_tone: status_tone(ch.status),
+        now_text: now_text.into(),
+        next_text: next_text.into(),
+        has_logo: false,
+        logo: slint::Image::default(),
+        active,
+    }
+}
+
+pub fn status_tone(status: StreamStatus) -> StatusTone {
+    match status {
+        StreamStatus::Live => StatusTone::Ok,
+        StreamStatus::Checking | StreamStatus::Buffering => StatusTone::Info,
+        StreamStatus::Offline => StatusTone::Warn,
+        StreamStatus::Error => StatusTone::Error,
+        StreamStatus::Unknown => StatusTone::Neutral,
+    }
+}
+
+pub fn to_epg_row(p: &EpgProgram) -> EpgRow {
+    EpgRow {
+        time_range: format!("{} - {}", fmt_hhmm(p.start_ts), fmt_hhmm(p.end_ts)).into(),
+        title: p.title.clone().into(),
+        description: p.description.clone().unwrap_or_default().into(),
+    }
+}
+
+fn fmt_hhmm(ts: i64) -> String {
+    let day_secs = ts.rem_euclid(86_400);
+    let h = day_secs / 3600;
+    let m = (day_secs % 3600) / 60;
+    format!("{h:02}:{m:02}")
 }
 
 #[cfg(test)]

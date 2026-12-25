@@ -12,9 +12,12 @@ use std::{
 
 use libmpv2::Mpv;
 
-use crate::domain::playback::{
-    HwDecMode, PlaybackCommand, PlaybackEngine, PlaybackError, PlaybackSnapshot, PlaybackState,
-    TrackKind, clamp_speed,
+use crate::domain::{
+    media_kind::is_network_url,
+    playback::{
+        HwDecMode, PlaybackCommand, PlaybackEngine, PlaybackError, PlaybackSnapshot, PlaybackState,
+        TrackKind, clamp_speed,
+    },
 };
 
 use self::{events::DropMonitor, render::MpvGlContext};
@@ -262,14 +265,6 @@ fn apply_command(
         PlaybackCommand::SetHwDec(mode) => set_hwdec_with_fallback(mpv, mode, snap),
         other => apply_media_option_command(mpv, other),
     }
-}
-
-fn is_network_url(target: &str) -> bool {
-    let lower = target.to_ascii_lowercase();
-    lower.starts_with("http://")
-        || lower.starts_with("https://")
-        || lower.starts_with("rtmp://")
-        || lower.starts_with("rtsp://")
 }
 
 fn load_file(

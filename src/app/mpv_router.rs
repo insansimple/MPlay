@@ -9,7 +9,7 @@ use crate::{
         media_kind::MediaKind,
         playback::{PlaybackCommand, compute_viewport_margins, compute_viewport_margins_bounded},
     },
-    infra::mpv::{MpvEngine, pip_fbo::PipFbo},
+    infra::mpv::{MpvEngine, pip_fbo::PipFboPair},
     ui::{AppPage, MainWindow, StatusTone},
 };
 
@@ -30,7 +30,7 @@ pub fn wire_mpv_rendering(
     let sub_ref = Rc::clone(sub_engine);
     let pending_ref = Rc::clone(pending_path);
     let pending_sub_ref = Rc::clone(pending_sub_path);
-    let pip_fbo: Rc<RefCell<Option<PipFbo>>> = Rc::new(RefCell::new(None));
+    let pip_fbo: Rc<RefCell<Option<PipFboPair>>> = Rc::new(RefCell::new(None));
     let pip_fbo_ref = Rc::clone(&pip_fbo);
 
     let res = ui
@@ -143,13 +143,13 @@ fn setup_sub_gl_instance(
 fn setup_pip_fbo(
     api: &slint::GraphicsAPI<'_>,
     weak: &slint::Weak<MainWindow>,
-    pip_fbo: &Rc<RefCell<Option<PipFbo>>>,
+    pip_fbo: &Rc<RefCell<Option<PipFboPair>>>,
 ) {
-    let created = PipFbo::init(api, PIP_FBO_WIDTH, PIP_FBO_HEIGHT);
-    if let Some(ref fbo) = created
+    let created = PipFboPair::init(api, PIP_FBO_WIDTH, PIP_FBO_HEIGHT);
+    if let Some(ref pair) = created
         && let Some(win) = weak.upgrade()
     {
-        win.set_pip_frame_image(fbo.image());
+        win.set_pip_frame_image(pair.write_target().image());
     }
     *pip_fbo.borrow_mut() = created;
 }
@@ -170,7 +170,7 @@ fn render_active_viewport(
     win: &MainWindow,
     engine_ref: &Rc<RefCell<PlaybackController<MpvEngine>>>,
     sub_ref: &Rc<RefCell<PlaybackController<MpvEngine>>>,
-    pip_fbo: &Rc<RefCell<Option<PipFbo>>>,
+    pip_fbo: &Rc<RefCell<Option<PipFboPair>>>,
 ) {
     let size = win.window().size();
     let scale = f64::from(win.window().scale_factor()).max(1.0);
@@ -208,13 +208,18 @@ fn render_active_viewport(
         ctrl.engine.set_viewport_margins(margins);
         ctrl.engine.render_frame(size.width, size.height);
     } else if is_pip_active(win)
-        && let Some(ref fbo) = *pip_fbo.borrow()
+        && let Some(ref mut pair) = *pip_fbo.borrow_mut()
     {
-        let (prev_fbo, prev_vp) = fbo.save_gl_state();
-        let mut ctrl = engine_ref.borrow_mut();
-        ctrl.engine.set_viewport_margins((0.0, 0.0, 0.0, 0.0));
-        ctrl.engine
-            .render_to_fbo(fbo.fbo_id(), fbo.width(), fbo.height());
-        fbo.restore_gl_state(prev_fbo, prev_vp);
+        let target = pair.write_target();
+        let saved = target.save_gl_state();
+        let fbo_id = target.fbo_id();
+        let (w, h) = (target.width(), target.height());
+        {
+            let mut ctrl = engine_ref.borrow_mut();
+            ctrl.engine.set_viewport_margins((0.0, 0.0, 0.0, 0.0));
+            ctrl.engine.render_to_fbo(fbo_id, w, h);
+        }
+        target.restore_gl_state(saved);
+        win.set_pip_frame_image(pair.present_written());
     }
 }

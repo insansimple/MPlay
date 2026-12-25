@@ -3,6 +3,7 @@
 
 use std::{
     cell::RefCell,
+    fs,
     path::{Path, PathBuf},
     rc::Rc,
     sync::Arc,
@@ -285,6 +286,9 @@ pub fn to_job_row(j: &JobEntry, presets: &[ConvertPreset]) -> ConvertJobRow {
 }
 
 pub fn allowed_presets_for_kind(kind: MediaKind, presets: &[ConvertPreset]) -> Vec<&ConvertPreset> {
+    if !kind.is_convertible() {
+        return Vec::new();
+    }
     presets
         .iter()
         .filter(|p| match kind {
@@ -292,7 +296,7 @@ pub fn allowed_presets_for_kind(kind: MediaKind, presets: &[ConvertPreset]) -> V
             MediaKind::Video => matches!(p.category, PresetCategory::Video | PresetCategory::Audio),
             MediaKind::Audio => p.category == PresetCategory::Audio,
             MediaKind::Image => p.category == PresetCategory::Image,
-            _ => true,
+            _ => false,
         })
         .collect()
 }
@@ -384,21 +388,6 @@ pub fn start_specific_job(ui: &MainWindow, conv: &Rc<RefCell<ConvertUiState>>, i
     }
 }
 
-pub fn reveal_output_file(path: &Path) {
-    #[cfg(windows)]
-    {
-        use std::process::Command;
-        let arg = format!("/select,{}", path.display());
-        if let Err(err) = Command::new("explorer.exe").arg(arg).spawn() {
-            tracing::warn!(error = %err, "gagal membuka Explorer untuk hasil konversi");
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = path;
-    }
-}
-
 pub fn detect_ffmpeg_summary() -> (bool, Option<PathBuf>, String) {
     match locate_ffmpeg_paths(None) {
         Ok(paths) => {
@@ -436,5 +425,63 @@ mod tests {
         let img = allowed_presets_for_kind(MediaKind::Image, &all);
         assert!(!img.is_empty());
         assert!(img.iter().all(|p| p.category == PresetCategory::Image));
+
+        assert!(allowed_presets_for_kind(MediaKind::Document, &all).is_empty());
+        assert!(allowed_presets_for_kind(MediaKind::Markdown, &all).is_empty());
     }
+}
+
+pub fn enqueue_paths(
+    ui: &MainWindow,
+    storage: &Rc<crate::infra::storage::StorageWorker>,
+    conv: &Rc<RefCell<ConvertUiState>>,
+    paths: Vec<PathBuf>,
+) {
+    let total = paths.len();
+    let mut added = 0usize;
+    let mut skipped_unsupported = 0usize;
+    for input_path in paths {
+        if !input_path.is_file() {
+            continue;
+        }
+        if !classify_path(&input_path).is_convertible() {
+            skipped_unsupported += 1;
+            continue;
+        }
+        if enqueue_one(storage, conv, input_path) {
+            added += 1;
+        }
+    }
+    if added > 0 {
+        sync_ui_summary(ui, conv);
+        let msg = if skipped_unsupported > 0 {
+            format!("{added} media ditambahkan ({skipped_unsupported} berkas non-media dilewati)")
+        } else {
+            format!("{added} berkas ditambahkan ke antrian konversi")
+        };
+        shell::set_status(ui, &msg, StatusTone::Info);
+    } else if skipped_unsupported > 0 || total > 0 {
+        shell::set_status(
+            ui,
+            "Konverter hanya mendukung berkas video, audio, dan gambar",
+            StatusTone::Warn,
+        );
+    }
+}
+
+pub fn enqueue_folder(
+    ui: &MainWindow,
+    storage: &Rc<crate::infra::storage::StorageWorker>,
+    conv: &Rc<RefCell<ConvertUiState>>,
+    folder: &Path,
+) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    let files: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && classify_path(p).is_convertible())
+        .collect();
+    enqueue_paths(ui, storage, conv, files);
 }

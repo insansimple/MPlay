@@ -65,6 +65,8 @@ export component NowPlayingVideoView inherits Rectangle {
     callback stop-clicked;
     callback next-clicked;
     callback toggle-mute-clicked;
+    callback volume-changed(int);
+    callback speed-selected(float);
     callback speed-step-clicked(int);
     callback toggle-settings-clicked;
     callback toggle-fullscreen-clicked;
@@ -198,6 +200,8 @@ export component NowPlayingVideoView inherits Rectangle {
         stop-clicked => { root.stop-clicked(); }
         next-clicked => { root.next-clicked(); }
         toggle-mute-clicked => { root.toggle-mute-clicked(); }
+        volume-changed(v) => { root.volume-changed(v); }
+        speed-selected(s) => { root.speed-selected(s); }
         speed-step-clicked(d) => { root.speed-step-clicked(d); }
         toggle-settings-clicked => { root.toggle-settings-clicked(); }
         toggle-fullscreen-clicked => { root.toggle-fullscreen-clicked(); }

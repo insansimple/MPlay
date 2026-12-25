@@ -1,0 +1,201 @@
+// Kontrol transport bersama: penggeser volume dengan persentase & pemilih kecepatan dropdown tersembunyi.
+import { IconSet } from "@lucide";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { AppIcon } from "icons.slint";
+import { Theme } from "../theme.slint";
+
+export component VolumeSliderControl inherits HorizontalLayout {
+    in property <int> volume: 80;
+    in property <bool> muted: false;
+    in property <bool> on-dark: false;
+    callback toggle-mute-clicked;
+    callback volume-changed(int);
+
+    spacing: Theme.space-xs;
+
+    IconButton {
+        icon: root.muted || root.volume <= 0 ? IconSet.VolumeX : IconSet.Volume2;
+        label: root.muted ? @tr("Nyalakan suara") : @tr("Bisukan suara");
+        tooltip-placement: TooltipPlacement.top;
+        on-dark: root.on-dark;
+        active: root.muted;
+        clicked => { root.toggle-mute-clicked(); }
+    }
+
+    vol-track := TouchArea {
+        width: 72px;
+        height: Theme.control-height;
+        mouse-cursor: MouseCursor.pointer;
+        property <bool> dragging: false;
+        property <float> display-ratio: root.muted ? 0.0 : max(0.0, min(1.0, root.volume / 100.0));
+
+        accessible-role: slider;
+        accessible-label: @tr("Volume");
+        accessible-value-minimum: 0;
+        accessible-value-maximum: 100;
+        accessible-value: root.muted ? 0 : root.volume;
+
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && self.width > 0px {
+                self.dragging = true;
+                root.volume-changed(Math.round(max(0.0, min(1.0, self.mouse-x / self.width)) * 100));
+            } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                self.dragging = false;
+            }
+        }
+        moved => {
+            if self.dragging && self.width > 0px {
+                root.volume-changed(Math.round(max(0.0, min(1.0, self.mouse-x / self.width)) * 100));
+            }
+        }
+
+        Rectangle {
+            x: 0px;
+            y: (parent.height - self.height) / 2;
+            width: parent.width;
+            height: Theme.seek-track-height;
+            border-radius: Theme.radius-small;
+            background: root.on-dark ? Theme.osd-line : Theme.line;
+
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width * vol-track.display-ratio;
+                height: parent.height;
+                border-radius: Theme.radius-small;
+                background: Theme.accent;
+            }
+        }
+
+        if vol-track.has-hover || vol-track.dragging: Rectangle {
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            x: Math.clamp(vol-track.display-ratio * parent.width - self.width / 2, 0px, parent.width - self.width);
+            y: (parent.height - self.height) / 2;
+            background: Theme.accent;
+            border-width: Theme.border-width;
+            border-color: root.on-dark ? Theme.osd-text : Theme.chrome;
+        }
+    }
+
+    Text {
+        width: 34px;
+        text: root.volume + "%";
+        color: root.on-dark ? Theme.osd-text-muted : Theme.text-muted;
+        opacity: root.muted ? 0.55 : 1.0;
+        font-family: Theme.font-mono;
+        font-size: Theme.font-caption;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+export component SpeedDropdownTrigger inherits Rectangle {
+    in property <string> speed-text: "1.0x";
+    in property <bool> on-dark: false;
+    callback speed-selected(float);
+
+    property <[{ label: string, val: float }]> options: [
+        { label: "0.25x", val: 0.25 },
+        { label: "0.5x", val: 0.5 },
+        { label: "0.75x", val: 0.75 },
+        { label: "1.0x", val: 1.0 },
+        { label: "1.25x", val: 1.25 },
+        { label: "1.5x", val: 1.5 },
+        { label: "2.0x", val: 2.0 },
+        { label: "3.0x", val: 3.0 },
+        { label: "4.0x", val: 4.0 },
+    ];
+
+    width: max(42px, label-txt.preferred-width + Theme.space-s);
+    height: Theme.control-height;
+    border-radius: Theme.radius-control;
+    // Saat diam hanya tampil sebagai teks angka polos; nuansa dropdown baru muncul saat diklik.
+    background: trigger-touch.pressed ? (root.on-dark ? Theme.osd-line : Theme.pressed-tint)
+        : trigger-touch.has-hover ? (root.on-dark ? Theme.osd-line : Theme.hover-tint)
+        : transparent;
+
+    accessible-role: button;
+    accessible-label: @tr("Kecepatan pemutaran ") + root.speed-text;
+    accessible-action-default => { speed-popup.show(); }
+
+    label-txt := Text {
+        width: 100%;
+        height: 100%;
+        text: root.speed-text;
+        color: root.on-dark ? Theme.osd-text-muted : Theme.text-muted;
+        font-family: Theme.font-mono;
+        font-size: Theme.font-caption;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    trigger-touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { speed-popup.show(); }
+    }
+
+    speed-popup := PopupWindow {
+        x: (root.width - 104px) / 2;
+        y: -(242px + Theme.space-xs);
+        width: 104px;
+        height: 242px;
+
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            background: Theme.surface-raised;
+            border-radius: Theme.radius-panel;
+            border-width: Theme.border-width;
+            border-color: Theme.line;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-offset-y;
+            drop-shadow-color: Theme.shadow-color;
+
+            VerticalLayout {
+                padding: Theme.space-xs;
+                spacing: 0px;
+
+                for opt in root.options: Rectangle {
+                    height: 26px;
+                    border-radius: Theme.radius-small;
+                    background: opt.label == root.speed-text ? Theme.accent-soft
+                        : opt-touch.has-hover ? Theme.hover-tint
+                        : transparent;
+
+                    opt-touch := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.speed-selected(opt.val);
+                            speed-popup.close();
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-s;
+                        padding-right: Theme.space-s;
+                        spacing: Theme.space-xs;
+
+                        Text {
+                            horizontal-stretch: 1;
+                            text: opt.label;
+                            color: opt.label == root.speed-text ? Theme.accent : Theme.text;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-caption;
+                            font-weight: opt.label == root.speed-text ? Theme.weight-semibold : Theme.weight-regular;
+                            vertical-alignment: center;
+                        }
+
+                        if opt.label == root.speed-text: AppIcon {
+                            icon: IconSet.Check;
+                            size: Theme.icon-s;
+                            stroke: Theme.accent;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

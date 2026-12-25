@@ -1,6 +1,7 @@
 //! Sinkronisasi sumber M3U/XMLTV dan health check batch dengan batas konkurensi + pembatalan (Plan 11).
 
 use std::{
+    collections::VecDeque,
     fs,
     io::Cursor,
     path::Path,
@@ -86,7 +87,7 @@ pub fn check_channels_streaming(
     };
 
     let workers = max_concurrency.clamp(1, 8);
-    let jobs: Vec<(i64, String)> = channels
+    let jobs: VecDeque<(i64, String)> = channels
         .iter()
         .map(|c| (c.id, c.stream_url.clone()))
         .collect();
@@ -103,7 +104,7 @@ pub fn check_channels_streaming(
                     if cancel_flag.load(Ordering::Relaxed) {
                         break;
                     }
-                    let next = q.lock().ok().and_then(|mut g| g.pop());
+                    let next = q.lock().ok().and_then(|mut g| g.pop_front());
                     let Some((id, url)) = next else {
                         break;
                     };
@@ -347,5 +348,15 @@ mod tests {
                 idx.len()
             );
         }
+    }
+
+    #[test]
+    fn deque_pops_channels_from_top_to_bottom() {
+        let mut queue: VecDeque<i64> = [10, 20, 30, 40].into_iter().collect();
+        let mut popped = Vec::new();
+        while let Some(id) = queue.pop_front() {
+            popped.push(id);
+        }
+        assert_eq!(popped, vec![10, 20, 30, 40]);
     }
 }
