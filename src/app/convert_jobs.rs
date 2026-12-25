@@ -226,7 +226,8 @@ pub fn sync_ui_summary(ui: &MainWindow, conv: &Rc<RefCell<ConvertUiState>>) {
         .jobs
         .iter()
         .find(|j| j.status == JobStatus::Running)
-        .map(|j| (j.progress * 100.0).round() as i32);
+        .map(|j| j.progress as f32)
+        .unwrap_or(0.0);
     let mut d = ui.get_converter();
     d.view_state = if total == 0 {
         VideoViewState::Empty
@@ -237,13 +238,8 @@ pub fn sync_ui_summary(ui: &MainWindow, conv: &Rc<RefCell<ConvertUiState>>) {
     d.paused = c.worker.is_paused();
     d.count_text = format!("{total} pekerjaan").into();
     ui.set_converter(d);
-    ui.set_bg_job_active(running);
-    ui.set_bg_job_label(
-        active_pct
-            .map(|p| format!("Konversi {p}%"))
-            .unwrap_or_default()
-            .into(),
-    );
+    ui.set_converter_bg_running(running);
+    ui.set_converter_bg_progress(active_pct.clamp(0.0, 1.0));
 }
 
 pub fn to_job_row(j: &JobEntry, presets: &[ConvertPreset]) -> ConvertJobRow {

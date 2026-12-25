@@ -12,7 +12,8 @@ use crate::{
     domain::{
         convert::JobStatus,
         subtitle::{
-            ComputeBackend, SubtitleCue, SubtitleFormat, SubtitleTask, model_catalog::find_model,
+            ComputeBackend, DecodingMode, SubtitleCue, SubtitleFormat, SubtitleTask,
+            model_catalog::find_model,
         },
     },
     infra::{storage::subtitle_repo::NewSubtitleJob, whisper::WhisperEngine},
@@ -84,15 +85,11 @@ pub fn start_generation(
         return;
     }
 
-    let (language, task, req_backend) = parse_generation_config(&d);
+    let (language, task, req_backend, decoding_mode) = parse_generation_config(&d);
+    let user_threads = st.borrow().settings.worker_threads;
     let mut engine = WhisperEngine::new();
-    let mut backend = engine.resolve_backend(req_backend);
-    let custom_threads = st.borrow().settings.worker_threads;
-    if custom_threads > 0
-        && let ComputeBackend::Cpu { threads } = &mut backend
-    {
-        *threads = custom_threads;
-    }
+    let plan =
+        engine.resolve_execution_plan(req_backend, user_threads, u64::from(spec.approx_size_mb), 0);
     let warning = engine.last_fallback_warning().unwrap_or("").to_string();
 
     let format = sref.borrow().output_format;
@@ -111,7 +108,8 @@ pub fn start_generation(
     let mut nd = win.get_auto_subtitle();
     nd.running = true;
     nd.progress = 0.02;
-    nd.stage_text = "Menyiapkan transkripsi...".into();
+    nd.stage_text = format!("Menyiapkan: {}...", plan.device_summary).into();
+    nd.hardware_summary = plan.device_summary.clone().into();
     nd.warning_text = warning.into();
     nd.error_detail = "".into();
     nd.active_cue_text = "".into();
@@ -133,7 +131,10 @@ pub fn start_generation(
         task,
         format,
         audio_track_index,
-        backend,
+        backend: req_backend,
+        decoding_mode,
+        user_threads,
+        execution_plan: None,
         cancel,
     };
     spawn_pipeline_thread(req, engine, output_path, format, updates, job_id);
@@ -170,7 +171,7 @@ fn record_job_start(
 
 fn parse_generation_config(
     d: &crate::ui::AutoSubtitleData,
-) -> (Option<String>, SubtitleTask, ComputeBackend) {
+) -> (Option<String>, SubtitleTask, ComputeBackend, DecodingMode) {
     let language = match d.language_label.as_str() {
         "Indonesia" => Some("id".to_string()),
         "Inggris" => Some("en".to_string()),
@@ -185,10 +186,15 @@ fn parse_generation_config(
     };
     let backend = match d.backend_label.as_str() {
         "GPU saja" => ComputeBackend::Gpu,
-        "CPU" => ComputeBackend::Cpu { threads: 4 },
+        "CPU" => ComputeBackend::Cpu { threads: 0 },
         _ => ComputeBackend::Auto,
     };
-    (language, task, backend)
+    let decoding_mode = if d.speed_label.as_str() == "Akurat" {
+        DecodingMode::Accurate
+    } else {
+        DecodingMode::Fast
+    };
+    (language, task, backend, decoding_mode)
 }
 
 fn spawn_pipeline_thread(
@@ -201,16 +207,19 @@ fn spawn_pipeline_thread(
 ) {
     thread::spawn(move || {
         let mut last_pct = -1i32;
+        let mut last_stage = String::new();
         let res = subtitle_service::run_subtitle_pipeline_streaming(
             &req,
             &engine,
             None,
             |p, stage| {
                 let pct = (p * 100.0).round() as i32;
-                if pct != last_pct
+                if (pct != last_pct || stage != last_stage)
                     && let Ok(mut g) = updates.lock()
                 {
                     last_pct = pct;
+                    last_stage.clear();
+                    last_stage.push_str(stage);
                     g.push(GenUpdate::Progress {
                         progress: p,
                         stage: stage.to_string(),

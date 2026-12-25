@@ -29,14 +29,16 @@ export component SubtitleEditor inherits Rectangle {
         ListView {
             vertical-stretch: 1;
             for cue[idx] in root.cues: Rectangle {
-                height: 44px;
+                height: max(44px, row-layout.preferred-height);
                 background: root.selected-index == idx ? Theme.accent-soft
                     : row-touch.has-hover ? Theme.hover-tint : transparent;
                 row-touch := TouchArea {}
 
-                HorizontalLayout {
+                row-layout := HorizontalLayout {
                     padding-left: Theme.space-sm;
                     padding-right: Theme.space-sm;
+                    padding-top: Theme.space-s;
+                    padding-bottom: Theme.space-s;
                     spacing: Theme.space-s;
 
                     Text {
@@ -81,12 +83,37 @@ export component SubtitleEditor inherits Rectangle {
                         accepted(v) => { root.cue-time-changed(idx, start-in.text, v); }
                     }
 
-                    LineEdit {
+                    text-box := Rectangle {
                         horizontal-stretch: 1;
                         y: (parent.height - self.height) / 2;
-                        height: Theme.control-height;
-                        text: cue.text;
-                        edited(t) => { root.cue-text-changed(idx, t); }
+                        height: max(Theme.control-height, ti.preferred-height + Theme.space-xs * 2);
+                        border-radius: Theme.radius-control;
+                        border-width: ti.has-focus ? 2px : Theme.border-width;
+                        border-color: ti.has-focus ? Theme.accent : Theme.line;
+                        background: Theme.surface;
+                        clip: true;
+
+                        TouchArea {
+                            mouse-cursor: MouseCursor.text;
+                            clicked => { ti.focus(); }
+                        }
+
+                        ti := TextInput {
+                            x: Theme.space-s;
+                            y: (parent.height - self.height) / 2;
+                            width: max(0px, parent.width - Theme.space-s * 2);
+                            height: max(Theme.font-body, self.preferred-height);
+                            text: cue.text;
+                            color: Theme.text;
+                            selection-background-color: Theme.selected-bg;
+                            selection-foreground-color: Theme.text;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-body;
+                            single-line: false;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                            edited => { root.cue-text-changed(idx, self.text); }
+                        }
                     }
 
                     IconButton {

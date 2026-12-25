@@ -21,6 +21,8 @@ component SidebarItem inherits Rectangle {
     in property <string> label;
     in property <bool> active: false;
     in property <bool> expanded: false;
+    in property <bool> show-progress: false;
+    in property <float> progress: 0.0;
     callback clicked;
 
     accessible-role: button;
@@ -61,6 +63,7 @@ component SidebarItem inherits Rectangle {
         }
 
         if root.expanded: Text {
+            horizontal-stretch: 1;
             text: root.label;
             color: root.active ? Theme.text : Theme.text-muted;
             font-family: Theme.font-sans;
@@ -68,6 +71,39 @@ component SidebarItem inherits Rectangle {
             font-weight: root.active ? Theme.weight-medium : Theme.weight-regular;
             vertical-alignment: center;
             overflow: elide;
+        }
+
+        if root.expanded && root.show-progress: Text {
+            text: Math.round(root.progress * 100) + "%";
+            color: Theme.accent;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-caption;
+            vertical-alignment: center;
+        }
+    }
+
+    // Progres pekerjaan latar pada tab masing-masing (hanya muncul saat berada di tab lain).
+    if root.show-progress: Rectangle {
+        x: Theme.space-xs;
+        y: parent.height - 4px;
+        width: parent.width - Theme.space-xs * 2;
+        height: 3px;
+        border-radius: Theme.radius-small;
+        background: Theme.line;
+        clip: true;
+
+        if root.progress > 0.0: Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width * max(0.0, min(1.0, root.progress));
+            height: parent.height;
+            border-radius: Theme.radius-small;
+            background: Theme.accent;
+        }
+        if root.progress <= 0.0: ProgressIndicator {
+            width: parent.width;
+            height: parent.height;
+            indeterminate: true;
         }
     }
 
@@ -87,7 +123,9 @@ component SidebarItem inherits Rectangle {
         drop-shadow-color: Theme.shadow-color;
 
         tip := Text {
-            text: root.label;
+            text: root.show-progress
+                ? (root.label + " (" + Math.round(root.progress * 100) + "%)")
+                : root.label;
             color: Theme.text;
             font-family: Theme.font-sans;
             font-size: Theme.font-caption;
@@ -127,12 +165,12 @@ component SidebarItem inherits Rectangle {
 export component Sidebar inherits Rectangle {
     in property <AppPage> active-page: AppPage.now-playing;
     in property <bool> expanded: false;
-    in property <bool> bg-job-active: false;
-    in property <string> bg-job-label: "";
-    in property <float> bg-job-progress: 0.0;
+    in property <bool> converter-running: false;
+    in property <float> converter-progress: 0.0;
+    in property <bool> subtitle-running: false;
+    in property <float> subtitle-progress: 0.0;
     callback page-selected(AppPage);
     callback toggle-expanded;
-    callback bg-job-clicked;
 
     width: root.expanded ? Theme.sidebar-expanded-width : Theme.rail-width;
     background: Theme.chrome;
@@ -195,6 +233,8 @@ export component Sidebar inherits Rectangle {
             label: @tr("Konverter");
             expanded: root.expanded;
             active: root.active-page == AppPage.converter;
+            show-progress: root.converter-running && root.active-page != AppPage.converter;
+            progress: root.converter-progress;
             clicked => { root.page-selected(AppPage.converter); }
         }
         SidebarItem {
@@ -202,6 +242,8 @@ export component Sidebar inherits Rectangle {
             label: @tr("Subtitle Studio");
             expanded: root.expanded;
             active: root.active-page == AppPage.auto-subtitle;
+            show-progress: root.subtitle-running && root.active-page != AppPage.auto-subtitle;
+            progress: root.subtitle-progress;
             clicked => { root.page-selected(AppPage.auto-subtitle); }
         }
         SidebarItem {
@@ -220,83 +262,6 @@ export component Sidebar inherits Rectangle {
         }
 
         Rectangle { vertical-stretch: 1; }
-
-        // Slot indikator proses latar (Converter / Subtitle Studio) terintegrasi dan dapat diklik (FR-SYS-06).
-        if root.bg-job-active: Rectangle {
-            z: bg-touch.has-hover ? 20 : 0;
-            height: bg-col.preferred-height;
-            background: bg-touch.pressed ? Theme.pressed-tint
-                : bg-touch.has-hover ? Theme.hover-tint
-                : Theme.selected-bg;
-            border-radius: Theme.radius-small;
-
-            bg-col := VerticalLayout {
-                width: parent.width;
-                padding-left: root.expanded ? Theme.space-sm : Theme.space-s;
-                padding-right: root.expanded ? Theme.space-sm : Theme.space-s;
-                padding-top: Theme.space-xs;
-                padding-bottom: Theme.space-xs;
-                spacing: Theme.space-xs;
-
-                if root.expanded && root.bg-job-label != "": Text {
-                    text: root.bg-job-label;
-                    color: Theme.text;
-                    font-family: Theme.font-sans;
-                    font-size: Theme.font-caption;
-                    font-weight: Theme.weight-medium;
-                    overflow: elide;
-                }
-                if root.bg-job-progress > 0.0: Rectangle {
-                    height: Theme.seek-track-height;
-                    border-radius: Theme.radius-small;
-                    background: Theme.line;
-                    Rectangle {
-                        x: 0px;
-                        y: 0px;
-                        width: parent.width * max(0.0, min(1.0, root.bg-job-progress));
-                        height: parent.height;
-                        border-radius: Theme.radius-small;
-                        background: Theme.accent;
-                    }
-                }
-                if root.bg-job-progress <= 0.0: ProgressIndicator {
-                    indeterminate: true;
-                    height: Theme.seek-track-height;
-                }
-            }
-
-            if !root.expanded && bg-touch.has-hover && root.bg-job-label != "": Rectangle {
-                x: parent.width + Theme.space-xs;
-                y: (parent.height - self.height) / 2;
-                z: 100;
-                height: bg-tip.preferred-height + Theme.space-xs * 2;
-                width: bg-tip.preferred-width + Theme.space-s * 2;
-                background: Theme.surface-raised;
-                border-radius: Theme.radius-small;
-                border-width: Theme.border-width;
-                border-color: Theme.line;
-                drop-shadow-blur: Theme.shadow-blur;
-                drop-shadow-offset-y: Theme.shadow-offset-y;
-                drop-shadow-color: Theme.shadow-color;
-
-                bg-tip := Text {
-                    text: root.bg-job-label;
-                    color: Theme.text;
-                    font-family: Theme.font-sans;
-                    font-size: Theme.font-caption;
-                    font-weight: Theme.weight-medium;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-            }
-
-            bg-touch := TouchArea {
-                accessible-role: button;
-                accessible-label: root.bg-job-label;
-                mouse-cursor: MouseCursor.pointer;
-                clicked => { root.bg-job-clicked(); }
-            }
-        }
 
         SidebarItem {
             icon: IconSet.Settings;

@@ -24,12 +24,14 @@ export struct AutoSubtitleData {
     model-label: string,
     language-label: string,
     task-label: string,
+    speed-label: string,
     backend-label: string,
     format-label: string,
     audio-track-label: string,
     running: bool,
     progress: float,
     stage-text: string,
+    hardware-summary: string,
     warning-text: string,
     error-detail: string,
     model-dialog-open: bool,
@@ -148,9 +150,11 @@ export component AutoSubtitleView inherits Rectangle {
                 model-label: root.data.model-label;
                 language-label: root.data.language-label;
                 task-label: root.data.task-label;
+                speed-label: root.data.speed-label;
                 backend-label: root.data.backend-label;
                 format-label: root.data.format-label;
                 audio-track-label: root.data.audio-track-label;
+                hardware-summary: root.data.hardware-summary;
                 warning-text: root.data.warning-text;
                 running: root.data.running;
                 progress: root.data.progress;

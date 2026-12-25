@@ -87,9 +87,10 @@ export component MainWindow inherits Window {
     in-out property <int> contrast: 0;
     in-out property <int> saturation: 0;
     in-out property <int> gamma: 0;
-    in-out property <bool> bg-job-active: false;
-    in-out property <string> bg-job-label: "";
-    in-out property <float> bg-job-progress: 0.0;
+    in-out property <bool> converter-bg-running: false;
+    in-out property <float> converter-bg-progress: 0.0;
+    in-out property <bool> subtitle-bg-running: false;
+    in-out property <float> subtitle-bg-progress: 0.0;
     in-out property <LibraryData> library;
     in-out property <[HistoryItemRow]> library-history: [];
     in-out property <[PlaylistSummaryRow]> library-playlists: [];
@@ -143,7 +144,6 @@ export component MainWindow inherits Window {
     callback settings-action(string, string); callback document-action(string, string); callback markdown-action(string, string);
     callback engine-setup-action(string, string);
     callback doc-scroll-viewport-changed(length, length); callback doc-nav-viewport-changed(length, length);
-    callback bg-job-clicked;
 
     property <bool> immersive-video: root.is-fullscreen && root.active-page == AppPage.now-playing;
 
@@ -239,12 +239,12 @@ export component MainWindow inherits Window {
                         z: 10;
                         active-page: root.active-page;
                         expanded: root.sidebar-expanded;
-                        bg-job-active: root.bg-job-active;
-                        bg-job-label: root.bg-job-label;
-                        bg-job-progress: root.bg-job-progress;
+                        converter-running: root.converter-bg-running;
+                        converter-progress: root.converter-bg-progress;
+                        subtitle-running: root.subtitle-bg-running;
+                        subtitle-progress: root.subtitle-bg-progress;
                         page-selected(page) => { root.page-selected(page); }
                         toggle-expanded => { root.toggle-sidebar-clicked(); }
-                        bg-job-clicked => { root.bg-job-clicked(); }
                     }
 
                 if !root.immersive-video: Rectangle {

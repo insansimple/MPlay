@@ -30,9 +30,11 @@ export component SubtitleSidebar inherits Rectangle {
     in property <string> model-label;
     in property <string> language-label;
     in property <string> task-label;
+    in property <string> speed-label;
     in property <string> backend-label;
     in property <string> format-label;
     in property <string> audio-track-label;
+    in property <string> hardware-summary;
     in property <string> warning-text;
     in property <bool> running: false;
     in property <float> progress: 0.0;
@@ -168,6 +170,16 @@ export component SubtitleSidebar inherits Rectangle {
                 }
             }
             ConfigRow {
+                label: @tr("Kecepatan");
+                ComboBox {
+                    horizontal-stretch: 1;
+                    height: Theme.control-height;
+                    model: ["Cepat (VAD)", "Akurat"];
+                    current-value: root.speed-label;
+                    selected(v) => { root.config-changed("speed", v); }
+                }
+            }
+            ConfigRow {
                 label: @tr("Backend");
                 ComboBox {
                     horizontal-stretch: 1;
@@ -224,16 +236,18 @@ export component SubtitleSidebar inherits Rectangle {
                     alignment: center;
                     spacing: 2px;
                     Text {
-                        text: root.warning-text != "" ? @tr("Mode CPU aktif") : @tr("Siap transkripsi offline");
+                        text: root.warning-text != "" ? @tr("Mode CPU aktif") : @tr("Perangkat keras aktif");
                         color: Theme.text;
                         font-family: Theme.font-sans;
                         font-size: Theme.font-caption;
                         font-weight: Theme.weight-semibold;
                     }
                     Text {
-                        text: root.warning-text != ""
-                            ? root.warning-text
-                            : @tr("Transkripsi berjalan lokal tanpa internet.");
+                        text: root.hardware-summary != ""
+                            ? root.hardware-summary
+                            : (root.warning-text != ""
+                                ? root.warning-text
+                                : @tr("Transkripsi berjalan lokal tanpa internet."));
                         color: Theme.text-muted;
                         font-family: Theme.font-sans;
                         font-size: Theme.font-caption;

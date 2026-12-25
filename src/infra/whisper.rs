@@ -15,9 +15,18 @@ use std::{
 use std::os::windows::process::CommandExt;
 
 use crate::domain::subtitle::{
-    ComputeBackend, SubtitleCue, SubtitleTask,
-    engine::{EngineError, TranscriptionEngine, TranscriptionRequest},
+    ComputeBackend, DecodingMode, SubtitleCue, SubtitleTask,
+    engine::{
+        BatchEvent, BatchTranscriptionRequest, EngineError, TranscriptionEngine,
+        TranscriptionRequest,
+    },
     format::parse_timestamp,
+    planner::{ExecutionPlan, plan_execution},
+};
+
+use super::{
+    hardware_probe::detect_hardware_profile,
+    whisper_server::{locate_whisper_server, run_parallel_cli_batch, run_parallel_server_batch},
 };
 
 #[cfg(windows)]
@@ -55,27 +64,36 @@ impl WhisperEngine {
 
     #[must_use]
     pub fn resolve_backend(&mut self, requested: ComputeBackend) -> ComputeBackend {
-        match requested {
-            ComputeBackend::Auto => {
-                // Paket sidecar bawaan x64 adalah CPU; fallback otomatis dilaporkan jelas ke UI.
-                self.fallback_warning =
-                    Some("Akselerasi GPU tidak tersedia; beralih otomatis ke mode CPU".into());
-                ComputeBackend::Cpu {
-                    threads: default_threads(),
-                }
-            }
-            ComputeBackend::Gpu => {
-                self.fallback_warning =
-                    Some("Build sidecar ini berjalan di mode CPU; beralih otomatis ke CPU".into());
-                ComputeBackend::Cpu {
-                    threads: default_threads(),
-                }
-            }
-            cpu @ ComputeBackend::Cpu { .. } => {
-                self.fallback_warning = None;
-                cpu
+        let plan = self.resolve_execution_plan(requested, 0, 150, 0);
+        if plan.use_gpu {
+            ComputeBackend::Gpu
+        } else {
+            ComputeBackend::Cpu {
+                threads: plan.threads_per_worker,
             }
         }
+    }
+
+    /// Menyusun rencana eksekusi dinamis sesuai CPU, RAM, dan sidecar GPU/server yang terpasang.
+    #[must_use]
+    pub fn resolve_execution_plan(
+        &mut self,
+        requested: ComputeBackend,
+        user_threads: u16,
+        model_size_mb: u64,
+        audio_duration_secs: u64,
+    ) -> ExecutionPlan {
+        let cli_dir = locate_whisper_cli().and_then(|p| p.parent().map(Path::to_path_buf));
+        let profile = detect_hardware_profile(cli_dir.as_deref());
+        let plan = plan_execution(
+            &profile,
+            requested,
+            user_threads,
+            model_size_mb,
+            audio_duration_secs,
+        );
+        self.fallback_warning = plan.fallback_warning.clone();
+        plan
     }
 }
 
@@ -188,6 +206,27 @@ impl TranscriptionEngine for WhisperEngine {
         cleanup_temp(&srt_path);
         Ok(parse_whisper_srt(&content))
     }
+
+    fn transcribe_batch(
+        &self,
+        req: &BatchTranscriptionRequest,
+        on_event: &mut dyn FnMut(BatchEvent),
+    ) -> Result<(), EngineError> {
+        if req.cancel.load(Ordering::SeqCst) {
+            return Err(EngineError::Canceled);
+        }
+        if !req.model_path.is_file() {
+            return Err(EngineError::ModelMissing(
+                req.model_path.display().to_string(),
+            ));
+        }
+        if req.plan.prefer_server
+            && let Some(server_bin) = locate_whisper_server()
+        {
+            return run_parallel_server_batch(&server_bin, req, on_event);
+        }
+        run_parallel_cli_batch(self, req, on_event)
+    }
 }
 
 fn build_whisper_command(
@@ -212,8 +251,22 @@ fn build_whisper_command(
         .arg("-pp")
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
+    match req.decoding_mode {
+        DecodingMode::Fast => {
+            cmd.args(["-bs", "1", "-bo", "1", "-nf"]);
+        }
+        DecodingMode::Accurate => {
+            cmd.args(["-bs", "5", "-bo", "5"]);
+        }
+    }
     if req.task == SubtitleTask::TranslateToEnglish {
         cmd.arg("-tr");
+    }
+    if !req.use_gpu {
+        cmd.arg("-ng");
+    }
+    if let Some(vad) = req.vad_model_path.as_deref().filter(|p| p.is_file()) {
+        cmd.arg("--vad").arg("-vm").arg(vad);
     }
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
@@ -283,7 +336,7 @@ fn drain_whisper_events(
     }
 }
 
-fn parse_whisper_srt(content: &str) -> Vec<SubtitleCue> {
+pub fn parse_whisper_srt(content: &str) -> Vec<SubtitleCue> {
     let cleaned = content.strip_prefix('\u{feff}').unwrap_or(content);
     let normalized = cleaned.replace("\r\n", "\n");
     let mut cues = Vec::new();
@@ -359,6 +412,9 @@ mod tests {
             language: Some("id".into()),
             task: SubtitleTask::Transcribe,
             backend: ComputeBackend::Auto,
+            decoding_mode: DecodingMode::Fast,
+            vad_model_path: None,
+            use_gpu: false,
             cancel: Arc::new(AtomicBool::new(false)),
         };
         assert!(matches!(

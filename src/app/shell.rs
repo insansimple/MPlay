@@ -74,31 +74,6 @@ fn wire_navigation(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
             win.set_sidebar_expanded(!win.get_sidebar_expanded());
         }
     });
-
-    let weak_bg = ui.as_weak();
-    let state_bg = Rc::clone(state);
-    ui.on_bg_job_clicked(move || {
-        if let Some(win) = weak_bg.upgrade() {
-            let target = {
-                let st = state_bg.borrow();
-                let conv_running = st
-                    .convert_ui
-                    .borrow()
-                    .jobs
-                    .iter()
-                    .any(|j| matches!(j.status, JobStatus::Running | JobStatus::Queued));
-                if conv_running {
-                    ActivePageKind::Converter
-                } else {
-                    ActivePageKind::AutoSubtitle
-                }
-            };
-            apply_page(&win, target);
-            let mut st = state_bg.borrow_mut();
-            st.settings.active_page = target;
-            st.persist_settings();
-        }
-    });
 }
 
 fn wire_theme(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
@@ -342,40 +317,17 @@ pub fn update_bg_job_indicator(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let sub_active = sub.running;
     let sub_progress = sub.progress.clamp(0.0, 1.0);
 
-    match (conv_active, sub_active) {
-        (true, true) => {
-            ui.set_bg_job_active(true);
-            ui.set_bg_job_progress((conv_progress + sub_progress) * 0.5);
-            ui.set_bg_job_label(
-                format!(
-                    "Konversi {}%, Subtitle {}%",
-                    (conv_progress * 100.0).round() as i32,
-                    (sub_progress * 100.0).round() as i32
-                )
-                .into(),
-            );
-        }
-        (true, false) => {
-            ui.set_bg_job_active(true);
-            ui.set_bg_job_progress(conv_progress);
-            ui.set_bg_job_label(
-                format!("Konversi {}%", (conv_progress * 100.0).round() as i32).into(),
-            );
-        }
-        (false, true) => {
-            ui.set_bg_job_active(true);
-            ui.set_bg_job_progress(sub_progress);
-            ui.set_bg_job_label(
-                format!("Subtitle {}%", (sub_progress * 100.0).round() as i32).into(),
-            );
-        }
-        (false, false) => {
-            if ui.get_bg_job_active() {
-                ui.set_bg_job_active(false);
-                ui.set_bg_job_progress(0.0);
-                ui.set_bg_job_label("".into());
-            }
-        }
+    if ui.get_converter_bg_running() != conv_active {
+        ui.set_converter_bg_running(conv_active);
+    }
+    if (ui.get_converter_bg_progress() - conv_progress).abs() > 0.001 || !conv_active {
+        ui.set_converter_bg_progress(if conv_active { conv_progress } else { 0.0 });
+    }
+    if ui.get_subtitle_bg_running() != sub_active {
+        ui.set_subtitle_bg_running(sub_active);
+    }
+    if (ui.get_subtitle_bg_progress() - sub_progress).abs() > 0.001 || !sub_active {
+        ui.set_subtitle_bg_progress(if sub_active { sub_progress } else { 0.0 });
     }
 }
 

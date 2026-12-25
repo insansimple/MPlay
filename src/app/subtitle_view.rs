@@ -43,6 +43,7 @@ pub fn wire_subtitle_view(
         d.model_label = subtitle_models::format_model_option("small", small_installed).into();
         d.language_label = "Otomatis".into();
         d.task_label = "Transkrip asli".into();
+        d.speed_label = "Cepat (VAD)".into();
         d.backend_label = "Otomatis".into();
         d.format_label = "SRT".into();
         d.cc_enabled = true;
@@ -54,7 +55,13 @@ pub fn wire_subtitle_view(
         d.bottom_tab = 0;
 
         let mut eng = WhisperEngine::new();
-        let _ = eng.resolve_backend(ComputeBackend::Auto);
+        let plan = eng.resolve_execution_plan(
+            ComputeBackend::Auto,
+            state.borrow().settings.worker_threads,
+            150,
+            3_600,
+        );
+        d.hardware_summary = plan.device_summary.into();
         d.warning_text = eng.last_fallback_warning().unwrap_or("").into();
 
         let dir = PathBuf::from("models");
@@ -125,14 +132,17 @@ fn apply_config_change(
         "model" => d.model_label = val,
         "language" => d.language_label = val,
         "task" => d.task_label = val,
+        "speed" => d.speed_label = val,
         "backend" => {
             let req = match val.as_str() {
                 "GPU saja" => ComputeBackend::Gpu,
-                "CPU" => ComputeBackend::Cpu { threads: 4 },
+                "CPU" => ComputeBackend::Cpu { threads: 0 },
                 _ => ComputeBackend::Auto,
             };
             let mut eng = WhisperEngine::new();
-            let _ = eng.resolve_backend(req);
+            let plan =
+                eng.resolve_execution_plan(req, st.borrow().settings.worker_threads, 150, 3_600);
+            d.hardware_summary = plan.device_summary.into();
             d.warning_text = eng.last_fallback_warning().unwrap_or("").into();
             d.backend_label = val;
         }

@@ -5,6 +5,7 @@ pub mod editor;
 pub mod engine;
 pub mod format;
 pub mod model_catalog;
+pub mod planner;
 pub mod timeline;
 pub mod waveform;
 
@@ -71,6 +72,13 @@ pub enum ComputeBackend {
     Cpu {
         threads: u16,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum DecodingMode {
+    #[default]
+    Fast,
+    Accurate,
 }
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]

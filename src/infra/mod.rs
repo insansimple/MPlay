@@ -8,6 +8,7 @@ pub mod engine_installer;
 // Sidecar FFmpeg disiapkan di Plan 14 untuk UI Media Converter Plan 15.
 #[allow(dead_code)]
 pub mod ffmpeg;
+pub mod hardware_probe;
 // Client HTTP, cache logo, & sinkronisasi stream disiapkan di Plan 10–11 untuk UI Plan 12.
 #[allow(dead_code)]
 pub mod http;
@@ -29,5 +30,7 @@ pub mod stream_sync;
 pub mod waveform;
 #[allow(dead_code)]
 pub mod whisper;
+pub mod whisper_server;
+pub mod whisper_vad;
 pub mod win_open_with;
 pub mod youtube;
