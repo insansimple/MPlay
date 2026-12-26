@@ -42,6 +42,12 @@ fn main() -> anyhow::Result<()> {
         "Memulai MPlay"
     );
 
+    // Minta konteks Desktop OpenGL agar `libplacebo` di `libmpv` tidak memicu bug GLES `GL_INVALID_ENUM`
+    // yang membuat shader overlay subtitle gagal dikompilasi.
+    if let Err(err) = slint::BackendSelector::new().require_opengl().select() {
+        tracing::warn!(error = %err, "Backend Desktop OpenGL tidak tersedia, memakai bawaan Slint");
+    }
+
     let window = MainWindow::new().context("gagal membuat jendela utama Slint")?;
     let _app_handles = app::wire(&window, settings, storage_worker, paths);
     window

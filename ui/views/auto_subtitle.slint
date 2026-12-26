@@ -143,6 +143,7 @@ export component AutoSubtitleView inherits Rectangle {
             SubtitleSidebar {
                 input-name: root.data.input-name;
                 input-meta: root.data.input-meta;
+                has-cues: root.cues.length > 0;
                 has-thumbnail: root.data.has-thumbnail;
                 thumbnail-image: root.data.thumbnail-image;
                 source-is-audio: root.data.source-is-audio;

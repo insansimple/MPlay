@@ -38,6 +38,7 @@ export component SubtitleSidebar inherits Rectangle {
     in property <string> hardware-summary;
     in property <string> warning-text;
     in property <bool> running: false;
+    in property <bool> has-cues: false;
     in property <float> progress: 0.0;
     in property <string> stage-text;
     callback action(string);
@@ -170,7 +171,7 @@ export component SubtitleSidebar inherits Rectangle {
                     selected(v) => { root.config-changed("task", v); }
                 }
             }
-            if root.task-label == "Terjemahkan ke ID": ConfigRow {
+            if root.task-label == "Terjemahkan ke ID" || root.has-cues: ConfigRow {
                 label: @tr("Gaya");
                 ComboBox {
                     horizontal-stretch: 1;
@@ -316,13 +317,20 @@ export component SubtitleSidebar inherits Rectangle {
             }
         }
 
-        // Aksi transkripsi di satu tempat: `Buat Subtitle` saat siap, diganti `Hentikan` saat proses berjalan.
+        // Aksi transkripsi & terjemahan: tombol primer tunggal sesuai konteks media/subtitle aktif.
         if !root.running: ActionButton {
             label: @tr("Buat Subtitle");
             icon: IconSet.Captions;
             has-icon: true;
-            primary: true;
+            primary: !root.has-cues;
             clicked => { root.action("generate"); }
+        }
+        if !root.running && root.has-cues: ActionButton {
+            label: @tr("Terjemahkan ke ID");
+            icon: IconSet.Languages;
+            has-icon: true;
+            primary: true;
+            clicked => { root.action("translate-existing"); }
         }
         if root.running: ActionButton {
             label: @tr("Hentikan");

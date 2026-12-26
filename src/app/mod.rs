@@ -40,6 +40,7 @@ mod subtitle_preview;
 mod subtitle_service;
 mod subtitle_state;
 mod subtitle_timeline;
+mod subtitle_translate;
 mod subtitle_view;
 mod video_settings;
 mod video_view;

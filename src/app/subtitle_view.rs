@@ -221,6 +221,9 @@ fn handle_action(
             win.set_auto_subtitle(d);
         }
         "generate" => subtitle_gen::start_generation(win, st, sref),
+        "translate-existing" => {
+            super::subtitle_translate::start_existing_translation(win, st, sref)
+        }
         "cancel" => subtitle_gen::cancel_generation(win, sref),
         "insert-cue" => subtitle_timeline::insert_at_playhead(win, st, sref),
         "shift-minus" | "shift-plus" => {

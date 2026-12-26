@@ -58,6 +58,10 @@ pub fn start_generation(
     sref: &Rc<RefCell<SubtitleUiState>>,
 ) {
     let Some(input_path) = sref.borrow().input_media_path.clone() else {
+        if !sref.borrow().cues.is_empty() {
+            super::subtitle_translate::start_existing_translation(win, st, sref);
+            return;
+        }
         shell::set_status(
             win,
             "Pilih video atau audio di panel Auto Subtitle terlebih dahulu",
@@ -167,7 +171,7 @@ fn ensure_whisper_model_ready(
     Some((model_id, spec, model_path))
 }
 
-fn ensure_translator_ready(
+pub(super) fn ensure_translator_ready(
     win: &MainWindow,
     st: &Rc<RefCell<AppState>>,
     d: &crate::ui::AutoSubtitleData,
@@ -192,7 +196,7 @@ fn ensure_translator_ready(
         win.set_auto_subtitle(nd);
         shell::set_status(
             win,
-            "Model terjemahan Qwen2.5-3B (GGUF) belum terpasang. Unduh terlebih dahulu.",
+            "Model terjemahan (.gguf) belum terpasang. Unduh di Kelola model terlebih dahulu.",
             StatusTone::Warn,
         );
         return None;
@@ -200,7 +204,7 @@ fn ensure_translator_ready(
     Some(Some(gguf))
 }
 
-fn record_job_start(
+pub(super) fn record_job_start(
     st: &Rc<RefCell<AppState>>,
     input_path: &std::path::Path,
     output_path: &std::path::Path,
@@ -229,7 +233,7 @@ fn record_job_start(
     job_id
 }
 
-fn parse_generation_config(
+pub(super) fn parse_generation_config(
     d: &crate::ui::AutoSubtitleData,
 ) -> (
     Option<String>,

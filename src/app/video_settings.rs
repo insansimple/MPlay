@@ -209,12 +209,12 @@ fn wire_load_subtitle(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
 }
 
 pub fn add_subtitle_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: PathBuf) {
-    match state
+    let res = state
         .borrow()
         .playback
         .borrow_mut()
-        .send(PlaybackCommand::AddSubtitle(path.clone()))
-    {
+        .send(PlaybackCommand::AddSubtitle(path.clone()));
+    match res {
         Ok(()) => video_view::notify_status(
             ui,
             state,
@@ -364,7 +364,8 @@ fn wire_visual_and_capture_options(
 }
 
 fn send_or_warn(ui: &MainWindow, state: &Rc<RefCell<AppState>>, cmd: PlaybackCommand) {
-    if let Err(err) = state.borrow().playback.borrow_mut().send(cmd) {
+    let res = state.borrow().playback.borrow_mut().send(cmd);
+    if let Err(err) = res {
         video_view::notify_status(ui, state, err.to_string(), StatusTone::Warn);
     }
 }
