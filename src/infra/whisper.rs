@@ -114,7 +114,12 @@ pub fn locate_whisper_cli() -> Option<PathBuf> {
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
-        candidates.push(dir.join("vendor").join("whisper").join("Release").join(exe_name));
+        candidates.push(
+            dir.join("vendor")
+                .join("whisper")
+                .join("Release")
+                .join(exe_name),
+        );
         candidates.push(dir.join("whisper").join("Release").join(exe_name));
         candidates.push(dir.join("whisper").join(exe_name));
         candidates.push(dir.join(exe_name));
