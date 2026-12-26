@@ -77,14 +77,40 @@ const MODELS: &[WhisperModelSpec] = &[
     },
 ];
 
+pub const TRANSLATOR_MODEL_ID: &str = "qwen2.5-3b-abliterated";
+
+const TRANSLATOR_MODELS: &[WhisperModelSpec] = &[WhisperModelSpec {
+    id: TRANSLATOR_MODEL_ID,
+    display_name: "Qwen2.5 3B Abliterated Q4 (Terjemah ID Kasual & 18+)",
+    file_name: "Qwen2.5-3B-Instruct-abliterated.Q4_K_M.gguf",
+    approx_size_mb: 1_841,
+    min_ram_mb: 4_096,
+    sha256_hint: "c771d34ef5ad81f3a2ffb44a747c61de35b7ea2cc1fa522d9613e872a6dfe9eb",
+    download_url: "https://huggingface.co/mradermacher/Qwen2.5-3B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-3B-Instruct-abliterated.Q4_K_M.gguf",
+    quantized: true,
+}];
+
 #[must_use]
 pub const fn catalog() -> &'static [WhisperModelSpec] {
     MODELS
 }
 
 #[must_use]
+pub const fn translator_catalog() -> &'static [WhisperModelSpec] {
+    TRANSLATOR_MODELS
+}
+
+#[must_use]
+pub fn all_models() -> Vec<&'static WhisperModelSpec> {
+    MODELS.iter().chain(TRANSLATOR_MODELS.iter()).collect()
+}
+
+#[must_use]
 pub fn find_model(id: &str) -> Option<&'static WhisperModelSpec> {
-    MODELS.iter().find(|m| m.id == id)
+    MODELS
+        .iter()
+        .chain(TRANSLATOR_MODELS.iter())
+        .find(|m| m.id == id)
 }
 
 /// Merekomendasikan model terbaik berdasarkan RAM/VRAM yang tersedia dalam MB.
@@ -116,5 +142,10 @@ mod tests {
         assert_eq!(recommend_model(6_144, false).id, "medium-q5_0");
         assert_eq!(recommend_model(12_288, true).id, "large-v3-turbo-q5_0");
         assert!(find_model("small-q5_1").unwrap().quantized);
+        assert_eq!(
+            find_model(TRANSLATOR_MODEL_ID).unwrap().file_name,
+            "Qwen2.5-3B-Instruct-abliterated.Q4_K_M.gguf"
+        );
+        assert_eq!(all_models().len(), MODELS.len() + TRANSLATOR_MODELS.len());
     }
 }

@@ -12,6 +12,7 @@ use crate::{
         convert::JobStatus,
         subtitle::{
             ComputeBackend, DecodingMode, SubtitleCue, SubtitleFormat, SubtitleTask,
+            TranslationStyle,
             cleanup::{DEFAULT_MAX_LINE_CHARS, clean_cues},
             engine::{
                 BatchEvent, BatchTranscriptionRequest, ChunkInput, TranscriptionEngine,
@@ -26,6 +27,7 @@ use crate::{
             WAV_16K_MONO_BYTES_PER_SEC, extract_wav_16k_mono, split_wav_16k_mono_chunks,
         },
         hardware_probe::detect_hardware_profile,
+        llama_translate::{TranslateOptions, translate_cues_to_indonesian},
         storage::{StorageWorker, subtitle_repo::NewSubtitleJob},
         whisper::locate_whisper_cli,
         whisper_vad::{ensure_silero_vad, is_pcm_wav_silent, locate_silero_vad},
@@ -39,6 +41,8 @@ pub struct SubtitlePipelineRequest {
     pub model_path: PathBuf,
     pub language: Option<String>,
     pub task: SubtitleTask,
+    pub translation_style: TranslationStyle,
+    pub translator_model_path: Option<PathBuf>,
     pub format: SubtitleFormat,
     pub audio_track_index: Option<u32>,
     pub backend: ComputeBackend,
@@ -84,15 +88,51 @@ pub fn run_subtitle_pipeline_streaming(
         .execution_plan
         .clone()
         .unwrap_or_else(|| resolve_dynamic_plan(req, temp_wav.path()));
-    let raw_cues = transcribe_wav_in_chunks(
+    let needs_id_translate =
+        req.task == SubtitleTask::TranslateToIndonesian && req.language.as_deref() != Some("id");
+    let mut raw_cues = transcribe_wav_in_chunks(
         req,
         engine,
         temp_wav.path(),
         &plan,
         vad_model_path.as_deref(),
-        &mut on_progress,
+        &mut |p, stage| {
+            let scaled = if needs_id_translate {
+                0.18 + ((p - 0.18).max(0.0) / 0.74) * 0.52
+            } else {
+                p
+            };
+            on_progress(scaled.clamp(0.0, 0.90), stage);
+        },
         &mut on_partial_cues,
     )?;
+
+    if needs_id_translate && !raw_cues.is_empty() {
+        let gguf = req.translator_model_path.as_deref().ok_or_else(|| {
+            "Model terjemahan GGUF belum dipilih untuk mode Terjemahkan ke ID".to_string()
+        })?;
+        on_progress(0.72, "Memuat model terjemahan Bahasa Indonesia...");
+        raw_cues = translate_cues_to_indonesian(
+            raw_cues,
+            &TranslateOptions {
+                model_path: gguf,
+                style: req.translation_style,
+                source_lang: req.language.as_deref(),
+                threads: plan.threads_per_worker.max(4),
+                prefer_gpu: req.backend != ComputeBackend::Cpu { threads: 0 },
+            },
+            &req.cancel,
+            |done, total, partial| {
+                let frac = (done as f32) / (total.max(1) as f32);
+                on_progress(
+                    0.72 + frac * 0.20,
+                    &format!("Menerjemahkan ke ID ({done}/{total} batch)..."),
+                );
+                let cleaned_partial = clean_cues(partial.to_vec(), DEFAULT_MAX_LINE_CHARS);
+                on_partial_cues(&cleaned_partial);
+            },
+        )?;
+    }
 
     on_progress(0.92, "Merapikan & menulis berkas subtitle...");
     let cleaned = clean_cues(raw_cues, DEFAULT_MAX_LINE_CHARS);

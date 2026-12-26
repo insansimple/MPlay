@@ -27,6 +27,7 @@ export struct SettingsData {
     mpv-status: string,
     ffmpeg-status: string,
     whisper-status: string,
+    llama-status: string,
     ytdlp-status: string,
     open-with-status: string,
     open-with-registered: bool,
@@ -429,6 +430,7 @@ export component SettingsView inherits Rectangle {
                 mpv-status: root.data.mpv-status;
                 ffmpeg-status: root.data.ffmpeg-status;
                 whisper-status: root.data.whisper-status;
+                llama-status: root.data.llama-status;
                 ytdlp-status: root.data.ytdlp-status;
                 open-with-status: root.data.open-with-status;
                 open-with-registered: root.data.open-with-registered;

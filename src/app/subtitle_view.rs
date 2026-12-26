@@ -8,7 +8,7 @@ use crate::{
     domain::{
         playback::{PlaybackCommand, PlaybackEngine, TrackKind, format_time_hms},
         subtitle::{
-            ComputeBackend, SubtitleFormat,
+            ComputeBackend, SubtitleFormat, TranslationStyle,
             timeline::{effective_timeline_duration_ms, ms_to_px},
         },
     },
@@ -43,6 +43,7 @@ pub fn wire_subtitle_view(
         d.model_label = subtitle_models::format_model_option("small", small_installed).into();
         d.language_label = "Otomatis".into();
         d.task_label = "Transkrip asli".into();
+        d.style_label = TranslationStyle::default().label().into();
         d.speed_label = "Cepat (VAD)".into();
         d.backend_label = "Otomatis".into();
         d.format_label = "SRT".into();
@@ -150,6 +151,7 @@ fn apply_config_change(
         "model" => d.model_label = val,
         "language" => d.language_label = val,
         "task" => d.task_label = val,
+        "style" => d.style_label = val,
         "speed" => d.speed_label = val,
         "backend" => {
             let (summary, warning) =

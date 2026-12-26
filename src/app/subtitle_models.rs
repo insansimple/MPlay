@@ -12,7 +12,7 @@ use std::{
 use slint::Model;
 
 use crate::{
-    domain::subtitle::model_catalog::{catalog, find_model},
+    domain::subtitle::model_catalog::{all_models, catalog, find_model},
     infra::{
         model_manager::{compute_sha256, download_model, total_models_disk_bytes},
         storage::subtitle_repo::StoredLocalModel,
@@ -207,10 +207,19 @@ fn apply_model_update(
                 .to_string();
             let fp = path.to_string_lossy().into_owned();
             let id_clone = id.clone();
+            let engine = if Path::new(&id_clone)
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
+                || id_clone.contains("abliterated")
+            {
+                "llama"
+            } else {
+                "whisper"
+            };
             let _ = st.borrow().storage.submit(Box::new(move |db| {
                 let _ = db.upsert_local_model(&StoredLocalModel {
                     id: id_clone,
-                    engine: "whisper".into(),
+                    engine: engine.into(),
                     name,
                     file_path: fp,
                     size_bytes: size,
@@ -297,7 +306,7 @@ pub fn import_local_model(
     }
     let size = fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
     let sha = compute_sha256(&dest).unwrap_or_default();
-    let matched = catalog().iter().find(|m| m.file_name == file_name);
+    let matched = all_models().into_iter().find(|m| m.file_name == file_name);
     let (model_id, display_name) = if let Some(spec) = matched {
         set_model_row_status(sref, spec.id, "Terpasang", StatusTone::Ok, true, false);
         (spec.id.to_string(), spec.display_name.to_string())
@@ -308,11 +317,16 @@ pub fn import_local_model(
             .unwrap_or(file_name);
         (stem.to_string(), file_name.to_string())
     };
+    let engine = if file_name.to_ascii_lowercase().ends_with(".gguf") {
+        "llama"
+    } else {
+        "whisper"
+    };
     let fp = dest.to_string_lossy().into_owned();
     let _ = st.borrow().storage.submit(Box::new(move |db| {
         let _ = db.upsert_local_model(&StoredLocalModel {
             id: model_id,
-            engine: "whisper".into(),
+            engine: engine.into(),
             name: display_name,
             file_path: fp,
             size_bytes: size,

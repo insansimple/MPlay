@@ -23,6 +23,7 @@ use crate::domain::runtime_setup::{
 use super::{
     ffmpeg::{self, locate_ffmpeg_paths},
     hardware_probe::detect_hardware_profile,
+    llama_translate::{self, locate_llama_server},
     model_manager,
     mpv::{self, locate_libmpv_dll},
     whisper::{self, locate_whisper_cli},
@@ -39,6 +40,7 @@ pub fn register_managed_bin_dirs(bin_dir: &Path) {
     mpv::set_managed_mpv_dir(bin_dir.join(EngineKind::LibMpv.subdir_name()));
     ffmpeg::set_managed_ffmpeg_dir(bin_dir.join(EngineKind::Ffmpeg.subdir_name()));
     whisper::set_managed_whisper_dir(bin_dir.join(EngineKind::WhisperCli.subdir_name()));
+    llama_translate::set_managed_llama_dir(bin_dir.join(EngineKind::LlamaServer.subdir_name()));
     youtube::set_managed_ytdlp_dir(bin_dir.join(EngineKind::YtDlp.subdir_name()));
 }
 
@@ -56,25 +58,27 @@ pub fn detect_engine_status(
             Ok(p) => EngineInstallStatus::Available(p.ffmpeg.display().to_string()),
             Err(_) => EngineInstallStatus::Missing,
         },
-        EngineKind::WhisperCli => match locate_whisper_cli() {
-            Some(p) => {
-                let hw = detect_hardware_profile(p.parent());
-                if hw.sidecar_gpu_backend.is_none()
-                    && classify_gpu_for_whisper(hw.gpu_name.as_deref())
-                        == WhisperAcceleration::Vulkan
-                {
-                    let gpu = hw.gpu_name.unwrap_or_else(|| "GPU Vulkan".into());
-                    EngineInstallStatus::NeedsGpuUpgrade(gpu)
-                } else {
-                    EngineInstallStatus::Available(p.display().to_string())
-                }
-            }
-            None => EngineInstallStatus::Missing,
-        },
+        EngineKind::WhisperCli => detect_gpu_capable_status(locate_whisper_cli()),
+        EngineKind::LlamaServer => detect_gpu_capable_status(locate_llama_server()),
         EngineKind::YtDlp => match locate_ytdlp_binary() {
             Some(p) => EngineInstallStatus::Available(p.display().to_string()),
             None => EngineInstallStatus::Missing,
         },
+    }
+}
+
+fn detect_gpu_capable_status(bin: Option<PathBuf>) -> EngineInstallStatus {
+    let Some(p) = bin else {
+        return EngineInstallStatus::Missing;
+    };
+    let hw = detect_hardware_profile(p.parent());
+    if hw.sidecar_gpu_backend.is_none()
+        && classify_gpu_for_whisper(hw.gpu_name.as_deref()) == WhisperAcceleration::Vulkan
+    {
+        let gpu = hw.gpu_name.unwrap_or_else(|| "GPU Vulkan".into());
+        EngineInstallStatus::NeedsGpuUpgrade(gpu)
+    } else {
+        EngineInstallStatus::Available(p.display().to_string())
     }
 }
 
@@ -89,7 +93,7 @@ pub fn download_and_install_engine(
     if !cfg!(windows) {
         return Err(EngineSetupError::UnsupportedPlatform);
     }
-    let gpu_name = if kind == EngineKind::WhisperCli {
+    let gpu_name = if matches!(kind, EngineKind::WhisperCli | EngineKind::LlamaServer) {
         detect_hardware_profile(None).gpu_name
     } else {
         None
@@ -189,7 +193,7 @@ fn copy_companion_files(
             }
             Ok(())
         }
-        EngineKind::WhisperCli => {
+        EngineKind::WhisperCli | EngineKind::LlamaServer => {
             let server_name = if cfg!(windows) {
                 "whisper-server.exe"
             } else {
@@ -205,10 +209,10 @@ fn copy_companion_files(
                     .extension()
                     .and_then(|e| e.to_str())
                     .is_some_and(|e| e.eq_ignore_ascii_case("dll") || e.eq_ignore_ascii_case("so"));
-                let is_server = p
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.eq_ignore_ascii_case(server_name));
+                let is_server = kind == EngineKind::WhisperCli
+                    && p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.eq_ignore_ascii_case(server_name));
                 if (is_lib || is_server)
                     && let Some(name) = p.file_name()
                 {
@@ -329,6 +333,7 @@ fn extract_engine_files(
             Ok(ff)
         }
         EngineKind::WhisperCli => collect_whisper_files(&staging, dest_dir),
+        EngineKind::LlamaServer => collect_llama_files(&staging, dest_dir),
         EngineKind::YtDlp => collect_single_file(&staging, dest_dir, "yt-dlp.exe"),
     };
     let _ = fs::remove_dir_all(&staging);
@@ -358,6 +363,18 @@ fn collect_whisper_files(root: &Path, dest_dir: &Path) -> Result<PathBuf, Engine
     clear_stale_whisper_files(dest_dir);
     let cli = collect_single_file(root, dest_dir, "whisper-cli.exe")?;
     let _ = collect_single_file(root, dest_dir, "whisper-server.exe");
+    copy_all_dlls(root, dest_dir);
+    Ok(cli)
+}
+
+fn collect_llama_files(root: &Path, dest_dir: &Path) -> Result<PathBuf, EngineSetupError> {
+    clear_stale_whisper_files(dest_dir);
+    let server = collect_single_file(root, dest_dir, "llama-server.exe")?;
+    copy_all_dlls(root, dest_dir);
+    Ok(server)
+}
+
+fn copy_all_dlls(root: &Path, dest_dir: &Path) {
     let dlls = find_file_recursive(root, |p| {
         p.extension()
             .and_then(|e| e.to_str())
@@ -368,7 +385,6 @@ fn collect_whisper_files(root: &Path, dest_dir: &Path) -> Result<PathBuf, Engine
             let _ = fs::copy(&dll, dest_dir.join(name));
         }
     }
-    Ok(cli)
 }
 
 fn clear_stale_whisper_files(dest_dir: &Path) {

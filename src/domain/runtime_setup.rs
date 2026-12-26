@@ -8,6 +8,7 @@ pub enum EngineKind {
     LibMpv,
     Ffmpeg,
     WhisperCli,
+    LlamaServer,
     YtDlp,
 }
 
@@ -18,6 +19,7 @@ impl EngineKind {
             Self::LibMpv => "libmpv",
             Self::Ffmpeg => "ffmpeg",
             Self::WhisperCli => "whisper-cli",
+            Self::LlamaServer => "llama-server",
             Self::YtDlp => "yt-dlp",
         }
     }
@@ -28,6 +30,7 @@ impl EngineKind {
             "libmpv" => Some(Self::LibMpv),
             "ffmpeg" => Some(Self::Ffmpeg),
             "whisper-cli" => Some(Self::WhisperCli),
+            "llama-server" => Some(Self::LlamaServer),
             "yt-dlp" => Some(Self::YtDlp),
             _ => None,
         }
@@ -39,6 +42,7 @@ impl EngineKind {
             Self::LibMpv => "mpv",
             Self::Ffmpeg => "ffmpeg",
             Self::WhisperCli => "whisper",
+            Self::LlamaServer => "llama",
             Self::YtDlp => "yt-dlp",
         }
     }
@@ -134,7 +138,28 @@ const SPECS: &[EnginePackageSpec] = &[
         sha256: "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
         approx_size_bytes: 23_676_803,
     },
+    EnginePackageSpec {
+        kind: EngineKind::LlamaServer,
+        display_name: "Engine Terjemahan Lokal (llama.cpp)",
+        role_summary: "Menjalankan model terjemahan subtitle lokal (Qwen2.5-3B GGUF) untuk mode Terjemahkan ke ID.",
+        license_label: "MIT (ggml-org/llama.cpp)",
+        archive_name: "llama-b13718-bin-win-cpu-x64.zip",
+        download_url: "https://github.com/ggml-org/llama.cpp/releases/download/b13718/llama-b13718-bin-win-cpu-x64.zip",
+        sha256: "ca89c205048e38ec40f2408b8b9d1b5092db20c12e1ad4c71596c2c6f96a5c78",
+        approx_size_bytes: 27_791_604,
+    },
 ];
+
+const LLAMA_VULKAN_SPEC: EnginePackageSpec = EnginePackageSpec {
+    kind: EngineKind::LlamaServer,
+    display_name: "Engine Terjemahan Lokal (llama.cpp Vulkan)",
+    role_summary: "Akselerasi GPU Vulkan untuk menerjemahkan subtitle lokal (Qwen2.5-3B GGUF) ke Bahasa Indonesia.",
+    license_label: "MIT (ggml-org/llama.cpp Vulkan)",
+    archive_name: "llama-b13718-bin-win-vulkan-x64.zip",
+    download_url: "https://github.com/ggml-org/llama.cpp/releases/download/b13718/llama-b13718-bin-win-vulkan-x64.zip",
+    sha256: "5d23e70dfc05201518b05ec7d5b3f475c8a068febf9faf86e79d6d717597f5af",
+    approx_size_bytes: 31_191_918,
+};
 
 const WHISPER_VULKAN_SPEC: EnginePackageSpec = EnginePackageSpec {
     kind: EngineKind::WhisperCli,
@@ -184,6 +209,10 @@ pub fn spec_for_kind_and_gpu(
             WhisperAcceleration::Vulkan => &WHISPER_VULKAN_SPEC,
             WhisperAcceleration::Cpu => &SPECS[2],
         },
+        EngineKind::LlamaServer => match classify_gpu_for_whisper(gpu_name) {
+            WhisperAcceleration::Vulkan => &LLAMA_VULKAN_SPEC,
+            WhisperAcceleration::Cpu => &SPECS[4],
+        },
         EngineKind::YtDlp => &SPECS[3],
     }
 }
@@ -195,6 +224,7 @@ pub fn expected_manual_filename(kind: EngineKind) -> &'static str {
             EngineKind::LibMpv => "libmpv-2.dll",
             EngineKind::Ffmpeg => "ffmpeg.exe",
             EngineKind::WhisperCli => "whisper-cli.exe",
+            EngineKind::LlamaServer => "llama-server.exe",
             EngineKind::YtDlp => "yt-dlp.exe",
         }
     } else {
@@ -202,6 +232,7 @@ pub fn expected_manual_filename(kind: EngineKind) -> &'static str {
             EngineKind::LibMpv => "libmpv.so",
             EngineKind::Ffmpeg => "ffmpeg",
             EngineKind::WhisperCli => "whisper-cli",
+            EngineKind::LlamaServer => "llama-server",
             EngineKind::YtDlp => "yt-dlp",
         }
     }
@@ -235,7 +266,7 @@ mod tests {
     #[test]
     fn catalogs_all_four_engines_with_valid_sha256_and_ids() {
         let specs = all_engine_specs();
-        assert_eq!(specs.len(), 4);
+        assert_eq!(specs.len(), 5);
         for spec in specs {
             assert_eq!(EngineKind::from_id(spec.kind.id()), Some(spec.kind));
             assert_eq!(spec.sha256.len(), 64, "{}", spec.kind.id());

@@ -15,7 +15,7 @@ use crate::{
     domain::subtitle::{
         SubtitleCue, SubtitleFormat,
         format::{parse, serialize},
-        model_catalog::{catalog, recommend_model},
+        model_catalog::{all_models, catalog, recommend_model},
         timeline::UndoStack,
         waveform::WaveformPeaks,
     },
@@ -66,8 +66,8 @@ impl Default for SubtitleUiState {
                 SharedString::from(subtitle_models::format_model_option(m.id, installed))
             })
             .collect();
-        let rows: Vec<ModelItemRow> = catalog()
-            .iter()
+        let rows: Vec<ModelItemRow> = all_models()
+            .into_iter()
             .map(|m| {
                 let installed = PathBuf::from(subtitle_models::MODELS_DIR_NAME)
                     .join(m.file_name)

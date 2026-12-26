@@ -30,6 +30,7 @@ export component SubtitleSidebar inherits Rectangle {
     in property <string> model-label;
     in property <string> language-label;
     in property <string> task-label;
+    in property <string> style-label;
     in property <string> speed-label;
     in property <string> backend-label;
     in property <string> format-label;
@@ -164,9 +165,19 @@ export component SubtitleSidebar inherits Rectangle {
                 ComboBox {
                     horizontal-stretch: 1;
                     height: Theme.control-height;
-                    model: ["Transkrip asli", "Terjemahkan ke EN"];
+                    model: ["Transkrip asli", "Terjemahkan ke EN", "Terjemahkan ke ID"];
                     current-value: root.task-label;
                     selected(v) => { root.config-changed("task", v); }
+                }
+            }
+            if root.task-label == "Terjemahkan ke ID": ConfigRow {
+                label: @tr("Gaya");
+                ComboBox {
+                    horizontal-stretch: 1;
+                    height: Theme.control-height;
+                    model: ["Kasual (aku/kamu)", "Santai (gue/lo)", "Formal (saya/Anda)", "Apa adanya (18+)"];
+                    current-value: root.style-label;
+                    selected(v) => { root.config-changed("style", v); }
                 }
             }
             ConfigRow {

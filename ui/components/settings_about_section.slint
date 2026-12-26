@@ -12,6 +12,7 @@ export component SettingsAboutSection inherits Rectangle {
     in property <string> mpv-status;
     in property <string> ffmpeg-status;
     in property <string> whisper-status;
+    in property <string> llama-status;
     in property <string> ytdlp-status;
     in property <string> open-with-status;
     in property <bool> open-with-registered;
@@ -118,6 +119,7 @@ export component SettingsAboutSection inherits Rectangle {
             { k: @tr("Engine libmpv"), v: root.mpv-status },
             { k: @tr("FFmpeg & FFprobe"), v: root.ffmpeg-status },
             { k: @tr("Engine Whisper"), v: root.whisper-status },
+            { k: @tr("Engine Terjemahan"), v: root.llama-status },
             { k: @tr("Engine yt-dlp"), v: root.ytdlp-status },
             { k: @tr("Menu Open With"), v: root.open-with-status },
             { k: @tr("Folder data & log"), v: root.data-dir },

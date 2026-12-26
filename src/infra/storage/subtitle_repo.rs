@@ -98,6 +98,7 @@ impl Database {
         let task_str = match job.task {
             SubtitleTask::Transcribe => "transcribe",
             SubtitleTask::TranslateToEnglish => "translate",
+            SubtitleTask::TranslateToIndonesian => "translate_id",
         };
         self.conn()
             .execute(
@@ -156,10 +157,10 @@ impl Database {
                     output_path: row.get(2)?,
                     model_id: row.get(3)?,
                     language: row.get(4)?,
-                    task: if raw_task == "translate" {
-                        SubtitleTask::TranslateToEnglish
-                    } else {
-                        SubtitleTask::Transcribe
+                    task: match raw_task.as_str() {
+                        "translate" => SubtitleTask::TranslateToEnglish,
+                        "translate_id" => SubtitleTask::TranslateToIndonesian,
+                        _ => SubtitleTask::Transcribe,
                     },
                     status: parse_sub_status(&raw_status),
                     progress: row.get(7)?,

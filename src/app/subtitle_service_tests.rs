@@ -99,6 +99,8 @@ fn pipeline_extracts_cleans_writes_srt_atomically() {
         model_path: dir.join("dummy.bin"),
         language: Some("id".into()),
         task: SubtitleTask::Transcribe,
+        translation_style: TranslationStyle::default(),
+        translator_model_path: None,
         format: SubtitleFormat::Srt,
         audio_track_index: None,
         backend: ComputeBackend::Auto,
@@ -185,6 +187,8 @@ fn streaming_chunks_emit_partial_cues_with_two_minute_offsets() {
         model_path: dir.join("dummy.bin"),
         language: None,
         task: SubtitleTask::Transcribe,
+        translation_style: TranslationStyle::default(),
+        translator_model_path: None,
         format: SubtitleFormat::Srt,
         audio_track_index: None,
         backend: ComputeBackend::Cpu { threads: 2 },
@@ -217,6 +221,42 @@ fn streaming_chunks_emit_partial_cues_with_two_minute_offsets() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+struct OutOfOrderMock;
+
+impl TranscriptionEngine for OutOfOrderMock {
+    fn backend_name(&self) -> &'static str {
+        "ooo-mock"
+    }
+    fn transcribe(
+        &self,
+        _req: &TranscriptionRequest,
+        _on_progress: &mut dyn FnMut(f32),
+    ) -> Result<Vec<SubtitleCue>, EngineError> {
+        Ok(Vec::new())
+    }
+    fn transcribe_batch(
+        &self,
+        req: &BatchTranscriptionRequest,
+        on_event: &mut dyn FnMut(BatchEvent),
+    ) -> Result<(), EngineError> {
+        let total = req.chunks.len();
+        // Simulasikan worker menyelesaikan segmen secara terbalik (2, 1, 0).
+        for idx in (0..total).rev() {
+            on_event(BatchEvent::ChunkDone {
+                index: idx,
+                total,
+                cues: vec![SubtitleCue {
+                    index: 1,
+                    start_ms: 500,
+                    end_ms: 2_500,
+                    text: format!("Segmen {idx}"),
+                }],
+            });
+        }
+        Ok(())
+    }
+}
+
 #[test]
 fn out_of_order_parallel_chunks_assemble_monotonically() {
     let dir = std::env::temp_dir().join(format!("mplay_sub_ooo_{}", std::process::id()));
@@ -224,41 +264,6 @@ fn out_of_order_parallel_chunks_assemble_monotonically() {
     fs::create_dir_all(&dir).unwrap();
     let wav = dir.join("parallel_250s.wav");
     write_pcm_wav(&wav, 250, 1_200);
-
-    struct OutOfOrderMock;
-    impl TranscriptionEngine for OutOfOrderMock {
-        fn backend_name(&self) -> &'static str {
-            "ooo-mock"
-        }
-        fn transcribe(
-            &self,
-            _req: &TranscriptionRequest,
-            _on_progress: &mut dyn FnMut(f32),
-        ) -> Result<Vec<SubtitleCue>, EngineError> {
-            Ok(Vec::new())
-        }
-        fn transcribe_batch(
-            &self,
-            req: &BatchTranscriptionRequest,
-            on_event: &mut dyn FnMut(BatchEvent),
-        ) -> Result<(), EngineError> {
-            let total = req.chunks.len();
-            // Simulasikan worker menyelesaikan segmen secara terbalik (2, 1, 0).
-            for idx in (0..total).rev() {
-                on_event(BatchEvent::ChunkDone {
-                    index: idx,
-                    total,
-                    cues: vec![SubtitleCue {
-                        index: 1,
-                        start_ms: 500,
-                        end_ms: 2_500,
-                        text: format!("Segmen {idx}"),
-                    }],
-                });
-            }
-            Ok(())
-        }
-    }
 
     let plan = ExecutionPlan {
         use_gpu: false,
@@ -276,6 +281,8 @@ fn out_of_order_parallel_chunks_assemble_monotonically() {
         model_path: dir.join("dummy.bin"),
         language: Some("id".into()),
         task: SubtitleTask::Transcribe,
+        translation_style: TranslationStyle::default(),
+        translator_model_path: None,
         format: SubtitleFormat::Srt,
         audio_track_index: None,
         backend: ComputeBackend::Auto,

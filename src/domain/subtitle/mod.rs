@@ -7,6 +7,7 @@ pub mod format;
 pub mod model_catalog;
 pub mod planner;
 pub mod timeline;
+pub mod translate;
 pub mod waveform;
 
 use serde::{Deserialize, Serialize};
@@ -62,6 +63,38 @@ pub enum SubtitleTask {
     #[default]
     Transcribe,
     TranslateToEnglish,
+    TranslateToIndonesian,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum TranslationStyle {
+    #[default]
+    Casual,
+    Slang,
+    Formal,
+    Uncensored,
+}
+
+impl TranslationStyle {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Casual => "Kasual (aku/kamu)",
+            Self::Slang => "Santai (gue/lo)",
+            Self::Formal => "Formal (saya/Anda)",
+            Self::Uncensored => "Apa adanya (18+)",
+        }
+    }
+
+    #[must_use]
+    pub fn from_label(raw: &str) -> Self {
+        match raw.trim() {
+            "Santai (gue/lo)" => Self::Slang,
+            "Formal (saya/Anda)" => Self::Formal,
+            "Apa adanya (18+)" => Self::Uncensored,
+            _ => Self::Casual,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

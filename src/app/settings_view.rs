@@ -103,6 +103,7 @@ pub fn drain_settings_updates(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
         s.mpv_status = d.mpv_status.into();
         s.ffmpeg_status = d.ffmpeg_status.into();
         s.whisper_status = d.whisper_status.into();
+        s.llama_status = d.llama_status.into();
         s.ytdlp_status = d.ytdlp_status.into();
         s.open_with_registered = d.open_with_registered;
         s.open_with_status = d.open_with_status.into();
@@ -389,6 +390,7 @@ pub fn sync_settings_to_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
         mpv_status: keep_or_probe(prev.mpv_status),
         ffmpeg_status: keep_or_probe(prev.ffmpeg_status),
         whisper_status: keep_or_probe(prev.whisper_status),
+        llama_status: keep_or_probe(prev.llama_status),
         ytdlp_status: keep_or_probe(prev.ytdlp_status),
         open_with_status: keep_or_probe(prev.open_with_status),
         open_with_registered: prev.open_with_registered,

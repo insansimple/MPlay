@@ -13,10 +13,14 @@ use crate::{
         convert::JobStatus,
         subtitle::{
             ComputeBackend, DecodingMode, SubtitleCue, SubtitleFormat, SubtitleTask,
-            model_catalog::find_model,
+            TranslationStyle, model_catalog::find_model,
         },
     },
-    infra::{storage::subtitle_repo::NewSubtitleJob, whisper::WhisperEngine},
+    infra::{
+        llama_translate::{locate_llama_server, locate_translator_model},
+        storage::subtitle_repo::NewSubtitleJob,
+        whisper::WhisperEngine,
+    },
     ui::{MainWindow, StatusTone, VideoViewState},
 };
 
@@ -63,29 +67,18 @@ pub fn start_generation(
     };
 
     let d = win.get_auto_subtitle();
-    let model_id = parse_model_id(d.model_label.as_str()).to_string();
-    let Some(spec) = find_model(&model_id) else {
-        shell::set_status(
-            win,
-            &format!("Model tidak dikenal: {model_id}"),
-            StatusTone::Error,
-        );
+    let Some((model_id, spec, model_path)) = ensure_whisper_model_ready(win, &d) else {
         return;
     };
-    let model_path = PathBuf::from(MODELS_DIR_NAME).join(spec.file_name);
-    if !model_path.is_file() {
-        let mut nd = d;
-        nd.model_dialog_open = true;
-        win.set_auto_subtitle(nd);
-        shell::set_status(
-            win,
-            &format!("Model {model_id} belum terpasang. Unduh terlebih dahulu."),
-            StatusTone::Warn,
-        );
-        return;
-    }
 
-    let (language, task, req_backend, decoding_mode) = parse_generation_config(&d);
+    let (language, task, translation_style, req_backend, decoding_mode) =
+        parse_generation_config(&d);
+    let Some(translator_model_path) =
+        ensure_translator_ready(win, st, &d, task, language.as_deref())
+    else {
+        return;
+    };
+
     let user_threads = st.borrow().settings.worker_threads;
     let mut engine = WhisperEngine::new();
     let plan =
@@ -129,6 +122,8 @@ pub fn start_generation(
         model_path,
         language,
         task,
+        translation_style,
+        translator_model_path,
         format,
         audio_track_index,
         backend: req_backend,
@@ -138,6 +133,71 @@ pub fn start_generation(
         cancel,
     };
     spawn_pipeline_thread(req, engine, output_path, format, updates, job_id);
+}
+
+fn ensure_whisper_model_ready(
+    win: &MainWindow,
+    d: &crate::ui::AutoSubtitleData,
+) -> Option<(
+    String,
+    &'static crate::domain::subtitle::model_catalog::WhisperModelSpec,
+    PathBuf,
+)> {
+    let model_id = parse_model_id(d.model_label.as_str()).to_string();
+    let Some(spec) = find_model(&model_id) else {
+        shell::set_status(
+            win,
+            &format!("Model tidak dikenal: {model_id}"),
+            StatusTone::Error,
+        );
+        return None;
+    };
+    let model_path = PathBuf::from(MODELS_DIR_NAME).join(spec.file_name);
+    if !model_path.is_file() {
+        let mut nd = d.clone();
+        nd.model_dialog_open = true;
+        win.set_auto_subtitle(nd);
+        shell::set_status(
+            win,
+            &format!("Model {model_id} belum terpasang. Unduh terlebih dahulu."),
+            StatusTone::Warn,
+        );
+        return None;
+    }
+    Some((model_id, spec, model_path))
+}
+
+fn ensure_translator_ready(
+    win: &MainWindow,
+    st: &Rc<RefCell<AppState>>,
+    d: &crate::ui::AutoSubtitleData,
+    task: SubtitleTask,
+    language: Option<&str>,
+) -> Option<Option<PathBuf>> {
+    if task != SubtitleTask::TranslateToIndonesian || language == Some("id") {
+        return Some(None);
+    }
+    if locate_llama_server().is_none() {
+        super::engine_setup_view::open_dialog(win, st);
+        shell::set_status(
+            win,
+            "Engine Terjemahan (llama-server) belum terpasang. Unduh terlebih dahulu.",
+            StatusTone::Warn,
+        );
+        return None;
+    }
+    let Some(gguf) = locate_translator_model(&PathBuf::from(MODELS_DIR_NAME)) else {
+        let mut nd = d.clone();
+        nd.model_dialog_open = true;
+        win.set_auto_subtitle(nd);
+        shell::set_status(
+            win,
+            "Model terjemahan Qwen2.5-3B (GGUF) belum terpasang. Unduh terlebih dahulu.",
+            StatusTone::Warn,
+        );
+        return None;
+    };
+    Some(Some(gguf))
 }
 
 fn record_job_start(
@@ -171,7 +231,13 @@ fn record_job_start(
 
 fn parse_generation_config(
     d: &crate::ui::AutoSubtitleData,
-) -> (Option<String>, SubtitleTask, ComputeBackend, DecodingMode) {
+) -> (
+    Option<String>,
+    SubtitleTask,
+    TranslationStyle,
+    ComputeBackend,
+    DecodingMode,
+) {
     let language = match d.language_label.as_str() {
         "Indonesia" => Some("id".to_string()),
         "Inggris" => Some("en".to_string()),
@@ -179,11 +245,12 @@ fn parse_generation_config(
         "Korea" => Some("ko".to_string()),
         _ => None,
     };
-    let task = if d.task_label.as_str() == "Terjemahkan ke EN" {
-        SubtitleTask::TranslateToEnglish
-    } else {
-        SubtitleTask::Transcribe
+    let task = match d.task_label.as_str() {
+        "Terjemahkan ke EN" => SubtitleTask::TranslateToEnglish,
+        "Terjemahkan ke ID" => SubtitleTask::TranslateToIndonesian,
+        _ => SubtitleTask::Transcribe,
     };
+    let style = TranslationStyle::from_label(d.style_label.as_str());
     let backend = match d.backend_label.as_str() {
         "GPU saja" => ComputeBackend::Gpu,
         "CPU" => ComputeBackend::Cpu { threads: 0 },
@@ -194,7 +261,7 @@ fn parse_generation_config(
     } else {
         DecodingMode::Fast
     };
-    (language, task, backend, decoding_mode)
+    (language, task, style, backend, decoding_mode)
 }
 
 fn spawn_pipeline_thread(

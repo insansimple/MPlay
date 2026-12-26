@@ -13,8 +13,8 @@ use std::{
 use crate::{
     infra::{
         ffmpeg::locate_ffmpeg_paths, hardware_probe::detect_hardware_profile,
-        whisper::locate_whisper_cli, win_open_with::is_open_with_registered,
-        youtube::locate_ytdlp_binary,
+        llama_translate::locate_llama_server, whisper::locate_whisper_cli,
+        win_open_with::is_open_with_registered, youtube::locate_ytdlp_binary,
     },
     ui::{MainWindow, StatusTone},
 };
@@ -26,6 +26,7 @@ pub struct DiagnosticsSnapshot {
     pub mpv_status: String,
     pub ffmpeg_status: String,
     pub whisper_status: String,
+    pub llama_status: String,
     pub ytdlp_status: String,
     pub open_with_registered: bool,
     pub open_with_status: String,
@@ -50,19 +51,14 @@ pub fn probe_diagnostics_async(
             Ok(p) => format!("Tersedia ({})", p.ffmpeg.display()),
             Err(e) => e.to_string(),
         };
-        let whisper_status = match locate_whisper_cli() {
-            Some(p) => {
-                let hw = detect_hardware_profile(p.parent());
-                match hw.sidecar_gpu_backend {
-                    Some(b) => match hw.gpu_name.as_deref() {
-                        Some(g) => format!("GPU {} ({g}) siap ({})", b.label(), p.display()),
-                        None => format!("GPU {} siap ({})", b.label(), p.display()),
-                    },
-                    None => format!("CPU sidecar siap, tanpa DLL GPU ({})", p.display()),
-                }
-            }
-            None => "whisper-cli.exe belum tersedia di vendor/whisper/Release".to_string(),
-        };
+        let whisper_status = format_gpu_engine_status(
+            locate_whisper_cli(),
+            "whisper-cli.exe belum tersedia di vendor/whisper/Release",
+        );
+        let llama_status = format_gpu_engine_status(
+            locate_llama_server(),
+            "llama-server.exe belum tersedia (klik Unduh / Kelola Engine di bawah)",
+        );
         let ytdlp_status = match locate_ytdlp_binary() {
             Some(p) => format!("Tersedia ({})", p.display()),
             None => "Belum tersedia (klik Unduh / Kelola Engine di bawah)".to_string(),
@@ -79,12 +75,27 @@ pub fn probe_diagnostics_async(
                 mpv_status,
                 ffmpeg_status,
                 whisper_status,
+                llama_status,
                 ytdlp_status,
                 open_with_registered,
                 open_with_status,
             });
         }
     });
+}
+
+fn format_gpu_engine_status(bin: Option<PathBuf>, missing_msg: &str) -> String {
+    let Some(p) = bin else {
+        return missing_msg.to_string();
+    };
+    let hw = detect_hardware_profile(p.parent());
+    match hw.sidecar_gpu_backend {
+        Some(b) => match hw.gpu_name.as_deref() {
+            Some(g) => format!("GPU {} ({g}) siap ({})", b.label(), p.display()),
+            None => format!("GPU {} siap ({})", b.label(), p.display()),
+        },
+        None => format!("CPU sidecar siap, tanpa DLL GPU ({})", p.display()),
+    }
 }
 
 pub fn open_data_folder(win: &MainWindow, state: &Rc<RefCell<AppState>>) {

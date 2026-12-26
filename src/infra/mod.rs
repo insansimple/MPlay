@@ -14,6 +14,7 @@ pub mod hardware_probe;
 #[allow(dead_code)]
 pub mod http;
 pub mod image_decoder;
+pub mod llama_translate;
 #[allow(dead_code)]
 pub mod logo_cache;
 pub mod markdown_renderer;
