@@ -1,0 +1,177 @@
+// Bagian Tentang, Update Aplikasi & Diagnostik di Pengaturan.
+import { ProgressIndicator } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { Theme } from "../theme.slint";
+
+export component SettingsAboutSection inherits Rectangle {
+    in property <string> app-version;
+    in property <string> update-state: "idle";
+    in property <string> update-status: "";
+    in property <float> update-progress: 0.0;
+    in property <string> mpv-status;
+    in property <string> ffmpeg-status;
+    in property <string> whisper-status;
+    in property <string> ytdlp-status;
+    in property <string> open-with-status;
+    in property <bool> open-with-registered;
+    in property <string> data-dir;
+    callback action(string, string);
+
+    border-radius: Theme.radius-panel;
+    border-width: Theme.border-width;
+    border-color: Theme.line;
+    background: Theme.surface;
+    height: inner.preferred-height;
+
+    inner := VerticalLayout {
+        padding: Theme.space-m;
+        spacing: Theme.space-sm;
+
+        VerticalLayout {
+            spacing: Theme.space-xs;
+            Text {
+                text: @tr("Tentang & Diagnostik");
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-section;
+                font-weight: Theme.weight-semibold;
+            }
+            Text {
+                text: @tr("Pembaruan aplikasi, status deteksi komponen pemutar, konverter, engine transkripsi lokal, dan folder data.");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                wrap: word-wrap;
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Text {
+                width: 148px;
+                text: @tr("Versi aplikasi");
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-body;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.app-version;
+                color: Theme.text;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-caption;
+                font-weight: Theme.weight-medium;
+                vertical-alignment: center;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: root.update-status;
+                color: root.update-state == "available" || root.update-state == "ready"
+                    ? Theme.status-ok
+                    : root.update-state == "failed"
+                        ? Theme.status-error
+                        : Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if root.update-state == "idle" || root.update-state == "up-to-date" || root.update-state == "failed" || root.update-state == "checking": ActionButton {
+                label: root.update-state == "checking" ? @tr("Memeriksa...") : @tr("Periksa Update");
+                icon: IconSet.RefreshCw;
+                has-icon: true;
+                enabled: root.update-state != "checking";
+                clicked => { root.action("check-app-update", ""); }
+            }
+            if root.update-state == "available": ActionButton {
+                label: @tr("Unduh Update");
+                icon: IconSet.Download;
+                has-icon: true;
+                secondary: true;
+                clicked => { root.action("download-app-update", ""); }
+            }
+            if root.update-state == "downloading": ActionButton {
+                label: @tr("Batal");
+                icon: IconSet.X;
+                has-icon: true;
+                clicked => { root.action("cancel-app-update", ""); }
+            }
+            if root.update-state == "ready": ActionButton {
+                label: @tr("Pasang & Mulai Ulang");
+                icon: IconSet.Check;
+                has-icon: true;
+                primary: true;
+                clicked => { root.action("install-app-update", ""); }
+            }
+        }
+
+        if root.update-state == "downloading": ProgressIndicator {
+            height: Theme.seek-track-height;
+            indeterminate: root.update-progress <= 0.0;
+            progress: root.update-progress;
+        }
+
+        for diag in [
+            { k: @tr("Engine libmpv"), v: root.mpv-status },
+            { k: @tr("FFmpeg & FFprobe"), v: root.ffmpeg-status },
+            { k: @tr("Engine Whisper"), v: root.whisper-status },
+            { k: @tr("Engine yt-dlp"), v: root.ytdlp-status },
+            { k: @tr("Menu Open With"), v: root.open-with-status },
+            { k: @tr("Folder data & log"), v: root.data-dir },
+        ]: HorizontalLayout {
+            spacing: Theme.space-s;
+            Text {
+                width: 148px;
+                text: diag.k;
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-body;
+                vertical-alignment: center;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: diag.v;
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-caption;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            ActionButton {
+                label: @tr("Unduh / Kelola Engine");
+                icon: IconSet.Download;
+                has-icon: true;
+                primary: true;
+                clicked => { root.action("open-engine-setup", ""); }
+            }
+            ActionButton {
+                label: root.open-with-registered ? @tr("Perbarui Open With") : @tr("Daftarkan ke Open With");
+                icon: IconSet.Check;
+                has-icon: true;
+                secondary: !root.open-with-registered;
+                clicked => { root.action("register-open-with", ""); }
+            }
+            ActionButton {
+                label: @tr("Buka folder data");
+                icon: IconSet.FolderOpen;
+                has-icon: true;
+                secondary: true;
+                clicked => { root.action("open-data-dir", ""); }
+            }
+            ActionButton {
+                label: @tr("Segarkan diagnostik");
+                icon: IconSet.RefreshCw;
+                has-icon: true;
+                clicked => { root.action("refresh", ""); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+}

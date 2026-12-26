@@ -62,6 +62,7 @@ pub fn wire_settings_view(
     });
 
     refresh_diagnostics_async(state);
+    super::app_update_view::wire_app_update(ui, state);
 }
 
 pub fn refresh_diagnostics_async(state: &Rc<RefCell<AppState>>) {
@@ -157,6 +158,9 @@ fn handle_settings_action(win: &MainWindow, state: &Rc<RefCell<AppState>>, act: 
             Err(err) => shell::set_status(win, &err, StatusTone::Error),
         },
         "refresh" => refresh_diagnostics_async(state),
+        "check-app-update" | "download-app-update" | "cancel-app-update" | "install-app-update" => {
+            super::app_update_view::handle_update_action(win, state, act);
+        }
         _ => {}
     }
 }
@@ -371,6 +375,17 @@ pub fn sync_settings_to_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
         },
         pip_enabled: s.pip_enabled,
         app_version: format!("v{}", env!("CARGO_PKG_VERSION")).into(),
+        update_state: if prev.update_state.is_empty() {
+            "idle".into()
+        } else {
+            prev.update_state
+        },
+        update_status: if prev.update_status.is_empty() {
+            "Belum diperiksa".into()
+        } else {
+            prev.update_status
+        },
+        update_progress: prev.update_progress,
         mpv_status: keep_or_probe(prev.mpv_status),
         ffmpeg_status: keep_or_probe(prev.ffmpeg_status),
         whisper_status: keep_or_probe(prev.whisper_status),

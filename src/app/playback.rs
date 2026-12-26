@@ -136,6 +136,7 @@ pub fn start_ui_sync_timer(ui: &MainWindow, state: &Rc<RefCell<super::AppState>>
             super::engine_setup_view::drain_engine_updates(&win, &state_ref);
             super::library_view::drain_library_updates(&win, &state_ref);
             super::settings_view::drain_settings_updates(&win, &state_ref);
+            super::app_update_view::drain_app_update(&win, &state_ref);
             super::stream_view::drain_stream_updates(&win, &state_ref);
             super::youtube_view::drain_youtube_updates(&win, &state_ref);
             super::convert_view::drain_convert_updates(&win, &state_ref);
