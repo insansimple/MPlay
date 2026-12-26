@@ -77,18 +77,40 @@ const MODELS: &[WhisperModelSpec] = &[
     },
 ];
 
-pub const TRANSLATOR_MODEL_ID: &str = "qwen2.5-3b-abliterated";
+pub const TRANSLATOR_MODEL_ID: &str = "gemma-3-4b-abliterated";
 
-const TRANSLATOR_MODELS: &[WhisperModelSpec] = &[WhisperModelSpec {
-    id: TRANSLATOR_MODEL_ID,
-    display_name: "Qwen2.5 3B Abliterated Q4 (Terjemah ID Kasual & 18+)",
-    file_name: "Qwen2.5-3B-Instruct-abliterated.Q4_K_M.gguf",
-    approx_size_mb: 1_841,
-    min_ram_mb: 4_096,
-    sha256_hint: "c771d34ef5ad81f3a2ffb44a747c61de35b7ea2cc1fa522d9613e872a6dfe9eb",
-    download_url: "https://huggingface.co/mradermacher/Qwen2.5-3B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-3B-Instruct-abliterated.Q4_K_M.gguf",
-    quantized: true,
-}];
+const TRANSLATOR_MODELS: &[WhisperModelSpec] = &[
+    WhisperModelSpec {
+        id: "gemma-3-4b-abliterated",
+        display_name: "Gemma 3 4B Abliterated Q4 (Rekomendasi Terjemah ID & 18+)",
+        file_name: "mlabonne_gemma-3-4b-it-abliterated-Q4_K_M.gguf",
+        approx_size_mb: 2_375,
+        min_ram_mb: 4_096,
+        sha256_hint: "1b18347ba3e998aa2fd4e21172369daa2f772aa0a228e3ed9136378346ccf3b7",
+        download_url: "https://huggingface.co/bartowski/mlabonne_gemma-3-4b-it-abliterated-GGUF/resolve/main/mlabonne_gemma-3-4b-it-abliterated-Q4_K_M.gguf",
+        quantized: true,
+    },
+    WhisperModelSpec {
+        id: "qwen2.5-7b-abliterated",
+        display_name: "Qwen2.5 7B Abliterated Q4 (Akurasi Tinggi EN/JA/KO -> ID & 18+)",
+        file_name: "Qwen2.5-7B-Instruct-abliterated-v2.Q4_K_M.gguf",
+        approx_size_mb: 4_466,
+        min_ram_mb: 6_144,
+        sha256_hint: "da9272f09cd51d27aaadf37c1a2a3e079763682688aa1601d7406062b0caa5aa",
+        download_url: "https://huggingface.co/QuantFactory/Qwen2.5-7B-Instruct-abliterated-v2-GGUF/resolve/main/Qwen2.5-7B-Instruct-abliterated-v2.Q4_K_M.gguf",
+        quantized: true,
+    },
+    WhisperModelSpec {
+        id: "qwen2.5-3b-abliterated",
+        display_name: "Qwen2.5 3B Abliterated Q4 (Ringan; kurang akurat untuk JA/KO)",
+        file_name: "Qwen2.5-3B-Instruct-abliterated.Q4_K_M.gguf",
+        approx_size_mb: 1_841,
+        min_ram_mb: 4_096,
+        sha256_hint: "c771d34ef5ad81f3a2ffb44a747c61de35b7ea2cc1fa522d9613e872a6dfe9eb",
+        download_url: "https://huggingface.co/mradermacher/Qwen2.5-3B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-3B-Instruct-abliterated.Q4_K_M.gguf",
+        quantized: true,
+    },
+];
 
 #[must_use]
 pub const fn catalog() -> &'static [WhisperModelSpec] {
@@ -144,7 +166,7 @@ mod tests {
         assert!(find_model("small-q5_1").unwrap().quantized);
         assert_eq!(
             find_model(TRANSLATOR_MODEL_ID).unwrap().file_name,
-            "Qwen2.5-3B-Instruct-abliterated.Q4_K_M.gguf"
+            "mlabonne_gemma-3-4b-it-abliterated-Q4_K_M.gguf"
         );
         assert_eq!(all_models().len(), MODELS.len() + TRANSLATOR_MODELS.len());
     }

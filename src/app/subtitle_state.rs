@@ -15,7 +15,7 @@ use crate::{
     domain::subtitle::{
         SubtitleCue, SubtitleFormat,
         format::{parse, serialize},
-        model_catalog::{all_models, catalog, recommend_model},
+        model_catalog::{TRANSLATOR_MODEL_ID, all_models, catalog, recommend_model},
         timeline::UndoStack,
         waveform::WaveformPeaks,
     },
@@ -89,7 +89,7 @@ impl Default for SubtitleUiState {
                     },
                     installed,
                     downloading: false,
-                    recommended: m.id == rec.id,
+                    recommended: m.id == rec.id || m.id == TRANSLATOR_MODEL_ID,
                 }
             })
             .collect();

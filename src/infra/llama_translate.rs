@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::subtitle::{
     SubtitleCue, TranslationStyle,
-    model_catalog::{TRANSLATOR_MODEL_ID, find_model},
+    model_catalog::{TRANSLATOR_MODEL_ID, find_model, translator_catalog},
     translate::{
         DEFAULT_BATCH_ITEMS, DEFAULT_BATCH_MAX_CHARS, build_translation_prompts, chunk_cue_batches,
         parse_translated_batch,
@@ -82,13 +82,25 @@ pub fn locate_llama_server() -> Option<PathBuf> {
     })
 }
 
-/// Mencari berkas model `.gguf` penerjemah di `models_dir` (prioritas katalog resmi, lalu `.gguf` lain).
+/// Mencari berkas model `.gguf` penerjemah di `models_dir` (prioritas 7B -> Gemma 3 4B -> 3B -> `.gguf` lain).
 #[must_use]
 pub fn locate_translator_model(models_dir: &Path) -> Option<PathBuf> {
-    if let Some(spec) = find_model(TRANSLATOR_MODEL_ID) {
-        let preferred = models_dir.join(spec.file_name);
-        if preferred.is_file() {
-            return Some(preferred);
+    for id in [
+        "qwen2.5-7b-abliterated",
+        TRANSLATOR_MODEL_ID,
+        "qwen2.5-3b-abliterated",
+    ] {
+        if let Some(spec) = find_model(id) {
+            let p = models_dir.join(spec.file_name);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    for spec in translator_catalog() {
+        let p = models_dir.join(spec.file_name);
+        if p.is_file() {
+            return Some(p);
         }
     }
     let Ok(entries) = fs::read_dir(models_dir) else {
@@ -233,9 +245,9 @@ impl LlamaServerGuard {
                     content: user,
                 },
             ],
-            temperature: 0.25,
+            temperature: 0.2,
             top_p: 0.9,
-            repeat_penalty: 1.1,
+            repeat_penalty: 1.05,
             max_tokens: 1_024,
         };
         let payload = serde_json::to_string(&body)

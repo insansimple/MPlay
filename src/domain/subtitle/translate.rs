@@ -46,33 +46,33 @@ pub fn build_translation_prompts(
 ) -> (String, String) {
     let style_rule = match style {
         TranslationStyle::Casual => {
-            "Gunakan Bahasa Indonesia kasual sehari-hari yang natural seperti dialog film/serial (pakai 'aku/kamu', jangan kaku). Terjemahkan istilah dewasa atau slang secara natural sesuai konteks."
+            "Use natural, casual everyday spoken Indonesian (use 'aku/kamu', natural conversational phrasing, never stiff textbook Indonesian). Translate adult/intimate slang naturally in context."
         }
         TranslationStyle::Slang => {
-            "Gunakan Bahasa Indonesia santai/gaul percakapan akrab (pakai 'gue/lo', partikel lisan seperti 'sih/kok/deh/banget' seperlunya). Pertahankan slang atau umpatan dengan padanan gaul yang pas."
+            "Use relaxed slangy Jakarta-style conversational Indonesian (use 'gue/lo', natural spoken particles like 'sih/kok/deh/banget' where fitting). Match swearing and slang naturally."
         }
         TranslationStyle::Formal => {
-            "Gunakan Bahasa Indonesia baku yang rapi dan ringkas seperti subtitle dokumenter atau wawancara (pakai 'saya/Anda'), tetap mudah dibaca cepat."
+            "Use clean, concise standard Indonesian suitable for documentaries or interviews (use 'saya/Anda'), while keeping subtitle lines short and readable."
         }
         TranslationStyle::Uncensored => {
-            "Terjemahkan secara langsung, kasual, dan apa adanya tanpa menyensor, melembutkan, atau menghilangkan kata kasar, slang, maupun dialog dewasa/18+."
+            "Translate directly, casually, and faithfully without censoring, softening, or omitting profanity, vulgar slang, or explicit 18+ adult dialogue."
         }
     };
     let lang_hint = match source_lang {
-        Some("en") => "dari Bahasa Inggris ",
-        Some("ja") => "dari Bahasa Jepang ",
-        Some("ko") => "dari Bahasa Korea ",
+        Some("en") => "from English ",
+        Some("ja") => "from Japanese ",
+        Some("ko") => "from Korean ",
         _ => "",
     };
 
     let system = format!(
-        "Kamu adalah penerjemah subtitle film profesional ke Bahasa Indonesia.\n\
-         Aturan wajib:\n\
-         1. Terjemahkan setiap baris {lang_hint}ke Bahasa Indonesia.\n\
+        "You are a professional movie subtitle translator translating {lang_hint}into Indonesian.\n\
+         Strict rules:\n\
+         1. Translate EVERY numbered line into natural Indonesian. NEVER output English, romaji, Japanese, or Korean text.\n\
          2. {style_rule}\n\
-         3. Pertahankan format persis seperti `[nomor] teks terjemahan` untuk setiap nomor yang diberikan.\n\
-         4. Jaga kalimat tetap ringkas agar nyaman dibaca sebagai subtitle. Jangan menggabungkan atau melewatkan nomor.\n\
-         5. Jangan tambahkan catatan, penjelasan, atau pembuka/penutup."
+         3. Keep the exact `[index]` prefix on each line (for example `[0] ...`). Do not merge, split, or skip any index.\n\
+         4. Keep each line concise for subtitle reading.\n\
+         5. Output ONLY the translated numbered lines, with no commentary or markdown."
     );
 
     let mut user = String::new();
@@ -191,6 +191,7 @@ mod tests {
         let (sys_slang, usr) =
             build_translation_prompts(TranslationStyle::Slang, Some("en"), &batch);
         assert!(sys_slang.contains("gue/lo"));
+        assert!(sys_slang.contains("from English"));
         assert!(usr.contains("[0] What are you doing?"));
     }
 }
