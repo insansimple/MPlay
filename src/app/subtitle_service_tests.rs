@@ -306,6 +306,18 @@ fn out_of_order_parallel_chunks_assemble_monotonically() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+fn extract_sample_wav_clip(ffmpeg: &Path, ss: &str, out: &Path) {
+    let ok = std::process::Command::new(ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-ss", ss])
+        .args(["-t", "10", "-i", "video_samples/Video.mp4"])
+        .args(["-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"])
+        .arg(out)
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok);
+}
+
 #[test]
 #[ignore = "menguji whisper-server.exe + reqwest nyata pada cuplikan Video.mp4"]
 fn live_whisper_server_batch_smoke() {
@@ -324,33 +336,8 @@ fn live_whisper_server_batch_smoke() {
     fs::create_dir_all(&dir).unwrap();
     let wav0 = dir.join("c0.wav");
     let wav1 = dir.join("c1.wav");
-    for (ss, out) in [("0", &wav0), ("10", &wav1)] {
-        let ok = std::process::Command::new(&paths.ffmpeg)
-            .args([
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-y",
-                "-ss",
-                ss,
-                "-t",
-                "10",
-                "-i",
-                "video_samples/Video.mp4",
-                "-vn",
-                "-ac",
-                "1",
-                "-ar",
-                "16000",
-                "-c:a",
-                "pcm_s16le",
-            ])
-            .arg(out)
-            .status()
-            .unwrap()
-            .success();
-        assert!(ok);
-    }
+    extract_sample_wav_clip(&paths.ffmpeg, "0", &wav0);
+    extract_sample_wav_clip(&paths.ffmpeg, "10", &wav1);
 
     let req = BatchTranscriptionRequest {
         chunks: vec![

@@ -1,6 +1,7 @@
 // Layar Pengaturan Aplikasi & Diagnostik (Plan 19 FR-SYS-04/05).
 import { IconSet } from "@lucide";
 import { ActionButton } from "../components/action_button.slint";
+import { SettingsAboutSection } from "../components/settings_about_section.slint";
 import { Theme, ThemeMode } from "../theme.slint";
 
 export struct ShortcutDocRow {
@@ -20,6 +21,9 @@ export struct SettingsData {
     language-label: string,
     pip-enabled: bool,
     app-version: string,
+    update-state: string,
+    update-status: string,
+    update-progress: float,
     mpv-status: string,
     ffmpeg-status: string,
     whisper-status: string,
@@ -416,71 +420,20 @@ export component SettingsView inherits Rectangle {
                 }
             }
 
-            // 5. Tentang & Diagnostik
-            SectionPanel {
-                title: @tr("Tentang & Diagnostik");
-                subtitle: @tr("Status deteksi komponen pemutar, konverter, engine transkripsi lokal, dan folder data.");
-
-                for diag in [
-                    { k: @tr("Versi aplikasi"), v: root.data.app-version },
-                    { k: @tr("Engine libmpv"), v: root.data.mpv-status },
-                    { k: @tr("FFmpeg & FFprobe"), v: root.data.ffmpeg-status },
-                    { k: @tr("Engine Whisper"), v: root.data.whisper-status },
-                    { k: @tr("Engine yt-dlp"), v: root.data.ytdlp-status },
-                    { k: @tr("Menu Open With"), v: root.data.open-with-status },
-                    { k: @tr("Folder data & log"), v: root.data.data-dir },
-                ]: HorizontalLayout {
-                    spacing: Theme.space-s;
-                    Text {
-                        width: 148px;
-                        text: diag.k;
-                        color: Theme.text;
-                        font-family: Theme.font-sans;
-                        font-size: Theme.font-body;
-                        vertical-alignment: center;
-                    }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: diag.v;
-                        color: Theme.text-muted;
-                        font-family: Theme.font-mono;
-                        font-size: Theme.font-caption;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                }
-
-                HorizontalLayout {
-                    spacing: Theme.space-s;
-                    ActionButton {
-                        label: @tr("Unduh / Kelola Engine");
-                        icon: IconSet.Download;
-                        has-icon: true;
-                        primary: true;
-                        clicked => { root.action("open-engine-setup", ""); }
-                    }
-                    ActionButton {
-                        label: root.data.open-with-registered ? @tr("Perbarui Open With") : @tr("Daftarkan ke Open With");
-                        icon: IconSet.Check;
-                        has-icon: true;
-                        secondary: !root.data.open-with-registered;
-                        clicked => { root.action("register-open-with", ""); }
-                    }
-                    ActionButton {
-                        label: @tr("Buka folder data");
-                        icon: IconSet.FolderOpen;
-                        has-icon: true;
-                        secondary: true;
-                        clicked => { root.action("open-data-dir", ""); }
-                    }
-                    ActionButton {
-                        label: @tr("Segarkan diagnostik");
-                        icon: IconSet.RefreshCw;
-                        has-icon: true;
-                        clicked => { root.action("refresh", ""); }
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                }
+            // 5. Tentang, Update Aplikasi & Diagnostik
+            SettingsAboutSection {
+                app-version: root.data.app-version;
+                update-state: root.data.update-state;
+                update-status: root.data.update-status;
+                update-progress: root.data.update-progress;
+                mpv-status: root.data.mpv-status;
+                ffmpeg-status: root.data.ffmpeg-status;
+                whisper-status: root.data.whisper-status;
+                ytdlp-status: root.data.ytdlp-status;
+                open-with-status: root.data.open-with-status;
+                open-with-registered: root.data.open-with-registered;
+                data-dir: root.data.data-dir;
+                action(act, param) => { root.action(act, param); }
             }
         }
     }

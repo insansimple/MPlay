@@ -1,0 +1,128 @@
+name: CI & Whisper Vulkan Windows x64
+
+on:
+  push:
+    branches:
+      - main
+      - "fix/**"
+  workflow_dispatch:
+    inputs:
+      build_whisper_vulkan:
+        description: "Build whisper.cpp Vulkan Windows x64 juga"
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  rust-ci:
+    name: Rust Check, Clippy & Test (Windows x64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repositori
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain (MSVC x64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+
+      - name: Cache dependensi Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Siapkan libmpv dev & mpv.lib untuk link MSVC
+        run: |
+          $mpvDir = "vendor\mpv"
+          New-Item -ItemType Directory -Force -Path $mpvDir | Out-Null
+          $url = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z"
+          $expectedHash = "9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5"
+          curl.exe -fL -o "$mpvDir\mpv-dev.7z" $url
+          if ($LASTEXITCODE -ne 0) { throw "Gagal mengunduh mpv-dev" }
+          $actual = (Get-FileHash "$mpvDir\mpv-dev.7z" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expectedHash) { throw "SHA-256 tidak cocok: $actual" }
+          7z x "$mpvDir\mpv-dev.7z" "-o$mpvDir" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Gagal mengekstrak mpv-dev.7z" }
+          Remove-Item "$mpvDir\mpv-dev.7z" -Force
+
+          $dll = (Get-ChildItem $mpvDir -Filter "libmpv-2.dll" -Recurse | Select-Object -First 1).FullName
+          if (-not $dll) { throw "libmpv-2.dll tidak ditemukan setelah ekstraksi" }
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $vcBin = (Get-ChildItem "$vsPath\VC\Tools\MSVC" -Recurse -Filter "dumpbin.exe" | Where-Object { $_.FullName -match 'Hostx64\\x64\\dumpbin.exe' } | Select-Object -First 1).DirectoryName
+          $exports = & "$vcBin\dumpbin.exe" /exports $dll | ForEach-Object {
+            if ($_ -match '^\s*\d+\s+[0-9A-Fa-f]+\s+[0-9A-Fa-f]+\s+(\S+)') { "    $($Matches[1])" }
+          }
+          @("LIBRARY libmpv-2.dll", "EXPORTS") + $exports | Set-Content "$mpvDir\mpv.def" -Encoding ASCII
+          & "$vcBin\lib.exe" /nologo /machine:x64 "/def:$mpvDir\mpv.def" "/out:$mpvDir\mpv.lib"
+          if ($LASTEXITCODE -ne 0) { throw "Gagal membuat mpv.lib" }
+
+      - name: Cek format (cargo fmt --check)
+        run: cargo fmt --check
+
+      - name: Cek Clippy (--all-targets -D warnings)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Jalankan unit test (cargo test)
+        run: cargo test
+
+  whisper-vulkan-win64:
+    name: Build Whisper.cpp Vulkan Windows x64
+    if: github.event_name == 'workflow_dispatch' && inputs.build_whisper_vulkan
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VULKAN_VERSION: "1.4.370.0"
+      WHISPER_TAG: "b5907"
+
+    steps:
+      - name: Pasang LunarG Vulkan SDK
+        run: |
+          $url = "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_VERSION.exe"
+          $installer = Join-Path $env:RUNNER_TEMP "VulkanSDK-Installer.exe"
+          curl.exe -fL -o $installer $url
+          if ($LASTEXITCODE -ne 0) { throw "Gagal mengunduh Vulkan SDK" }
+          & $installer --accept-licenses --default-answer --confirm-command install
+          if ($LASTEXITCODE -ne 0) { throw "Gagal memasang Vulkan SDK ($LASTEXITCODE)" }
+          "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_VERSION" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Checkout ggml-org/whisper.cpp
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: b5907
+          path: whisper.cpp
+
+      - name: Konfigurasi & build whisper.cpp dengan Vulkan (MSVC x64)
+        run: |
+          cmake -S whisper.cpp -B whisper.cpp\build -A x64 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_SHARED_LIBS=ON `
+            -DWHISPER_SDL2=OFF `
+            -DGGML_NATIVE=OFF `
+            -DGGML_BACKEND_DL=ON `
+            -DGGML_CPU_ALL_VARIANTS=ON `
+            -DGGML_VULKAN=ON `
+            -DWHISPER_BUILD_EXAMPLES=ON `
+            -DWHISPER_BUILD_SERVER=ON `
+            -DWHISPER_BUILD_TESTS=OFF
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure gagal" }
+          cmake --build whisper.cpp\build --config Release -j $env:NUMBER_OF_PROCESSORS
+          if ($LASTEXITCODE -ne 0) { throw "CMake build gagal" }
+
+      - name: Verifikasi & kemas whisper-vulkan-win64
+        run: |
+          $outDir = "whisper-vulkan-out"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $binDir = "whisper.cpp\build\bin\Release"
+          if (-not (Test-Path "$binDir\ggml-vulkan.dll")) { throw "ggml-vulkan.dll tidak ditemukan di $binDir" }
+          Copy-Item "$binDir\whisper-cli.exe" $outDir -Force
+          if (Test-Path "$binDir\whisper-server.exe") { Copy-Item "$binDir\whisper-server.exe" $outDir -Force }
+          Copy-Item "$binDir\*.dll" $outDir -Force
+          Copy-Item "whisper.cpp\LICENSE" $outDir -Force
+          Compress-Archive -Path "$outDir\*" -DestinationPath "whisper-vulkan-$env:WHISPER_TAG-win64.zip" -CompressionLevel Optimal
+          Get-ChildItem $outDir | Select-Object Name,Length

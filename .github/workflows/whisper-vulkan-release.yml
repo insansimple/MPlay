@@ -1,0 +1,100 @@
+name: Publish Whisper Vulkan Sidecar (Windows x64)
+
+on:
+  push:
+    tags:
+      - "whisper-vulkan-*"
+  workflow_dispatch:
+    inputs:
+      whisper_tag:
+        description: "Tag ggml-org/whisper.cpp (mis. b5907)"
+        required: true
+        default: "b5907"
+
+permissions:
+  contents: write
+
+jobs:
+  build-whisper-vulkan:
+    name: Build & Publish whisper.cpp Vulkan Windows x64
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VULKAN_VERSION: "1.4.370.0"
+
+    steps:
+      - name: Tentukan tag whisper.cpp & rilis
+        id: ver
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $wtag = "${{ inputs.whisper_tag }}"
+            $rtag = "whisper-vulkan-$wtag"
+          } else {
+            $rtag = "${{ github.ref_name }}"
+            $wtag = $rtag -replace '^whisper-vulkan-', ''
+          }
+          "whisper_tag=$wtag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "release_tag=$rtag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Pasang LunarG Vulkan SDK
+        run: |
+          $url = "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_VERSION.exe"
+          $installer = Join-Path $env:RUNNER_TEMP "VulkanSDK-Installer.exe"
+          curl.exe -fL -o $installer $url
+          if ($LASTEXITCODE -ne 0) { throw "Gagal mengunduh Vulkan SDK" }
+          & $installer --accept-licenses --default-answer --confirm-command install
+          if ($LASTEXITCODE -ne 0) { throw "Gagal memasang Vulkan SDK ($LASTEXITCODE)" }
+          "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_VERSION" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Checkout ggml-org/whisper.cpp
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: ${{ steps.ver.outputs.whisper_tag }}
+          path: whisper.cpp
+
+      - name: Konfigurasi & build whisper.cpp dengan Vulkan (MSVC x64)
+        run: |
+          cmake -S whisper.cpp -B whisper.cpp\build -A x64 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_SHARED_LIBS=ON `
+            -DWHISPER_SDL2=OFF `
+            -DGGML_NATIVE=OFF `
+            -DGGML_BACKEND_DL=ON `
+            -DGGML_CPU_ALL_VARIANTS=ON `
+            -DGGML_VULKAN=ON `
+            -DWHISPER_BUILD_EXAMPLES=ON `
+            -DWHISPER_BUILD_SERVER=ON `
+            -DWHISPER_BUILD_TESTS=OFF
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure gagal" }
+          cmake --build whisper.cpp\build --config Release -j $env:NUMBER_OF_PROCESSORS
+          if ($LASTEXITCODE -ne 0) { throw "CMake build gagal" }
+
+      - name: Kemas whisper-vulkan-win64.zip & hitung SHA-256
+        run: |
+          $wtag = "${{ steps.ver.outputs.whisper_tag }}"
+          $outDir = "whisper-vulkan-out"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $binDir = "whisper.cpp\build\bin\Release"
+          if (-not (Test-Path "$binDir\ggml-vulkan.dll")) { throw "ggml-vulkan.dll tidak ditemukan di $binDir" }
+          Copy-Item "$binDir\whisper-cli.exe" $outDir -Force
+          if (Test-Path "$binDir\whisper-server.exe") { Copy-Item "$binDir\whisper-server.exe" $outDir -Force }
+          Copy-Item "$binDir\*.dll" $outDir -Force
+          Copy-Item "whisper.cpp\LICENSE" $outDir -Force
+          $zipName = "whisper-vulkan-$wtag-win64.zip"
+          Compress-Archive -Path "$outDir\*" -DestinationPath $zipName -CompressionLevel Optimal
+          $hash = (Get-FileHash $zipName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $size = (Get-Item $zipName).Length
+          Write-Host "ZIP=$zipName SIZE=$size SHA256=$hash"
+
+      - name: Unggah ke GitHub Release (tanpa mengubah Latest MPlay)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.release_tag }}
+          name: "Whisper.cpp Vulkan Sidecar (${{ steps.ver.outputs.whisper_tag }})"
+          make_latest: "false"
+          body: |
+            Sidecar runtime `whisper.cpp` (`${{ steps.ver.outputs.whisper_tag }}`) untuk Windows x64 dengan akselerasi GPU **Vulkan** (`ggml-vulkan.dll`) dan dukungan penuh seluruh varian CPU x64 (`-DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON`).
+          files: whisper-vulkan-${{ steps.ver.outputs.whisper_tag }}-win64.zip

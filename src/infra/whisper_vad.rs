@@ -80,8 +80,8 @@ pub fn is_pcm_wav_silent(wav_path: &Path) -> bool {
             break;
         }
         let pairs = n / 2;
-        for chunk in buf[..pairs * 2].chunks_exact(2) {
-            let s = i32::from(i16::from_le_bytes([chunk[0], chunk[1]]));
+        for chunk in buf[..pairs * 2].as_chunks::<2>().0 {
+            let s = i32::from(i16::from_le_bytes(*chunk));
             let abs = s.abs();
             if abs > max_abs {
                 max_abs = abs;

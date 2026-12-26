@@ -1,5 +1,6 @@
 //! Lapisan domain murni: aturan bisnis tanpa ketergantungan pada `app`, `infra`, atau Slint.
 
+pub mod app_update;
 pub mod audio;
 // Modul domain konversi disiapkan di Plan 13 dan dipakai penuh oleh Plan 14–15.
 #[allow(dead_code)]

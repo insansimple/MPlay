@@ -16,12 +16,13 @@ use std::{
 use reqwest::{blocking::Client, header::RANGE};
 
 use crate::domain::runtime_setup::{
-    EngineInstallStatus, EngineKind, EnginePackageSpec, EngineSetupError, expected_manual_filename,
-    spec_for_kind,
+    EngineInstallStatus, EngineKind, EnginePackageSpec, EngineSetupError, WhisperAcceleration,
+    classify_gpu_for_whisper, expected_manual_filename, spec_for_kind_and_gpu,
 };
 
 use super::{
     ffmpeg::{self, locate_ffmpeg_paths},
+    hardware_probe::detect_hardware_profile,
     model_manager,
     mpv::{self, locate_libmpv_dll},
     whisper::{self, locate_whisper_cli},
@@ -56,7 +57,18 @@ pub fn detect_engine_status(
             Err(_) => EngineInstallStatus::Missing,
         },
         EngineKind::WhisperCli => match locate_whisper_cli() {
-            Some(p) => EngineInstallStatus::Available(p.display().to_string()),
+            Some(p) => {
+                let hw = detect_hardware_profile(p.parent());
+                if hw.sidecar_gpu_backend.is_none()
+                    && classify_gpu_for_whisper(hw.gpu_name.as_deref())
+                        == WhisperAcceleration::Vulkan
+                {
+                    let gpu = hw.gpu_name.unwrap_or_else(|| "GPU Vulkan".into());
+                    EngineInstallStatus::NeedsGpuUpgrade(gpu)
+                } else {
+                    EngineInstallStatus::Available(p.display().to_string())
+                }
+            }
             None => EngineInstallStatus::Missing,
         },
         EngineKind::YtDlp => match locate_ytdlp_binary() {
@@ -77,7 +89,12 @@ pub fn download_and_install_engine(
     if !cfg!(windows) {
         return Err(EngineSetupError::UnsupportedPlatform);
     }
-    let spec = spec_for_kind(kind);
+    let gpu_name = if kind == EngineKind::WhisperCli {
+        detect_hardware_profile(None).gpu_name
+    } else {
+        None
+    };
+    let spec = spec_for_kind_and_gpu(kind, gpu_name.as_deref());
     let target_dir = bin_dir.join(kind.subdir_name());
     fs::create_dir_all(&target_dir).map_err(|e| EngineSetupError::Io(e.to_string()))?;
 
@@ -173,13 +190,26 @@ fn copy_companion_files(
             Ok(())
         }
         EngineKind::WhisperCli => {
+            let server_name = if cfg!(windows) {
+                "whisper-server.exe"
+            } else {
+                "whisper-server"
+            };
             let entries = fs::read_dir(src_dir).map_err(|e| EngineSetupError::Io(e.to_string()))?;
             for entry in entries.filter_map(Result::ok) {
                 let p = entry.path();
-                if p.is_file()
-                    && p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-                        e.eq_ignore_ascii_case("dll") || e.eq_ignore_ascii_case("so")
-                    })
+                if !p.is_file() {
+                    continue;
+                }
+                let is_lib = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("dll") || e.eq_ignore_ascii_case("so"));
+                let is_server = p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.eq_ignore_ascii_case(server_name));
+                if (is_lib || is_server)
                     && let Some(name) = p.file_name()
                 {
                     fs::copy(&p, target_dir.join(name))
@@ -325,7 +355,9 @@ fn collect_single_file(
 }
 
 fn collect_whisper_files(root: &Path, dest_dir: &Path) -> Result<PathBuf, EngineSetupError> {
+    clear_stale_whisper_files(dest_dir);
     let cli = collect_single_file(root, dest_dir, "whisper-cli.exe")?;
+    let _ = collect_single_file(root, dest_dir, "whisper-server.exe");
     let dlls = find_file_recursive(root, |p| {
         p.extension()
             .and_then(|e| e.to_str())
@@ -337,6 +369,25 @@ fn collect_whisper_files(root: &Path, dest_dir: &Path) -> Result<PathBuf, Engine
         }
     }
     Ok(cli)
+}
+
+fn clear_stale_whisper_files(dest_dir: &Path) {
+    let Ok(entries) = fs::read_dir(dest_dir) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let p = entry.path();
+        if !p.is_file() {
+            continue;
+        }
+        let is_old_bin = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("dll") || e.eq_ignore_ascii_case("exe"));
+        if is_old_bin {
+            let _ = fs::remove_file(p);
+        }
+    }
 }
 
 fn find_file_recursive<F: FnMut(&Path) -> bool + Copy>(dir: &Path, mut pred: F) -> Vec<PathBuf> {
@@ -397,5 +448,29 @@ mod tests {
         assert!(is_archive_file("ffmpeg-9.1-essentials_build.zip"));
         assert!(is_archive_file("mpv-dev.7z"));
         assert!(!is_archive_file("yt-dlp.exe"));
+    }
+
+    #[test]
+    fn manual_import_copies_whisper_dlls_and_server() {
+        let tmp = std::env::temp_dir().join(format!("mplay_wh_imp_{}", std::process::id()));
+        let src = tmp.join("src");
+        let bin = tmp.join("bin");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&src).unwrap();
+        let cli_name = expected_manual_filename(EngineKind::WhisperCli);
+        let srv_name = if cfg!(windows) {
+            "whisper-server.exe"
+        } else {
+            "whisper-server"
+        };
+        fs::write(src.join(cli_name), b"cli").unwrap();
+        fs::write(src.join(srv_name), b"srv").unwrap();
+        fs::write(src.join("ggml-vulkan.dll"), b"vk").unwrap();
+
+        let dest = import_local_engine(EngineKind::WhisperCli, &src.join(cli_name), &bin).unwrap();
+        assert!(dest.is_file());
+        assert!(bin.join("whisper").join(srv_name).is_file());
+        assert!(bin.join("whisper").join("ggml-vulkan.dll").is_file());
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

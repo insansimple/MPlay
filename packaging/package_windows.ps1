@@ -53,7 +53,7 @@ try {
         }
         $whisperSrc = Join-Path $Root "vendor\whisper\Release"
         if (Test-Path $whisperSrc) {
-            Get-ChildItem $whisperSrc -Include "whisper-cli.exe","*.dll" -Recurse | ForEach-Object {
+            Get-ChildItem $whisperSrc -Include "whisper-cli.exe","whisper-server.exe","*.dll" -Recurse | ForEach-Object {
                 Copy-Item $_.FullName (Join-Path $VendorDst "whisper\Release\") -Force
             }
         }

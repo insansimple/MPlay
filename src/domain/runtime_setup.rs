@@ -56,9 +56,16 @@ pub struct EnginePackageSpec {
     pub approx_size_bytes: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WhisperAcceleration {
+    Cpu,
+    Vulkan,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EngineInstallStatus {
     Available(String),
+    NeedsGpuUpgrade(String),
     Missing,
     Downloading { downloaded: u64, total: u64 },
     Verifying,
@@ -109,7 +116,7 @@ const SPECS: &[EnginePackageSpec] = &[
     },
     EnginePackageSpec {
         kind: EngineKind::WhisperCli,
-        display_name: "Whisper Engine (CLI + DLL)",
+        display_name: "Whisper Engine (CPU)",
         role_summary: "Engine transkripsi suara lokal untuk Subtitle Studio (tanpa bundel file model).",
         license_label: "MIT + SDL2 Zlib",
         archive_name: "whisper-bin-x64.zip",
@@ -129,17 +136,54 @@ const SPECS: &[EnginePackageSpec] = &[
     },
 ];
 
+const WHISPER_VULKAN_SPEC: EnginePackageSpec = EnginePackageSpec {
+    kind: EngineKind::WhisperCli,
+    display_name: "Whisper Engine (GPU Vulkan)",
+    role_summary: "Engine transkripsi lokal dengan akselerasi GPU Vulkan (AMD/NVIDIA/Intel) untuk Subtitle Studio.",
+    license_label: "MIT (whisper.cpp b5907 Vulkan)",
+    archive_name: "whisper-vulkan-b5907-win64.zip",
+    download_url: "https://github.com/insansimple/MPlay/releases/download/whisper-vulkan-b5907/whisper-vulkan-b5907-win64.zip",
+    sha256: "6ede3fe7a051bc8e95c43590e18da9b31b8ebca2360da44bad5b7f9677be5bc6",
+    approx_size_bytes: 17_463_367,
+};
+
 #[must_use]
 pub fn all_engine_specs() -> &'static [EnginePackageSpec] {
     SPECS
 }
 
+/// Menentukan apakah GPU host mendukung akselerasi Vulkan (AMD, NVIDIA, Intel) atau jatuh ke CPU.
 #[must_use]
-pub fn spec_for_kind(kind: EngineKind) -> &'static EnginePackageSpec {
+pub fn classify_gpu_for_whisper(gpu_name: Option<&str>) -> WhisperAcceleration {
+    let Some(raw) = gpu_name.map(str::trim).filter(|s| !s.is_empty()) else {
+        return WhisperAcceleration::Cpu;
+    };
+    let lower = raw.to_ascii_lowercase();
+    let is_virtual = lower.contains("microsoft basic")
+        || lower.contains("virtual")
+        || lower.contains("parsec")
+        || lower.contains("idd")
+        || lower.contains("remote")
+        || lower.contains("vnc")
+        || lower.contains("rdp");
+    if is_virtual {
+        return WhisperAcceleration::Cpu;
+    }
+    WhisperAcceleration::Vulkan
+}
+
+#[must_use]
+pub fn spec_for_kind_and_gpu(
+    kind: EngineKind,
+    gpu_name: Option<&str>,
+) -> &'static EnginePackageSpec {
     match kind {
         EngineKind::LibMpv => &SPECS[0],
         EngineKind::Ffmpeg => &SPECS[1],
-        EngineKind::WhisperCli => &SPECS[2],
+        EngineKind::WhisperCli => match classify_gpu_for_whisper(gpu_name) {
+            WhisperAcceleration::Vulkan => &WHISPER_VULKAN_SPEC,
+            WhisperAcceleration::Cpu => &SPECS[2],
+        },
         EngineKind::YtDlp => &SPECS[3],
     }
 }
@@ -199,6 +243,31 @@ mod tests {
             assert!(spec.download_url.starts_with("https://"));
         }
         assert_eq!(EngineKind::from_id("unknown"), None);
+        assert_eq!(
+            classify_gpu_for_whisper(Some("AMD Radeon RX 6800 XT")),
+            WhisperAcceleration::Vulkan
+        );
+        assert_eq!(
+            classify_gpu_for_whisper(Some("NVIDIA GeForce RTX 4060")),
+            WhisperAcceleration::Vulkan
+        );
+        assert_eq!(
+            classify_gpu_for_whisper(Some("Intel(R) Arc(TM) A770 Graphics")),
+            WhisperAcceleration::Vulkan
+        );
+        assert_eq!(
+            classify_gpu_for_whisper(Some("Microsoft Basic Display Adapter")),
+            WhisperAcceleration::Cpu
+        );
+        assert_eq!(classify_gpu_for_whisper(None), WhisperAcceleration::Cpu);
+        assert_eq!(
+            spec_for_kind_and_gpu(EngineKind::WhisperCli, Some("AMD Radeon RX 6800 XT")).sha256,
+            WHISPER_VULKAN_SPEC.sha256
+        );
+        assert_eq!(
+            spec_for_kind_and_gpu(EngineKind::WhisperCli, None).sha256,
+            SPECS[2].sha256
+        );
     }
 
     #[test]

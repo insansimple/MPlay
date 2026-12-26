@@ -116,7 +116,7 @@ fn probe_windows_cim(logical_threads: u16) -> Option<HostHardwareSnapshot> {
     let script = concat!(
         "$c=(Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfCores -Sum).Sum;",
         "$o=Get-CimInstance Win32_OperatingSystem;",
-        "$g=(Get-CimInstance Win32_VideoController | Select-Object -First 1 -ExpandProperty Name);",
+        "$g=(Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }) -join ';';",
         "Write-Output \"$c|$([math]::Round($o.FreePhysicalMemory/1024))|$([math]::Round($o.TotalVisibleMemorySize/1024))|$g\""
     );
     let mut cmd = Command::new("powershell.exe");
@@ -143,11 +143,7 @@ fn parse_windows_probe_line(line: &str, logical_threads: u16) -> Option<HostHard
         .unwrap_or_else(|| (logical_threads / 2).max(1));
     let avail = parts.next()?.trim().parse::<u64>().unwrap_or(0);
     let total = parts.next()?.trim().parse::<u64>().unwrap_or(0);
-    let gpu = parts
-        .next()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string);
+    let gpu = parts.next().and_then(pick_primary_gpu_name);
 
     Some(HostHardwareSnapshot {
         physical_cores: cores,
@@ -156,6 +152,49 @@ fn parse_windows_probe_line(line: &str, logical_threads: u16) -> Option<HostHard
         total_ram_mb: total,
         gpu_name: gpu,
     })
+}
+
+/// Memilih nama GPU utama (memprioritaskan GPU diskrit AMD/NVIDIA/Intel Arc dibanding adapter virtual/iGPU).
+fn pick_primary_gpu_name(raw: &str) -> Option<String> {
+    let candidates: Vec<&str> = raw
+        .split(';')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if candidates.is_empty() {
+        return None;
+    }
+    candidates
+        .iter()
+        .copied()
+        .max_by_key(|name| gpu_priority_score(name))
+        .map(str::to_string)
+}
+
+fn gpu_priority_score(name: &str) -> i32 {
+    let lower = name.to_ascii_lowercase();
+    if lower.contains("microsoft basic")
+        || lower.contains("virtual")
+        || lower.contains("parsec")
+        || lower.contains("idd")
+        || lower.contains("remote")
+    {
+        return 0;
+    }
+    if lower.contains("rx ")
+        || lower.contains("rtx")
+        || lower.contains("gtx")
+        || lower.contains("geforce")
+        || lower.contains("quadro")
+        || lower.contains("firepro")
+        || lower.contains("arc ")
+    {
+        return 30;
+    }
+    if lower.contains("radeon") || lower.contains("nvidia") {
+        return 20;
+    }
+    10
 }
 
 #[cfg(target_os = "linux")]
@@ -191,6 +230,17 @@ mod tests {
         assert_eq!(snap.available_ram_mb, 14_034);
         assert_eq!(snap.total_ram_mb, 24_426);
         assert_eq!(snap.gpu_name.as_deref(), Some("Intel(R) UHD Graphics 620"));
+    }
+
+    #[test]
+    fn prefers_discrete_gpu_over_virtual_and_integrated_adapters() {
+        let multi =
+            "Microsoft Basic Display Adapter;Intel(R) UHD Graphics 770;AMD Radeon RX 6800 XT";
+        assert_eq!(
+            pick_primary_gpu_name(multi).as_deref(),
+            Some("AMD Radeon RX 6800 XT")
+        );
+        assert_eq!(pick_primary_gpu_name(" ; "), None);
     }
 
     #[test]

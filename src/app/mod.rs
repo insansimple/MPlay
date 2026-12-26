@@ -1,5 +1,6 @@
 //! Lapisan aplikasi: penghubung callback UI Slint ke logika `domain` dan layanan `infra`.
 
+mod app_update_view;
 mod audio_eq;
 mod audio_playlist;
 mod audio_view;
@@ -55,11 +56,11 @@ use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, Timer};
 
 use crate::{
     app::{
-        audio_view::AudioUiState, convert_view::ConvertUiState, document_view::DocumentUiState,
-        engine_setup_view::EngineSetupUiState, image_view::ImageUiState,
-        library_view::LibraryUiState, markdown_view::MarkdownUiState, playback::PlaybackController,
-        settings_view::SettingsUiState, stream_view::StreamUiState, subtitle_view::SubtitleUiState,
-        video_view::VideoUiState, youtube_ui::YoutubeUiState,
+        app_update_view::AppUpdateUiState, audio_view::AudioUiState, convert_view::ConvertUiState,
+        document_view::DocumentUiState, engine_setup_view::EngineSetupUiState,
+        image_view::ImageUiState, library_view::LibraryUiState, markdown_view::MarkdownUiState,
+        playback::PlaybackController, settings_view::SettingsUiState, stream_view::StreamUiState,
+        subtitle_view::SubtitleUiState, video_view::VideoUiState, youtube_ui::YoutubeUiState,
     },
     domain::{
         media_kind::MediaKind,
@@ -88,6 +89,7 @@ pub struct AppState {
     pub engine_setup_ui: Rc<RefCell<EngineSetupUiState>>,
     pub library_ui: Rc<RefCell<LibraryUiState>>,
     pub settings_ui: Rc<RefCell<SettingsUiState>>,
+    pub app_update_ui: Rc<RefCell<AppUpdateUiState>>,
     pub stream_ui: Rc<RefCell<StreamUiState>>,
     pub convert_ui: Rc<RefCell<ConvertUiState>>,
     pub subtitle_ui: Rc<RefCell<SubtitleUiState>>,
@@ -143,6 +145,7 @@ pub fn wire(
     let engine_setup_ui = Rc::new(RefCell::new(EngineSetupUiState::default()));
     let library_ui = Rc::new(RefCell::new(LibraryUiState::default()));
     let settings_ui = Rc::new(RefCell::new(SettingsUiState::default()));
+    let app_update_ui = Rc::new(RefCell::new(AppUpdateUiState::default()));
     let stream_ui = Rc::new(RefCell::new(StreamUiState::default()));
     let convert_ui = Rc::new(RefCell::new(ConvertUiState::default()));
     if let Some(out) = settings.convert_output_dir.as_deref() {
@@ -167,6 +170,7 @@ pub fn wire(
         engine_setup_ui: Rc::clone(&engine_setup_ui),
         library_ui: Rc::clone(&library_ui),
         settings_ui: Rc::clone(&settings_ui),
+        app_update_ui: Rc::clone(&app_update_ui),
         stream_ui: Rc::clone(&stream_ui),
         convert_ui: Rc::clone(&convert_ui),
         subtitle_ui: Rc::clone(&subtitle_ui),

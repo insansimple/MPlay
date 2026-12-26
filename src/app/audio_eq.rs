@@ -163,8 +163,8 @@ fn push_eq_filter_now(
 }
 
 fn sync_eq_model(model: &Rc<VecModel<EqBandUi>>, eq: &EqualizerState) {
-    for i in 0..EQ_BAND_COUNT {
-        update_eq_row(model, i, eq.bands[i]);
+    for (i, &band) in eq.bands.iter().enumerate().take(EQ_BAND_COUNT) {
+        update_eq_row(model, i, band);
     }
 }
 

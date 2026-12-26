@@ -1,5 +1,6 @@
 //! Lapisan infrastruktur: implementasi berkas, database, jaringan, sidecar, dan FFI.
 
+pub mod app_updater;
 // Modul ekstraksi audio, model manager, dan whisper disiapkan di Plan 17 untuk UI Plan 18.
 #[allow(dead_code)]
 pub mod audio_extract;

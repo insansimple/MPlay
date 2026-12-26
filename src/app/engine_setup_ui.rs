@@ -7,6 +7,7 @@ use slint::VecModel;
 use crate::{
     domain::runtime_setup::{
         EngineInstallStatus, EnginePackageSpec, all_engine_specs, progress_ratio,
+        spec_for_kind_and_gpu,
     },
     ui::{EngineRow, MainWindow, StatusTone},
 };
@@ -16,12 +17,14 @@ use super::{AppState, settings_view};
 pub(super) fn sync_engine_rows_to_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let st = state.borrow();
     let es = st.engine_setup_ui.borrow();
+    let gpu_name = es.gpu_name.as_deref();
     let mut missing = 0usize;
     let mut busy_any = false;
 
     let rows: Vec<EngineRow> = all_engine_specs()
         .iter()
-        .map(|spec| {
+        .map(|base| {
+            let spec = spec_for_kind_and_gpu(base.kind, gpu_name);
             let status = es
                 .statuses
                 .get(&spec.kind)
@@ -114,6 +117,14 @@ fn describe_engine_status(
 ) -> StatusUi {
     match status {
         EngineInstallStatus::Available(_) => StatusUi::ready(),
+        EngineInstallStatus::NeedsGpuUpgrade(gpu) => {
+            *missing += 1;
+            StatusUi::missing_or_err(
+                format!("Hanya CPU (unduh Vulkan untuk {gpu})"),
+                StatusTone::Warn,
+                false,
+            )
+        }
         EngineInstallStatus::Missing => {
             *missing += 1;
             StatusUi::missing_or_err("Belum ada".into(), StatusTone::Warn, false)

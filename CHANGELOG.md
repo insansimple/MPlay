@@ -2,6 +2,17 @@
 
 Seluruh perubahan penting pada **MPlay** dicatat pada berkas ini.
 
+## [1.2.2] - 2026-12-26
+
+### Ditambahkan
+- **Deteksi & Unduh Otomatis Sidecar Whisper Vulkan (`AMD / NVIDIA / Intel`):** dialog **`Unduh / Kelola Engine`** otomatis mendeteksi GPU host (memprioritaskan GPU diskrit di atas adapter virtual/iGPU), mengunduh paket `whisper-vulkan-b5907-win64.zip` (`ggml-vulkan.dll`, `whisper-cli.exe`, `whisper-server.exe`, seluruh varian CPU x64) yang dikompilasi dari `ggml-org/whisper.cpp` `b5907` untuk GPU fisik atau paket CPU-only jika tanpa GPU, mendeteksi instalasi CPU-only yang perlu upgrade ke Vulkan, membersihkan DLL lama saat ekstrak, serta langsung memperbarui banner hardware `Subtitle Studio`.
+- **Fitur Update Aplikasi MPlay Otomatis:** bagian **`Tentang & Diagnostik`** di tab `Pengaturan` kini memeriksa rilis terbaru GitHub (`Periksa Update`), mengunduh installer Windows x64 dengan progres dan verifikasi SHA-256 (`Unduh Update`), serta meluncurkan installer dengan **`Pasang & Mulai Ulang`**.
+
+## [1.2.1] - 2026-12-26
+
+### Ditambahkan
+- **Transkripsi Paralel `whisper-server` + Silero VAD + Progres per-Tab:** dukungan worker pool `whisper-server.exe`, deteksi segmen hening PCM WAV + VAD, indikator progres terpisah per tab, serta editor segmen multi-baris di `Subtitle Studio`.
+
 ## [1.2.0] - 2026-12-25
 
 ### Ditambahkan
