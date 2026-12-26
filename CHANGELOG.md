@@ -2,6 +2,13 @@
 
 Seluruh perubahan penting pada **MPlay** dicatat pada berkas ini.
 
+## [1.2.3] - 2026-12-26
+
+### Ditambahkan
+- **Mode `Terjemahkan ke ID` Lokal di `Subtitle Studio`:** terjemahan otomatis ke Bahasa Indonesia 100% offline memakai engine `llama-server.exe` (`ggml-org/llama.cpp` `b13718` Vulkan/CPU otomatis sesuai GPU) dan model `Qwen2.5-3B-Instruct-abliterated` (`Q4_K_M`, ~1,8 GB) di dialog **`Kelola model`** (plus impor `.gguf` lokal).
+- **4 Pilihan Gaya Terjemahan (`Gaya`):** `Kasual (aku/kamu)`, `Santai (gue/lo)`, `Formal (saya/Anda)`, dan `Apa adanya (18+)` dengan eksekusi bergantian (Whisper selesai dan melepaskan VRAM sebelum `llama-server` dimuat) serta pratinjau live per batch.
+- **Diagnostik `Engine Terjemahan`:** status kesiapan GPU/CPU `llama-server.exe` ditampilkan di tab `Pengaturan` → **`Tentang & Diagnostik`**.
+
 ## [1.2.2] - 2026-12-26
 
 ### Ditambahkan
