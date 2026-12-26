@@ -19,7 +19,7 @@ use crate::{
         EngineInstallStatus, EngineKind, all_engine_specs, expected_manual_filename,
         missing_engines_count, progress_ratio,
     },
-    infra::engine_installer,
+    infra::{engine_installer, hardware_probe::detect_hardware_profile},
     ui::{MainWindow, StatusTone},
 };
 
@@ -28,6 +28,7 @@ use super::{AppState, engine_setup_ui::sync_engine_rows_to_ui, settings_view, sh
 pub enum EngineUiEvent {
     ProbeCompleted {
         statuses: Vec<(EngineKind, EngineInstallStatus)>,
+        gpu_name: Option<String>,
         auto_prompt: bool,
     },
     StageUpdated {
@@ -42,6 +43,7 @@ pub enum EngineUiEvent {
 
 pub struct EngineSetupUiState {
     pub(super) statuses: HashMap<EngineKind, EngineInstallStatus>,
+    pub(super) gpu_name: Option<String>,
     cancels: HashMap<EngineKind, Arc<AtomicBool>>,
     pending_events: Arc<Mutex<Vec<EngineUiEvent>>>,
     picking_manual: bool,
@@ -56,6 +58,7 @@ impl Default for EngineSetupUiState {
         }
         Self {
             statuses,
+            gpu_name: None,
             cancels: HashMap::new(),
             pending_events: Arc::new(Mutex::new(Vec::new())),
             picking_manual: false,
@@ -133,10 +136,12 @@ fn apply_engine_event(
     match ev {
         EngineUiEvent::ProbeCompleted {
             statuses,
+            gpu_name,
             auto_prompt,
         } => {
             let st = state.borrow();
             let mut es = st.engine_setup_ui.borrow_mut();
+            es.gpu_name = gpu_name;
             for (k, st_val) in statuses {
                 es.statuses.insert(k, st_val);
             }
@@ -228,8 +233,11 @@ fn handle_engine_action(win: &MainWindow, state: &Rc<RefCell<AppState>>, act: &s
                     .filter(|k| {
                         matches!(
                             es.statuses.get(k),
-                            Some(EngineInstallStatus::Missing | EngineInstallStatus::Failed(_))
-                                | None
+                            Some(
+                                EngineInstallStatus::Missing
+                                    | EngineInstallStatus::Failed(_)
+                                    | EngineInstallStatus::NeedsGpuUpgrade(_)
+                            ) | None
                         )
                     })
                     .collect()
@@ -272,6 +280,7 @@ fn probe_engines_async(state: &Rc<RefCell<AppState>>, auto_prompt: bool) {
         (ff, slot)
     };
     thread::spawn(move || {
+        let gpu_name = detect_hardware_profile(None).gpu_name;
         let statuses: Vec<(EngineKind, EngineInstallStatus)> = all_engine_specs()
             .iter()
             .map(|s| {
@@ -284,6 +293,7 @@ fn probe_engines_async(state: &Rc<RefCell<AppState>>, auto_prompt: bool) {
         if let Ok(mut g) = slot.lock() {
             g.push(EngineUiEvent::ProbeCompleted {
                 statuses,
+                gpu_name,
                 auto_prompt,
             });
         }
