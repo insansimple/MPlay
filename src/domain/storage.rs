@@ -83,6 +83,12 @@ impl WindowGeometry {
     }
 }
 
+pub const DEFAULT_SUBTITLE_SEGMENT_SECS: u64 = 90;
+
+fn default_subtitle_segment_secs() -> u64 {
+    DEFAULT_SUBTITLE_SEGMENT_SECS
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
@@ -96,6 +102,8 @@ pub struct AppSettings {
     pub ffmpeg_dir: Option<String>,
     pub default_hwdec: Option<String>,
     pub worker_threads: u16,
+    #[serde(default = "default_subtitle_segment_secs")]
+    pub subtitle_segment_secs: u64,
     pub ui_language: String,
     pub pip_enabled: bool,
 }
@@ -113,6 +121,7 @@ impl Default for AppSettings {
             ffmpeg_dir: None,
             default_hwdec: Some("auto-safe".into()),
             worker_threads: 0,
+            subtitle_segment_secs: DEFAULT_SUBTITLE_SEGMENT_SECS,
             ui_language: "id".into(),
             pip_enabled: true,
         }

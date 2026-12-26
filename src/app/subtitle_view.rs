@@ -9,6 +9,7 @@ use crate::{
         playback::{PlaybackCommand, PlaybackEngine, TrackKind, format_time_hms},
         subtitle::{
             ComputeBackend, SubtitleFormat, TranslationStyle,
+            planner::{apply_segment_override, parse_segment_secs},
             timeline::{effective_timeline_duration_ms, ms_to_px},
         },
     },
@@ -44,8 +45,10 @@ pub fn wire_subtitle_view(
         d.language_label = "Otomatis".into();
         d.task_label = "Transkrip asli".into();
         d.style_label = TranslationStyle::default().label().into();
+        let seg_secs = state.borrow().settings.subtitle_segment_secs;
         d.speed_label = "Cepat (VAD)".into();
         d.backend_label = "Otomatis".into();
+        d.segment_secs_text = seg_secs.to_string().into();
         d.format_label = "SRT".into();
         d.cc_enabled = true;
         d.selected_cue_index = -1;
@@ -56,7 +59,7 @@ pub fn wire_subtitle_view(
         d.bottom_tab = 0;
 
         let (summary, warning) =
-            resolve_plan_for_backend("Otomatis", state.borrow().settings.worker_threads);
+            resolve_plan_for_backend("Otomatis", state.borrow().settings.worker_threads, seg_secs);
         d.hardware_summary = summary.into();
         d.warning_text = warning.into();
 
@@ -75,23 +78,32 @@ pub fn wire_subtitle_view(
 
 pub fn refresh_hardware_status(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let mut d = win.get_auto_subtitle();
+    let seg_secs = parse_segment_secs(d.segment_secs_text.as_str());
     let (summary, warning) = resolve_plan_for_backend(
         d.backend_label.as_str(),
         state.borrow().settings.worker_threads,
+        seg_secs,
     );
     d.hardware_summary = summary.into();
     d.warning_text = warning.into();
     win.set_auto_subtitle(d);
 }
 
-fn resolve_plan_for_backend(backend_label: &str, worker_threads: u16) -> (String, String) {
+fn resolve_plan_for_backend(
+    backend_label: &str,
+    worker_threads: u16,
+    segment_secs: u64,
+) -> (String, String) {
     let req = match backend_label {
         "GPU saja" => ComputeBackend::Gpu,
         "CPU" => ComputeBackend::Cpu { threads: 0 },
         _ => ComputeBackend::Auto,
     };
     let mut eng = WhisperEngine::new();
-    let plan = eng.resolve_execution_plan(req, worker_threads, 150, 3_600);
+    let plan = apply_segment_override(
+        eng.resolve_execution_plan(req, worker_threads, 150, 3_600),
+        Some(segment_secs),
+    );
     let warning = eng.last_fallback_warning().unwrap_or("").to_string();
     (plan.device_summary, warning)
 }
@@ -154,11 +166,29 @@ fn apply_config_change(
         "style" => d.style_label = val,
         "speed" => d.speed_label = val,
         "backend" => {
-            let (summary, warning) =
-                resolve_plan_for_backend(val.as_str(), st.borrow().settings.worker_threads);
+            let seg_secs = parse_segment_secs(d.segment_secs_text.as_str());
+            let (summary, warning) = resolve_plan_for_backend(
+                val.as_str(),
+                st.borrow().settings.worker_threads,
+                seg_secs,
+            );
             d.hardware_summary = summary.into();
             d.warning_text = warning.into();
             d.backend_label = val;
+        }
+        "segment-secs" => {
+            let seg_secs = parse_segment_secs(val.as_str());
+            let worker_threads = {
+                let mut state = st.borrow_mut();
+                state.settings.subtitle_segment_secs = seg_secs;
+                state.persist_settings();
+                state.settings.worker_threads
+            };
+            let (summary, warning) =
+                resolve_plan_for_backend(d.backend_label.as_str(), worker_threads, seg_secs);
+            d.hardware_summary = summary.into();
+            d.warning_text = warning.into();
+            d.segment_secs_text = val;
         }
         "format" => {
             sref.borrow_mut().output_format = match val.as_str() {

@@ -2,8 +2,8 @@
 
 use super::{SubtitleCue, TranslationStyle};
 
-pub const DEFAULT_BATCH_ITEMS: usize = 10;
-pub const DEFAULT_BATCH_MAX_CHARS: usize = 1_200;
+pub const DEFAULT_BATCH_ITEMS: usize = 6;
+pub const DEFAULT_BATCH_MAX_CHARS: usize = 700;
 
 /// Memecah daftar segmen menjadi batch kontekstual dengan batas jumlah segmen & panjang karakter.
 #[must_use]
@@ -71,7 +71,7 @@ pub fn build_translation_prompts(
          1. Translate EVERY numbered line into natural Indonesian. NEVER output English, romaji, Japanese, or Korean text.\n\
          2. {style_rule}\n\
          3. Keep the exact `[index]` prefix on each line (for example `[0] ...`). Do not merge, split, or skip any index.\n\
-         4. Keep each line concise for subtitle reading.\n\
+         4. Keep each line concise for subtitle reading and never repeat words or phrases in a loop.\n\
          5. Output ONLY the translated numbered lines, with no commentary or markdown."
     );
 
@@ -134,6 +134,122 @@ pub fn parse_translated_batch(raw: &str, expected_count: usize) -> Vec<Option<St
     out
 }
 
+/// Menentukan apakah satu item hasil terjemahan perlu diulang (kosong, loop kata, atau masih teks sumber).
+#[must_use]
+pub fn needs_cue_retry(source: &str, candidate: Option<&str>) -> bool {
+    let Some(text) = candidate.map(str::trim).filter(|s| !s.is_empty()) else {
+        return true;
+    };
+    if has_word_repetition_loop(source, text) {
+        return true;
+    }
+    let src_words = normalized_words(source);
+    if src_words.len() >= 4 && normalized_words(text) == src_words {
+        return true;
+    }
+    false
+}
+
+/// Mendeteksi degenerasi pengulangan kata/frasa oleh LLM yang tidak berasal dari teks sumber.
+#[must_use]
+pub fn has_word_repetition_loop(source: &str, translated: &str) -> bool {
+    let src_words = normalized_words(source);
+    let out_words = normalized_words(translated);
+    if out_words.len() < 5 {
+        return false;
+    }
+    let src_run = max_consecutive_same_word(&src_words);
+    let out_run = max_consecutive_same_word(&out_words);
+    if out_run >= 4 && out_run > src_run + 1 {
+        return true;
+    }
+    let src_bigram_run = max_consecutive_same_bigram(&src_words);
+    let out_bigram_run = max_consecutive_same_bigram(&out_words);
+    if out_bigram_run >= 4 && out_bigram_run > src_bigram_run + 1 {
+        return true;
+    }
+    if out_words.len() >= 12 && src_words.len() >= 4 {
+        let mut unique = out_words.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        if unique.len() * 3 < out_words.len() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Pengaman terakhir jika setelah retry masih tersisa ekor pengulangan kata ekstrem (>= 4 kali beruntun).
+#[must_use]
+pub fn collapse_excessive_word_repeats(source: &str, translated: &str) -> String {
+    let src_run = max_consecutive_same_word(&normalized_words(source));
+    let allowed_run = src_run.max(2);
+    let mut kept: Vec<&str> = Vec::new();
+    let mut prev_norm = String::new();
+    let mut run = 0usize;
+
+    for raw in translated.split_whitespace() {
+        let norm = normalize_token(raw);
+        if !norm.is_empty() && norm == prev_norm {
+            run += 1;
+            if run > allowed_run {
+                continue;
+            }
+        } else {
+            prev_norm = norm;
+            run = 1;
+        }
+        kept.push(raw);
+    }
+    kept.join(" ")
+}
+
+fn normalized_words(text: &str) -> Vec<String> {
+    text.split_whitespace()
+        .map(normalize_token)
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+fn normalize_token(word: &str) -> String {
+    word.trim_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase()
+}
+
+fn max_consecutive_same_word(words: &[String]) -> usize {
+    let mut best = 0usize;
+    let mut cur = 0usize;
+    let mut prev = "";
+    for w in words {
+        if w == prev {
+            cur += 1;
+        } else {
+            prev = w.as_str();
+            cur = 1;
+        }
+        best = best.max(cur);
+    }
+    best
+}
+
+fn max_consecutive_same_bigram(words: &[String]) -> usize {
+    if words.len() < 4 {
+        return 0;
+    }
+    let mut best = 0usize;
+    for start in 0..words.len().saturating_sub(3) {
+        let (a, b) = (&words[start], &words[start + 1]);
+        let mut count = 1usize;
+        let mut pos = start + 2;
+        while pos + 1 < words.len() && &words[pos] == a && &words[pos + 1] == b {
+            count += 1;
+            pos += 2;
+        }
+        best = best.max(count);
+    }
+    best
+}
+
 fn strip_think_and_fences(raw: &str) -> String {
     let without_think = if let Some(start) = raw.find("<think>")
         && let Some(end) = raw[start..].find("</think>")
@@ -193,5 +309,31 @@ mod tests {
         assert!(sys_slang.contains("gue/lo"));
         assert!(sys_slang.contains("from English"));
         assert!(usr.contains("[0] What are you doing?"));
+    }
+
+    #[test]
+    fn detects_word_loops_while_preserving_natural_source_repeats() {
+        let src = "Normally I would have already done it by now, but it's";
+        let looped = "Biasanya sih, aku udah udah udah udah udah udah udah";
+        assert!(has_word_repetition_loop(src, looped));
+        assert!(needs_cue_retry(src, Some(looped)));
+
+        let collapsed = collapse_excessive_word_repeats(src, looped);
+        assert_eq!(collapsed, "Biasanya sih, aku udah udah");
+
+        let natural_src = "Yeah, yeah, yeah, yeah, yeah, just like that.";
+        let natural_out = "Ya, ya, ya, ya, ya, persis gitu.";
+        assert!(!has_word_repetition_loop(natural_src, natural_out));
+        assert!(!needs_cue_retry(natural_src, Some(natural_out)));
+    }
+
+    #[test]
+    fn flags_missing_or_untranslated_long_cues_for_retry() {
+        assert!(needs_cue_retry("Well, show me what you're doing.", None));
+        assert!(needs_cue_retry(
+            "Well, show me what you're doing.",
+            Some("Well, show me what you're doing.")
+        ));
+        assert!(!needs_cue_retry("Okay.", Some("Okay.")));
     }
 }

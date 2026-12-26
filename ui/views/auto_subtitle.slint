@@ -27,6 +27,7 @@ export struct AutoSubtitleData {
     style-label: string,
     speed-label: string,
     backend-label: string,
+    segment-secs-text: string,
     format-label: string,
     audio-track-label: string,
     running: bool,
@@ -155,6 +156,7 @@ export component AutoSubtitleView inherits Rectangle {
                 style-label: root.data.style-label;
                 speed-label: root.data.speed-label;
                 backend-label: root.data.backend-label;
+                segment-secs-text: root.data.segment-secs-text;
                 format-label: root.data.format-label;
                 audio-track-label: root.data.audio-track-label;
                 hardware-summary: root.data.hardware-summary;

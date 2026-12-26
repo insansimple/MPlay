@@ -19,18 +19,18 @@ use crate::{
                 TranscriptionRequest,
             },
             format::serialize,
-            planner::{ExecutionPlan, plan_execution},
+            planner::{ExecutionPlan, apply_segment_override, plan_execution},
         },
     },
     infra::{
         audio_extract::{
-            WAV_16K_MONO_BYTES_PER_SEC, extract_wav_16k_mono, split_wav_16k_mono_chunks,
+            WAV_16K_MONO_BYTES_PER_SEC, extract_wav_16k_mono, split_wav_16k_mono_chunks_smart,
         },
         hardware_probe::detect_hardware_profile,
         llama_translate::{TranslateOptions, translate_cues_to_indonesian},
         storage::{StorageWorker, subtitle_repo::NewSubtitleJob},
         whisper::locate_whisper_cli,
-        whisper_vad::{ensure_silero_vad, is_pcm_wav_silent, locate_silero_vad},
+        whisper_vad::{SpeechEnvelope, is_pcm_wav_silent},
     },
 };
 
@@ -48,6 +48,7 @@ pub struct SubtitlePipelineRequest {
     pub backend: ComputeBackend,
     pub decoding_mode: DecodingMode,
     pub user_threads: u16,
+    pub segment_secs: Option<u64>,
     pub execution_plan: Option<ExecutionPlan>,
     pub cancel: Arc<AtomicBool>,
 }
@@ -70,18 +71,11 @@ pub fn run_subtitle_pipeline_streaming(
     )
     .map_err(|e| e.to_string())?;
 
-    let models_dir = req
-        .model_path
-        .parent()
-        .unwrap_or_else(|| Path::new("models"));
-    let vad_model_path = if locate_silero_vad(models_dir).is_some() {
-        locate_silero_vad(models_dir)
-    } else if req.execution_plan.is_none() {
-        on_progress(0.14, "Menyiapkan filter suara VAD...");
-        ensure_silero_vad(models_dir, Arc::clone(&req.cancel))
-    } else {
-        None
-    };
+    on_progress(0.14, "Menganalisis amplop dialog & menyesuaikan volume...");
+    let envelope = SpeechEnvelope::from_wav(temp_wav.path());
+    if let Some(ref env) = envelope {
+        env.apply_gain_to_wav(temp_wav.path());
+    }
 
     on_progress(0.18, "Menyesuaikan perangkat keras & segmen...");
     let plan = req
@@ -90,12 +84,13 @@ pub fn run_subtitle_pipeline_streaming(
         .unwrap_or_else(|| resolve_dynamic_plan(req, temp_wav.path()));
     let needs_id_translate =
         req.task == SubtitleTask::TranslateToIndonesian && req.language.as_deref() != Some("id");
-    let mut raw_cues = transcribe_wav_in_chunks(
+    let mut raw_cues = transcribe_wav_with_envelope(
         req,
         engine,
         temp_wav.path(),
         &plan,
-        vad_model_path.as_deref(),
+        None,
+        envelope.as_ref(),
         &mut |p, stage| {
             let scaled = if needs_id_translate {
                 0.18 + ((p - 0.18).max(0.0) / 0.74) * 0.52
@@ -153,15 +148,17 @@ fn resolve_dynamic_plan(req: &SubtitlePipelineRequest, wav_path: &Path) -> Execu
         .unwrap_or(150);
     let cli_dir = locate_whisper_cli().and_then(|p| p.parent().map(Path::to_path_buf));
     let profile = detect_hardware_profile(cli_dir.as_deref());
-    plan_execution(
+    let plan = plan_execution(
         &profile,
         req.backend,
         req.user_threads,
         model_mb,
         audio_secs,
-    )
+    );
+    apply_segment_override(plan, req.segment_secs)
 }
 
+#[cfg(test)]
 fn transcribe_wav_in_chunks(
     req: &SubtitlePipelineRequest,
     engine: &dyn TranscriptionEngine,
@@ -171,7 +168,31 @@ fn transcribe_wav_in_chunks(
     on_progress: &mut dyn FnMut(f32, &str),
     on_partial_cues: &mut dyn FnMut(&[SubtitleCue]),
 ) -> Result<Vec<SubtitleCue>, String> {
-    let chunks = split_wav_16k_mono_chunks(wav_path, plan.chunk_secs).unwrap_or_default();
+    transcribe_wav_with_envelope(
+        req,
+        engine,
+        wav_path,
+        plan,
+        vad_model_path,
+        None,
+        on_progress,
+        on_partial_cues,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn transcribe_wav_with_envelope(
+    req: &SubtitlePipelineRequest,
+    engine: &dyn TranscriptionEngine,
+    wav_path: &Path,
+    plan: &ExecutionPlan,
+    vad_model_path: Option<&Path>,
+    envelope: Option<&SpeechEnvelope>,
+    on_progress: &mut dyn FnMut(f32, &str),
+    on_partial_cues: &mut dyn FnMut(&[SubtitleCue]),
+) -> Result<Vec<SubtitleCue>, String> {
+    let chunks =
+        split_wav_16k_mono_chunks_smart(wav_path, plan.chunk_secs, envelope).unwrap_or_default();
     if !chunks.is_empty() {
         return transcribe_parallel_chunks(
             req,
@@ -179,6 +200,7 @@ fn transcribe_wav_in_chunks(
             chunks,
             plan,
             vad_model_path,
+            envelope,
             on_progress,
             on_partial_cues,
         );
@@ -190,47 +212,33 @@ fn transcribe_wav_in_chunks(
     let stage = format!("Mentranskripsi ({})...", plan.device_summary);
     on_progress(0.25, &stage);
     let tx_req = build_tx_request(req, wav_path.to_path_buf(), plan, vad_model_path);
-    let raw = engine
+    let mut raw = engine
         .transcribe(&tx_req, &mut |p| {
             on_progress(0.25 + p.clamp(0.0, 1.0) * 0.65, &stage);
         })
         .map_err(|e| e.to_string())?;
+    if let Some(env) = envelope {
+        raw = env.trim_cues(raw);
+    }
     let partial = clean_cues(raw.clone(), DEFAULT_MAX_LINE_CHARS);
     on_partial_cues(&partial);
     Ok(raw)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn transcribe_parallel_chunks(
     req: &SubtitlePipelineRequest,
     engine: &dyn TranscriptionEngine,
     chunks: Vec<crate::infra::audio_extract::WavChunk>,
     plan: &ExecutionPlan,
     vad_model_path: Option<&Path>,
+    envelope: Option<&SpeechEnvelope>,
     on_progress: &mut dyn FnMut(f32, &str),
     on_partial_cues: &mut dyn FnMut(&[SubtitleCue]),
 ) -> Result<Vec<SubtitleCue>, String> {
     let total = chunks.len();
     let offsets: Vec<u64> = chunks.iter().map(|c| c.offset_ms).collect();
-    let batch_inputs: Vec<ChunkInput> = chunks
-        .iter()
-        .enumerate()
-        .map(|(index, c)| ChunkInput {
-            index,
-            wav_16k_path: c.file.path().to_path_buf(),
-            offset_ms: c.offset_ms,
-            duration_ms: c.duration_ms,
-        })
-        .collect();
-    let batch_req = BatchTranscriptionRequest {
-        chunks: batch_inputs,
-        model_path: req.model_path.clone(),
-        language: req.language.clone(),
-        task: req.task,
-        decoding_mode: req.decoding_mode,
-        vad_model_path: vad_model_path.map(Path::to_path_buf),
-        plan: plan.clone(),
-        cancel: Arc::clone(&req.cancel),
-    };
+    let batch_req = build_batch_request(req, &chunks, plan, vad_model_path);
 
     on_progress(
         0.20,
@@ -268,15 +276,13 @@ fn transcribe_parallel_chunks(
                         plan.device_summary
                     ),
                 );
-                let mut advanced = false;
-                while next_emit < slots.len()
-                    && let Some(cues) = slots[next_emit].take()
-                {
-                    append_shifted_cues(&mut accumulated, cues, offsets[next_emit]);
-                    next_emit += 1;
-                    advanced = true;
-                }
-                if advanced {
+                if flush_ready_slots(
+                    &mut slots,
+                    &offsets,
+                    &mut next_emit,
+                    &mut accumulated,
+                    envelope,
+                ) {
                     let partial = clean_cues(accumulated.clone(), DEFAULT_MAX_LINE_CHARS);
                     on_partial_cues(&partial);
                 }
@@ -285,6 +291,59 @@ fn transcribe_parallel_chunks(
         .map_err(|e| e.to_string())?;
     drop(chunks);
     Ok(accumulated)
+}
+
+fn build_batch_request(
+    req: &SubtitlePipelineRequest,
+    chunks: &[crate::infra::audio_extract::WavChunk],
+    plan: &ExecutionPlan,
+    vad_model_path: Option<&Path>,
+) -> BatchTranscriptionRequest {
+    let batch_inputs = chunks
+        .iter()
+        .enumerate()
+        .map(|(index, c)| ChunkInput {
+            index,
+            wav_16k_path: c.file.path().to_path_buf(),
+            offset_ms: c.offset_ms,
+            duration_ms: c.duration_ms,
+        })
+        .collect();
+    BatchTranscriptionRequest {
+        chunks: batch_inputs,
+        model_path: req.model_path.clone(),
+        language: req.language.clone(),
+        task: req.task,
+        decoding_mode: req.decoding_mode,
+        vad_model_path: vad_model_path.map(Path::to_path_buf),
+        plan: plan.clone(),
+        cancel: Arc::clone(&req.cancel),
+    }
+}
+
+fn flush_ready_slots(
+    slots: &mut [Option<Vec<SubtitleCue>>],
+    offsets: &[u64],
+    next_emit: &mut usize,
+    accumulated: &mut Vec<SubtitleCue>,
+    envelope: Option<&SpeechEnvelope>,
+) -> bool {
+    let mut advanced = false;
+    while *next_emit < slots.len()
+        && let Some(cues) = slots[*next_emit].take()
+    {
+        if let Some(env) = envelope {
+            let mut shifted_raw = Vec::new();
+            append_shifted_cues(&mut shifted_raw, cues, offsets[*next_emit]);
+            let trimmed = env.trim_cues(shifted_raw);
+            append_shifted_cues(accumulated, trimmed, 0);
+        } else {
+            append_shifted_cues(accumulated, cues, offsets[*next_emit]);
+        }
+        *next_emit += 1;
+        advanced = true;
+    }
+    advanced
 }
 
 fn build_tx_request(

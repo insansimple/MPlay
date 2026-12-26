@@ -2,6 +2,8 @@
 
 use super::ComputeBackend;
 
+pub const DEFAULT_SEGMENT_SECS: u64 = 90;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SidecarGpuBackend {
     Cuda,
@@ -56,6 +58,40 @@ pub struct ExecutionPlan {
     pub prefer_server: bool,
     pub device_summary: String,
     pub fallback_warning: Option<String>,
+}
+
+/// Mengurai input durasi segmen transkripsi dalam detik; kosong/tidak valid kembali ke 90 dtk.
+#[must_use]
+pub fn parse_segment_secs(raw: &str) -> u64 {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return DEFAULT_SEGMENT_SECS;
+    }
+    trimmed.parse::<u64>().unwrap_or(DEFAULT_SEGMENT_SECS)
+}
+
+/// Menimpa ukuran segmen pada rencana eksekusi agar mengikuti isian pengguna dan memperbarui ringkasan.
+#[must_use]
+pub fn apply_segment_override(mut plan: ExecutionPlan, segment_secs: Option<u64>) -> ExecutionPlan {
+    let Some(secs) = segment_secs else {
+        return plan;
+    };
+    plan.chunk_secs = secs;
+    let seg_label = if secs == 0 {
+        "segmen utuh".to_string()
+    } else {
+        format!("segmen {secs} dtk")
+    };
+    if let Some(prefix) = plan
+        .device_summary
+        .strip_suffix("segmen 90 dtk")
+        .or_else(|| plan.device_summary.strip_suffix("segmen 15 mnt"))
+    {
+        plan.device_summary = format!("{prefix}{seg_label}");
+    } else {
+        plan.device_summary = format!("{} · {seg_label}", plan.device_summary);
+    }
+    plan
 }
 
 /// Menghitung rencana eksekusi optimal secara dinamis dari profil perangkat keras host & sidecar.
@@ -282,5 +318,30 @@ mod tests {
         let plan = plan_execution(&p, ComputeBackend::Cpu { threads: 0 }, 0, 142, 6_120);
         assert_eq!(plan.chunk_secs, 900);
         assert!(!plan.prefer_server);
+    }
+
+    #[test]
+    fn parses_and_applies_dynamic_segment_duration() {
+        assert_eq!(parse_segment_secs(""), 90);
+        assert_eq!(parse_segment_secs("abc"), 90);
+        assert_eq!(parse_segment_secs("0"), 0);
+        assert_eq!(parse_segment_secs(" 240 "), 240);
+
+        let base = ExecutionPlan {
+            use_gpu: true,
+            workers: 1,
+            threads_per_worker: 6,
+            chunk_secs: 90,
+            prefer_server: true,
+            device_summary: "GPU Vulkan (RX 6800 XT) · segmen 90 dtk".into(),
+            fallback_warning: None,
+        };
+        let custom = apply_segment_override(base.clone(), Some(180));
+        assert_eq!(custom.chunk_secs, 180);
+        assert!(custom.device_summary.ends_with("segmen 180 dtk"));
+
+        let whole = apply_segment_override(base, Some(0));
+        assert_eq!(whole.chunk_secs, 0);
+        assert!(whole.device_summary.ends_with("segmen utuh"));
     }
 }

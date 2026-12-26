@@ -75,6 +75,8 @@ pub fn extract_wav_16k_mono(
     }
     args.extend([
         "-vn".into(),
+        "-af".into(),
+        "highpass=f=85,lowpass=f=7600".into(),
         "-ac".into(),
         "1".into(),
         "-ar".into(),
@@ -104,6 +106,16 @@ pub fn extract_wav_16k_mono(
 /// Memecah berkas WAV PCM 16 kHz mono menjadi potongan per `chunk_secs` (bila melebihi batas tersebut).
 /// Mengembalikan `Vec::new()` bila durasi WAV <= `chunk_secs` sehingga file sumber dapat langsung dipakai.
 pub fn split_wav_16k_mono_chunks(wav_path: &Path, chunk_secs: u64) -> io::Result<Vec<WavChunk>> {
+    split_wav_16k_mono_chunks_smart(wav_path, chunk_secs, None)
+}
+
+/// Memecah WAV PCM 16 kHz mono dengan memilih titik potong paling hening di dekat batas `chunk_secs`
+/// agar kalimat dialog tidak terpotong di tengah ucapan.
+pub fn split_wav_16k_mono_chunks_smart(
+    wav_path: &Path,
+    chunk_secs: u64,
+    envelope: Option<&super::whisper_vad::SpeechEnvelope>,
+) -> io::Result<Vec<WavChunk>> {
     if chunk_secs == 0 {
         return Ok(Vec::new());
     }
@@ -120,15 +132,18 @@ pub fn split_wav_16k_mono_chunks(wav_path: &Path, chunk_secs: u64) -> io::Result
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let temp_dir = std::env::temp_dir();
+    let total_ms = (data_len * 1_000) / WAV_16K_MONO_BYTES_PER_SEC;
+    let split_points_ms = compute_split_points_ms(total_ms, chunk_secs, envelope);
+
     let mut chunks = Vec::new();
     let mut copied = 0u64;
-    let mut idx = 0u64;
+    let mut prev_ms = 0u64;
 
-    while copied < data_len {
-        let remain = data_len - copied;
-        let slice_len = (remain.min(chunk_bytes)) & !1;
+    for (idx, end_ms) in split_points_ms.into_iter().enumerate() {
+        let target_end_bytes = ((end_ms * WAV_16K_MONO_BYTES_PER_SEC) / 1_000).min(data_len);
+        let slice_len = (target_end_bytes.saturating_sub(copied)) & !1;
         if slice_len == 0 {
-            break;
+            continue;
         }
         let path = temp_dir.join(format!("mplay_sub_chunk_{nonce}_{idx}.wav"));
         let guard = TempAudioFile { path: path.clone() };
@@ -141,13 +156,37 @@ pub fn split_wav_16k_mono_chunks(wav_path: &Path, chunk_secs: u64) -> io::Result
 
         chunks.push(WavChunk {
             file: guard,
-            offset_ms: idx.saturating_mul(chunk_secs).saturating_mul(1_000),
+            offset_ms: prev_ms,
             duration_ms: (slice_len * 1_000) / WAV_16K_MONO_BYTES_PER_SEC,
         });
         copied += slice_len;
-        idx += 1;
+        prev_ms = (copied * 1_000) / WAV_16K_MONO_BYTES_PER_SEC;
     }
     Ok(chunks)
+}
+
+fn compute_split_points_ms(
+    total_ms: u64,
+    chunk_secs: u64,
+    envelope: Option<&super::whisper_vad::SpeechEnvelope>,
+) -> Vec<u64> {
+    let step_ms = chunk_secs.saturating_mul(1_000);
+    let look_back_ms = (step_ms / 3).min(10_000);
+    let look_ahead_ms = (step_ms / 4).min(5_000);
+    let min_gap_ms = (step_ms / 2).min(15_000);
+    let mut points = Vec::new();
+    let mut cursor = 0u64;
+    while cursor + step_ms < total_ms {
+        let nominal = cursor + step_ms;
+        let split_ms = envelope
+            .and_then(|env| env.find_quiet_split_ms(nominal, look_back_ms, look_ahead_ms))
+            .filter(|&ms| ms > cursor + min_gap_ms && ms + look_ahead_ms.max(1_000) < total_ms)
+            .unwrap_or(nominal);
+        points.push(split_ms);
+        cursor = split_ms;
+    }
+    points.push(total_ms);
+    points
 }
 
 fn locate_wav_data_chunk<R: Read + Seek>(r: &mut R) -> io::Result<(u64, u64)> {

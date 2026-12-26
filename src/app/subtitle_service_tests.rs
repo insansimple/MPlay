@@ -106,6 +106,7 @@ fn pipeline_extracts_cleans_writes_srt_atomically() {
         backend: ComputeBackend::Auto,
         decoding_mode: DecodingMode::Fast,
         user_threads: 0,
+        segment_secs: None,
         execution_plan: Some(ExecutionPlan {
             use_gpu: false,
             workers: 1,
@@ -194,6 +195,7 @@ fn streaming_chunks_emit_partial_cues_with_two_minute_offsets() {
         backend: ComputeBackend::Cpu { threads: 2 },
         decoding_mode: DecodingMode::Fast,
         user_threads: 2,
+        segment_secs: None,
         execution_plan: Some(plan.clone()),
         cancel: Arc::new(AtomicBool::new(false)),
     };
@@ -288,6 +290,7 @@ fn out_of_order_parallel_chunks_assemble_monotonically() {
         backend: ComputeBackend::Auto,
         decoding_mode: DecodingMode::Fast,
         user_threads: 0,
+        segment_secs: None,
         execution_plan: Some(plan.clone()),
         cancel: Arc::new(AtomicBool::new(false)),
     };

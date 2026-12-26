@@ -25,7 +25,7 @@ use crate::domain::subtitle::{
     model_catalog::{TRANSLATOR_MODEL_ID, find_model, translator_catalog},
     translate::{
         DEFAULT_BATCH_ITEMS, DEFAULT_BATCH_MAX_CHARS, build_translation_prompts, chunk_cue_batches,
-        parse_translated_batch,
+        collapse_excessive_word_repeats, needs_cue_retry, parse_translated_batch,
     },
 };
 
@@ -121,7 +121,31 @@ struct ChatRequest {
     temperature: f32,
     top_p: f32,
     repeat_penalty: f32,
+    repeat_last_n: u32,
+    presence_penalty: f32,
+    frequency_penalty: f32,
+    dry_multiplier: f32,
     max_tokens: u32,
+}
+
+struct SamplingConfig {
+    temperature: f32,
+    repeat_penalty: f32,
+    dry_multiplier: f32,
+}
+
+impl SamplingConfig {
+    const NORMAL: Self = Self {
+        temperature: 0.2,
+        repeat_penalty: 1.12,
+        dry_multiplier: 0.75,
+    };
+
+    const RETRY: Self = Self {
+        temperature: 0.35,
+        repeat_penalty: 1.22,
+        dry_multiplier: 0.95,
+    };
 }
 
 #[derive(Serialize)]
@@ -173,7 +197,23 @@ impl LlamaServerGuard {
             .arg(model_path)
             .args(["--host", "127.0.0.1", "--port"])
             .arg(port.to_string())
-            .args(["-c", "4096", "-ngl", ngl, "-t"])
+            .args([
+                "-c",
+                "4096",
+                "-ngl",
+                ngl,
+                "--repeat-penalty",
+                "1.12",
+                "--repeat-last-n",
+                "128",
+                "--dry-multiplier",
+                "0.75",
+                "--dry-allowed-length",
+                "3",
+                "--dry-penalty-last-n",
+                "128",
+                "-t",
+            ])
             .arg(threads.clamp(2, 8).to_string())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -231,8 +271,11 @@ impl LlamaServerGuard {
         style: TranslationStyle,
         source_lang: Option<&str>,
         batch: &[(usize, String)],
+        sampling: SamplingConfig,
     ) -> Result<Vec<Option<String>>, String> {
         let (system, user) = build_translation_prompts(style, source_lang, batch);
+        let input_chars: usize = batch.iter().map(|(_, t)| t.chars().count()).sum();
+        let max_tokens = ((input_chars * 2 + batch.len() * 28 + 128) as u32).clamp(256, 1_024);
         let body = ChatRequest {
             model: "local",
             messages: vec![
@@ -245,10 +288,14 @@ impl LlamaServerGuard {
                     content: user,
                 },
             ],
-            temperature: 0.2,
+            temperature: sampling.temperature,
             top_p: 0.9,
-            repeat_penalty: 1.05,
-            max_tokens: 1_024,
+            repeat_penalty: sampling.repeat_penalty,
+            repeat_last_n: 128,
+            presence_penalty: 0.0,
+            frequency_penalty: 0.1,
+            dry_multiplier: sampling.dry_multiplier,
+            max_tokens,
         };
         let payload = serde_json::to_string(&body)
             .map_err(|e| format!("gagal menyerialisasi request terjemahan: {e}"))?;
@@ -320,18 +367,61 @@ pub fn translate_cues_to_indonesian(
         if cancel.load(Ordering::SeqCst) {
             return Err("terjemahan dibatalkan oleh pengguna".into());
         }
-        let outputs = server.translate_batch(opts.style, opts.source_lang, &batch)?;
-        for ((cue_idx, _), maybe_text) in batch.into_iter().zip(outputs) {
+        let outputs =
+            translate_batch_with_retry(&server, opts.style, opts.source_lang, &batch, cancel)?;
+        for ((cue_idx, src_text), maybe_text) in batch.into_iter().zip(outputs) {
             if let Some(id_text) = maybe_text.filter(|s| !s.trim().is_empty())
                 && let Some(slot) = translated.get_mut(cue_idx)
             {
-                slot.text = id_text;
+                let safe_text = collapse_excessive_word_repeats(&src_text, &id_text);
+                if !safe_text.is_empty() {
+                    slot.text = safe_text;
+                }
             }
         }
         on_progress(bi + 1, total, &translated);
     }
 
     Ok(translated)
+}
+
+fn translate_batch_with_retry(
+    server: &LlamaServerGuard,
+    style: TranslationStyle,
+    source_lang: Option<&str>,
+    batch: &[(usize, String)],
+    cancel: &AtomicBool,
+) -> Result<Vec<Option<String>>, String> {
+    let mut outputs = server.translate_batch(style, source_lang, batch, SamplingConfig::NORMAL)?;
+    if outputs.len() < batch.len() {
+        outputs.resize(batch.len(), None);
+    }
+    for (local_idx, (cue_idx, src_text)) in batch.iter().enumerate() {
+        if cancel.load(Ordering::SeqCst) {
+            return Err("terjemahan dibatalkan oleh pengguna".into());
+        }
+        if !needs_cue_retry(src_text, outputs[local_idx].as_deref()) {
+            continue;
+        }
+        let single = [(*cue_idx, src_text.clone())];
+        if let Ok(mut retried) =
+            server.translate_batch(style, source_lang, &single, SamplingConfig::RETRY)
+            && let Some(candidate) = retried.pop().flatten()
+            && !candidate.trim().is_empty()
+            && !needs_cue_retry(src_text, Some(&candidate))
+        {
+            outputs[local_idx] = Some(candidate);
+        } else if outputs[local_idx]
+            .as_deref()
+            .is_some_and(|t| needs_cue_retry(src_text, Some(t)))
+        {
+            // Jika retry tetap meloop, pangkas pengulangan agar berkas SRT tidak rusak.
+            outputs[local_idx] = outputs[local_idx]
+                .take()
+                .map(|t| collapse_excessive_word_repeats(src_text, &t));
+        }
+    }
+    Ok(outputs)
 }
 
 fn allocate_port() -> Result<u16, String> {

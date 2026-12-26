@@ -13,7 +13,9 @@ use crate::{
         convert::JobStatus,
         subtitle::{
             ComputeBackend, DecodingMode, SubtitleCue, SubtitleFormat, SubtitleTask,
-            TranslationStyle, model_catalog::find_model,
+            TranslationStyle,
+            model_catalog::find_model,
+            planner::{apply_segment_override, parse_segment_secs},
         },
     },
     infra::{
@@ -84,9 +86,12 @@ pub fn start_generation(
     };
 
     let user_threads = st.borrow().settings.worker_threads;
+    let segment_secs = parse_segment_secs(d.segment_secs_text.as_str());
     let mut engine = WhisperEngine::new();
-    let plan =
-        engine.resolve_execution_plan(req_backend, user_threads, u64::from(spec.approx_size_mb), 0);
+    let plan = apply_segment_override(
+        engine.resolve_execution_plan(req_backend, user_threads, u64::from(spec.approx_size_mb), 0),
+        Some(segment_secs),
+    );
     let warning = engine.last_fallback_warning().unwrap_or("").to_string();
 
     let format = sref.borrow().output_format;
@@ -133,6 +138,7 @@ pub fn start_generation(
         backend: req_backend,
         decoding_mode,
         user_threads,
+        segment_secs: Some(segment_secs),
         execution_plan: None,
         cancel,
     };

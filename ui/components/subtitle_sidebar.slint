@@ -1,5 +1,5 @@
 // Panel kiri Auto Subtitle (280px): sumber media + thumbnail, pengaturan transkripsi, status CPU/GPU, & progres.
-import { ComboBox } from "std-widgets.slint";
+import { ComboBox, LineEdit } from "std-widgets.slint";
 import { IconDisplay, IconSet } from "@lucide";
 import { ActionButton } from "action_button.slint";
 import { IconButton, TooltipPlacement } from "icon_button.slint";
@@ -33,6 +33,7 @@ export component SubtitleSidebar inherits Rectangle {
     in property <string> style-label;
     in property <string> speed-label;
     in property <string> backend-label;
+    in property <string> segment-secs-text;
     in property <string> format-label;
     in property <string> audio-track-label;
     in property <string> hardware-summary;
@@ -199,6 +200,29 @@ export component SubtitleSidebar inherits Rectangle {
                     model: ["Otomatis", "GPU saja", "CPU"];
                     current-value: root.backend-label;
                     selected(v) => { root.config-changed("backend", v); }
+                }
+            }
+            ConfigRow {
+                label: @tr("Segmen");
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: Theme.space-xs;
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        height: Theme.control-height;
+                        input-type: InputType.number;
+                        placeholder-text: "90";
+                        text: root.segment-secs-text;
+                        edited(v) => { root.config-changed("segment-secs", v); }
+                    }
+                    Text {
+                        text: @tr("dtk");
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                        vertical-alignment: center;
+                    }
                 }
             }
             ConfigRow {

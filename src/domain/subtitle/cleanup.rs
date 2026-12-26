@@ -28,11 +28,55 @@ pub fn clean_cues(cues: Vec<SubtitleCue>, max_line_chars: usize) -> Vec<Subtitle
 }
 
 fn is_classic_hallucination(text: &str) -> bool {
-    let lower = text.trim().to_ascii_lowercase();
-    matches!(
+    let trimmed = text.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if matches!(
         lower.as_str(),
-        "[music]" | "(music)" | "[applause]" | "(applause)" | "thank you for watching." | "..."
-    )
+        "[music]"
+            | "(music)"
+            | "[applause]"
+            | "(applause)"
+            | "thank you for watching."
+            | "thanks for watching."
+            | "..."
+            | "you"
+    ) {
+        return true;
+    }
+    let normalized_jp = trimmed.trim_end_matches(['。', '！', '!', '.', '、']);
+    if matches!(
+        normalized_jp,
+        "ご視聴ありがとうございました"
+            | "ご視聴ありがとうございます"
+            | "お疲れ様でした"
+            | "次回予告"
+            | "チャンネル登録よろしくお願いします"
+            | "字幕制作"
+            | "ん"
+            | "っ"
+            | "ぁ"
+            | "시청해주셔서 감사합니다"
+    ) {
+        return true;
+    }
+    has_excessive_char_repeat(trimmed)
+}
+
+fn has_excessive_char_repeat(text: &str) -> bool {
+    let mut prev = None;
+    let mut run = 0usize;
+    for ch in text.chars().filter(|c| !c.is_whitespace()) {
+        if prev == Some(ch) {
+            run += 1;
+            if run >= 6 {
+                return true;
+            }
+        } else {
+            prev = Some(ch);
+            run = 1;
+        }
+    }
+    false
 }
 
 /// Membungkus teks panjang menjadi beberapa baris agar nyaman dibaca di layar video.
@@ -83,12 +127,24 @@ mod tests {
             SubtitleCue {
                 index: 3,
                 start_ms: 2_000,
-                end_ms: 4_000,
-                text: "Halo semua selamat datang".into(),
+                end_ms: 3_000,
+                text: "ご視聴ありがとうございました。".into(),
             },
             SubtitleCue {
                 index: 4,
+                start_ms: 3_000,
+                end_ms: 4_000,
+                text: "いいいいいいい".into(),
+            },
+            SubtitleCue {
+                index: 5,
                 start_ms: 4_000,
+                end_ms: 5_000,
+                text: "Halo semua selamat datang".into(),
+            },
+            SubtitleCue {
+                index: 6,
+                start_ms: 5_000,
                 end_ms: 6_000,
                 text: "halo semua selamat datang".into(),
             },

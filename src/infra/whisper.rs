@@ -259,10 +259,10 @@ fn build_whisper_command(
         .stderr(Stdio::piped());
     match req.decoding_mode {
         DecodingMode::Fast => {
-            cmd.args(["-bs", "1", "-bo", "1", "-nf"]);
+            cmd.args(["-bs", "3", "-bo", "3", "-et", "2.2", "-nth", "0.55"]);
         }
         DecodingMode::Accurate => {
-            cmd.args(["-bs", "5", "-bo", "5"]);
+            cmd.args(["-bs", "5", "-bo", "5", "-et", "2.2", "-nth", "0.55"]);
         }
     }
     if req.task == SubtitleTask::TranslateToEnglish {
@@ -271,9 +271,9 @@ fn build_whisper_command(
     if !req.use_gpu {
         cmd.arg("-ng");
     }
-    if let Some(vad) = req.vad_model_path.as_deref().filter(|p| p.is_file()) {
-        cmd.arg("--vad").arg("-vm").arg(vad);
-    }
+    // Sengaja tidak meneruskan `--vad` ke `whisper.cpp b5907` karena pemetaan timestamp VAD internal
+    // sering meregangkan cue hingga puluhan detik; deteksi jeda ditangani oleh `SpeechEnvelope`.
+    let _ = &req.vad_model_path;
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
     cmd
