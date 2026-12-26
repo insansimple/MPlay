@@ -234,7 +234,8 @@ mod tests {
 
     #[test]
     fn prefers_discrete_gpu_over_virtual_and_integrated_adapters() {
-        let multi = "Microsoft Basic Display Adapter;Intel(R) UHD Graphics 770;AMD Radeon RX 6800 XT";
+        let multi =
+            "Microsoft Basic Display Adapter;Intel(R) UHD Graphics 770;AMD Radeon RX 6800 XT";
         assert_eq!(
             pick_primary_gpu_name(multi).as_deref(),
             Some("AMD Radeon RX 6800 XT")

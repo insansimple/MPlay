@@ -6,6 +6,12 @@ on:
       - main
       - "fix/**"
   workflow_dispatch:
+    inputs:
+      build_whisper_vulkan:
+        description: "Build whisper.cpp Vulkan Windows x64 juga"
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   rust-ci:
@@ -64,6 +70,7 @@ jobs:
 
   whisper-vulkan-win64:
     name: Build Whisper.cpp Vulkan Windows x64
+    if: github.event_name == 'workflow_dispatch' && inputs.build_whisper_vulkan
     runs-on: windows-latest
     defaults:
       run:
@@ -107,7 +114,7 @@ jobs:
           cmake --build whisper.cpp\build --config Release -j $env:NUMBER_OF_PROCESSORS
           if ($LASTEXITCODE -ne 0) { throw "CMake build gagal" }
 
-      - name: Kemas artefak whisper-vulkan-win64
+      - name: Verifikasi & kemas whisper-vulkan-win64
         run: |
           $outDir = "whisper-vulkan-out"
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
@@ -118,9 +125,4 @@ jobs:
           Copy-Item "$binDir\*.dll" $outDir -Force
           Copy-Item "whisper.cpp\LICENSE" $outDir -Force
           Compress-Archive -Path "$outDir\*" -DestinationPath "whisper-vulkan-$env:WHISPER_TAG-win64.zip" -CompressionLevel Optimal
-
-      - name: Unggah artefak whisper-vulkan-win64
-        uses: actions/upload-artifact@v4
-        with:
-          name: whisper-vulkan-b5907-win64
-          path: whisper-vulkan-b5907-win64.zip
+          Get-ChildItem $outDir | Select-Object Name,Length
