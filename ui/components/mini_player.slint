@@ -28,6 +28,7 @@ export component MiniPlayer inherits Rectangle {
     callback next-clicked;
     callback toggle-mute-clicked;
     callback volume-changed(int);
+    callback load-subtitle-clicked;
     callback speed-selected(float);
     callback toggle-settings-clicked;
     callback toggle-fullscreen-clicked;
@@ -181,6 +182,13 @@ export component MiniPlayer inherits Rectangle {
                 has-icon: true;
                 quiet: true;
                 clicked => { root.open-now-playing-clicked(); }
+            }
+
+            if root.has-media && !root.is-audio-mode: IconButton {
+                icon: IconSet.Captions;
+                label: @tr("Muat subtitle eksternal");
+                tooltip-placement: TooltipPlacement.top;
+                clicked => { root.load-subtitle-clicked(); }
             }
 
             SpeedDropdownTrigger {

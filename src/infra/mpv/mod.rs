@@ -3,6 +3,7 @@
 mod events;
 pub mod pip_fbo;
 mod render;
+mod subtitles;
 
 use std::{
     env,
@@ -76,6 +77,7 @@ pub struct MpvEngine {
     drop_monitor: DropMonitor,
     last_margins: (f64, f64, f64, f64),
     disable_internal_subs: bool,
+    pending_auto_subs: Vec<PathBuf>,
     available: bool,
 }
 
@@ -107,6 +109,7 @@ impl MpvEngine {
             drop_monitor: DropMonitor::new(),
             last_margins: (0.0, 0.0, 0.0, 0.0),
             disable_internal_subs,
+            pending_auto_subs: Vec::new(),
             available,
         }
     }
@@ -189,6 +192,13 @@ impl MpvEngine {
     pub fn refresh(&mut self) {
         if let Some(mpv) = self.gl.as_ref().and_then(MpvGlContext::mpv) {
             events::refresh_snapshot(mpv, &mut self.snapshot, &mut self.drop_monitor);
+            if !self.disable_internal_subs {
+                subtitles::ensure_loaded_and_selected(
+                    mpv,
+                    &mut self.pending_auto_subs,
+                    &self.snapshot,
+                );
+            }
         }
     }
 }
@@ -200,7 +210,17 @@ impl PlaybackEngine for MpvEngine {
                 "engine libmpv belum siap atau DLL belum tersedia".into(),
             ));
         };
-        apply_command(mpv, command, &mut self.snapshot, &mut self.drop_monitor)
+        if matches!(command, PlaybackCommand::AddSubtitle(_)) {
+            self.pending_auto_subs.clear();
+        }
+        apply_command(
+            mpv,
+            command,
+            &mut self.snapshot,
+            &mut self.drop_monitor,
+            self.disable_internal_subs,
+            &mut self.pending_auto_subs,
+        )
     }
 
     fn snapshot(&self) -> PlaybackSnapshot {
@@ -217,11 +237,19 @@ fn apply_command(
     cmd: PlaybackCommand,
     snap: &mut PlaybackSnapshot,
     drop_monitor: &mut DropMonitor,
+    disable_internal_subs: bool,
+    pending_auto_subs: &mut Vec<PathBuf>,
 ) -> Result<(), PlaybackError> {
     match cmd {
-        PlaybackCommand::Load { path, start_secs } => {
-            load_file(mpv, path, start_secs, snap, drop_monitor)
-        }
+        PlaybackCommand::Load { path, start_secs } => load_file(
+            mpv,
+            path,
+            start_secs,
+            snap,
+            drop_monitor,
+            disable_internal_subs,
+            pending_auto_subs,
+        ),
         PlaybackCommand::OpenYoutubeStream {
             url,
             title,
@@ -248,6 +276,7 @@ fn apply_command(
             snap.state = PlaybackState::Idle;
             snap.position_secs = 0.0;
             snap.duration_secs = 0.0;
+            pending_auto_subs.clear();
             drop_monitor.reset();
             Ok(())
         }
@@ -287,6 +316,8 @@ fn load_file(
     start_secs: f64,
     snap: &mut PlaybackSnapshot,
     drop_monitor: &mut DropMonitor,
+    disable_internal_subs: bool,
+    pending_auto_subs: &mut Vec<PathBuf>,
 ) -> Result<(), PlaybackError> {
     let path_str = path.to_string_lossy().into_owned();
     let is_stream = is_network_url(&path_str);
@@ -296,7 +327,15 @@ fn load_file(
         return Err(err);
     }
     let _ = mpv.set_property("ytdl-format", "");
-    let load_res = if is_stream && start_secs <= 0.0 {
+    if !disable_internal_subs {
+        let _ = mpv.set_property("sub-auto", "fuzzy");
+        let _ = mpv.set_property("sub-visibility", "yes");
+        let _ = mpv.set_property("sid", "auto");
+        *pending_auto_subs = subtitles::find_matching_subtitles(&path);
+    } else {
+        pending_auto_subs.clear();
+    }
+    let load_res = if start_secs <= 0.0 {
         mpv.command("loadfile", &[&path_str, "replace"])
     } else {
         let start_opt = format!("start={:.2}", start_secs.max(0.0));
@@ -363,6 +402,7 @@ fn apply_media_option_command(mpv: &Mpv, cmd: PlaybackCommand) -> Result<(), Pla
             }
         }
         PlaybackCommand::AddSubtitle(path) => {
+            let _ = mpv.set_property("sub-visibility", "yes");
             let p = path.to_string_lossy();
             mpv.command("sub-add", &[&p, "select"])
                 .map_err(|err| PlaybackError::CommandFailed(err.to_string()))

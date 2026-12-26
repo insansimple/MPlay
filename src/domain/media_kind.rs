@@ -21,6 +21,17 @@ pub const IMAGE_EXTENSIONS: &[&str] = &[
 pub const PLAYLIST_EXTENSIONS: &[&str] = &["m3u", "m3u8"];
 pub const DOCUMENT_EXTENSIONS: &[&str] = &["pdf"];
 pub const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "txt"];
+pub const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt", "ass", "ssa", "sub", "idx"];
+
+/// Mengembalikan `true` jika berkas berekstensi subtitle yang didukung pemutar video.
+#[must_use]
+pub fn is_subtitle_path(path: &Path) -> bool {
+    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+        return false;
+    };
+    let lower = ext.trim().trim_start_matches('.').to_ascii_lowercase();
+    SUBTITLE_EXTENSIONS.contains(&lower.as_str())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MediaKind {
@@ -343,5 +354,8 @@ mod tests {
             ),
             Some(AppCommand::SpeedDown)
         );
+        assert!(is_subtitle_path(Path::new("video/sub.SRT")));
+        assert!(is_subtitle_path(Path::new("track.ass")));
+        assert!(!is_subtitle_path(Path::new("video.mp4")));
     }
 }

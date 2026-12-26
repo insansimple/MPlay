@@ -8,11 +8,15 @@ use slint::{
 };
 
 use crate::{
-    domain::media_kind::{MediaKind, classify_path},
-    ui::{MainWindow, StatusTone},
+    domain::{
+        media_kind::{MediaKind, classify_path, is_subtitle_path},
+        playback::PlaybackEngine,
+        storage::ActivePageKind,
+    },
+    ui::{AppPage, MainWindow, StatusTone},
 };
 
-use super::{AppState, convert_view, input, shell, subtitle_view};
+use super::{AppState, convert_view, input, shell, subtitle_view, video_settings};
 
 pub fn wire_file_drop(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let weak = ui.as_weak();
@@ -21,9 +25,12 @@ pub fn wire_file_drop(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
         if let WindowEvent::DroppedFile(path) = event
             && let Some(win) = weak.upgrade()
         {
-            if win.get_active_page() == crate::ui::AppPage::AutoSubtitle {
+            let page = win.get_active_page();
+            if page == AppPage::AutoSubtitle {
                 handle_subtitle_drop(&win, &state, path.clone());
-            } else if win.get_active_page() == crate::ui::AppPage::Converter {
+            } else if is_subtitle_path(path) {
+                handle_player_subtitle_drop(&win, &state, path.clone());
+            } else if page == AppPage::Converter {
                 convert_view::enqueue_paths(&win, &state, vec![path.clone()]);
             } else {
                 input::open_media_path(&win, &state, path.clone());
@@ -34,14 +41,45 @@ pub fn wire_file_drop(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     });
 }
 
+fn handle_player_subtitle_drop(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: PathBuf) {
+    if !path.is_file() {
+        shell::set_status(
+            ui,
+            &format!("Berkas subtitle tidak ditemukan: {}", path.display()),
+            StatusTone::Warn,
+        );
+        return;
+    }
+    let has_active_video = ui.get_has_playback_media()
+        && !ui.get_is_audio_mode()
+        && state
+            .borrow()
+            .playback
+            .borrow()
+            .engine
+            .snapshot()
+            .path
+            .is_some();
+    if !has_active_video {
+        shell::set_status(
+            ui,
+            "Buka video terlebih dahulu sebelum menyeret berkas subtitle",
+            StatusTone::Warn,
+        );
+        return;
+    }
+    if ui.get_active_page() != AppPage::NowPlaying {
+        shell::apply_page(ui, ActivePageKind::NowPlaying);
+        let mut st = state.borrow_mut();
+        st.settings.active_page = ActivePageKind::NowPlaying;
+        st.persist_settings();
+    }
+    video_settings::add_subtitle_path(ui, state, path);
+}
+
 fn handle_subtitle_drop(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: PathBuf) {
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|s| s.to_ascii_lowercase())
-        .unwrap_or_default();
     let sub_ui = Rc::clone(&state.borrow().subtitle_ui);
-    if matches!(ext.as_str(), "srt" | "vtt" | "ass" | "ssa") {
+    if is_subtitle_path(&path) {
         subtitle_view::open_subtitle_file(ui, &sub_ui, &path);
         return;
     }

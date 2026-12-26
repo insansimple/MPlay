@@ -445,7 +445,7 @@ export component MainWindow inherits Window {
                 prev-clicked => { root.prev-clicked(); } toggle-play-clicked => { root.toggle-play-clicked(); }
                 stop-clicked => { root.stop-clicked(); } next-clicked => { root.next-clicked(); }
                 toggle-mute-clicked => { root.toggle-mute-clicked(); } toggle-settings-clicked => { root.toggle-settings-clicked(); }
-                volume-changed(v) => { root.volume-changed(v); } speed-selected(s) => { root.speed-selected(s); }
+                volume-changed(v) => { root.volume-changed(v); } load-subtitle-clicked => { root.load-subtitle-clicked(); } speed-selected(s) => { root.speed-selected(s); }
                 toggle-fullscreen-clicked => { root.toggle-fullscreen-clicked(); }
                 open-now-playing-clicked => { root.page-selected(AppPage.now-playing); }
                 toggle-pip-clicked => { root.pip-dismissed = !root.pip-dismissed; }

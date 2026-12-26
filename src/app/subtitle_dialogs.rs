@@ -10,7 +10,7 @@ use std::{
 
 use crate::{
     domain::{
-        media_kind::{AUDIO_EXTENSIONS, VIDEO_EXTENSIONS},
+        media_kind::{AUDIO_EXTENSIONS, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS},
         subtitle::SubtitleFormat,
     },
     ui::MainWindow,
@@ -18,7 +18,6 @@ use crate::{
 
 use super::{AppState, subtitle_models, subtitle_view};
 
-const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt", "ass", "ssa", "sub", "idx"];
 const MODEL_EXTENSIONS: &[&str] = &["bin", "gguf"];
 
 #[derive(Clone, Default)]

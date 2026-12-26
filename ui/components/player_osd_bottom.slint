@@ -24,6 +24,7 @@ export component PlayerOsdBottom inherits Rectangle {
     callback next-clicked;
     callback toggle-mute-clicked;
     callback volume-changed(int);
+    callback load-subtitle-clicked;
     callback speed-selected(float);
     callback speed-step-clicked(int);
     callback toggle-settings-clicked;
@@ -157,6 +158,14 @@ export component PlayerOsdBottom inherits Rectangle {
             }
 
             Rectangle { horizontal-stretch: 1; }
+
+            IconButton {
+                icon: IconSet.Captions;
+                label: @tr("Muat subtitle eksternal");
+                tooltip-placement: TooltipPlacement.top;
+                on-dark: true;
+                clicked => { root.load-subtitle-clicked(); }
+            }
 
             SpeedDropdownTrigger {
                 speed-text: root.speed-text;

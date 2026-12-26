@@ -84,6 +84,11 @@ impl MpvGlContext {
             if disable_internal_subs {
                 // Nonaktifkan renderer subtitle internal pada preview studio agar hanya overlay editor yang tampil.
                 init.set_property("sid", "no")?;
+            } else {
+                init.set_property("sub-auto", "fuzzy")?;
+                init.set_property("sub-file-paths", ".")?;
+                init.set_property("sub-visibility", "yes")?;
+                init.set_property("sid", "auto")?;
             }
             Ok(())
         })

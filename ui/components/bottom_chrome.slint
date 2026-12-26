@@ -31,6 +31,7 @@ export component BottomChrome inherits VerticalLayout {
     callback next-clicked;
     callback toggle-mute-clicked;
     callback volume-changed(int);
+    callback load-subtitle-clicked;
     callback speed-selected(float);
     callback toggle-settings-clicked;
     callback toggle-fullscreen-clicked;
@@ -68,6 +69,7 @@ export component BottomChrome inherits VerticalLayout {
         next-clicked => { root.next-clicked(); }
         toggle-mute-clicked => { root.toggle-mute-clicked(); }
         volume-changed(v) => { root.volume-changed(v); }
+        load-subtitle-clicked => { root.load-subtitle-clicked(); }
         speed-selected(s) => { root.speed-selected(s); }
         toggle-settings-clicked => { root.toggle-settings-clicked(); }
         toggle-fullscreen-clicked => { root.toggle-fullscreen-clicked(); }

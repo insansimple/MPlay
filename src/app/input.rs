@@ -15,8 +15,8 @@ use std::{
 use crate::{
     domain::media_kind::{
         AUDIO_EXTENSIONS, DOCUMENT_EXTENSIONS, IMAGE_EXTENSIONS, MARKDOWN_EXTENSIONS, MediaKind,
-        PLAYLIST_EXTENSIONS, VIDEO_EXTENSIONS, all_supported_extensions, classify_path,
-        convertible_extensions, is_network_url,
+        PLAYLIST_EXTENSIONS, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS, all_supported_extensions,
+        classify_path, convertible_extensions, is_network_url,
     },
     ui::{MainWindow, StatusTone},
 };
@@ -26,7 +26,6 @@ use super::{
     stream_view, subtitle_dialogs, video_settings,
 };
 
-const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt", "ass", "ssa", "sub", "idx"];
 const EPG_EXTENSIONS: &[&str] = &["xml", "xmltv"];
 
 /// Menampung hasil dialog berkas native yang dijalankan di thread terpisah agar tidak
