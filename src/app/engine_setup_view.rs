@@ -118,6 +118,7 @@ pub fn drain_engine_updates(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
             .refresh_availability();
         drop(st);
         settings_view::refresh_diagnostics_async(state);
+        super::subtitle_view::refresh_hardware_status(win, state);
         super::youtube_view::refresh_engine_status(win, state);
     }
 }

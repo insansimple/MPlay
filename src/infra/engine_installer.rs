@@ -173,13 +173,26 @@ fn copy_companion_files(
             Ok(())
         }
         EngineKind::WhisperCli => {
+            let server_name = if cfg!(windows) {
+                "whisper-server.exe"
+            } else {
+                "whisper-server"
+            };
             let entries = fs::read_dir(src_dir).map_err(|e| EngineSetupError::Io(e.to_string()))?;
             for entry in entries.filter_map(Result::ok) {
                 let p = entry.path();
-                if p.is_file()
-                    && p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-                        e.eq_ignore_ascii_case("dll") || e.eq_ignore_ascii_case("so")
-                    })
+                if !p.is_file() {
+                    continue;
+                }
+                let is_lib = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("dll") || e.eq_ignore_ascii_case("so"));
+                let is_server = p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.eq_ignore_ascii_case(server_name));
+                if (is_lib || is_server)
                     && let Some(name) = p.file_name()
                 {
                     fs::copy(&p, target_dir.join(name))
@@ -326,6 +339,7 @@ fn collect_single_file(
 
 fn collect_whisper_files(root: &Path, dest_dir: &Path) -> Result<PathBuf, EngineSetupError> {
     let cli = collect_single_file(root, dest_dir, "whisper-cli.exe")?;
+    let _ = collect_single_file(root, dest_dir, "whisper-server.exe");
     let dlls = find_file_recursive(root, |p| {
         p.extension()
             .and_then(|e| e.to_str())
@@ -397,5 +411,29 @@ mod tests {
         assert!(is_archive_file("ffmpeg-9.1-essentials_build.zip"));
         assert!(is_archive_file("mpv-dev.7z"));
         assert!(!is_archive_file("yt-dlp.exe"));
+    }
+
+    #[test]
+    fn manual_import_copies_whisper_dlls_and_server() {
+        let tmp = std::env::temp_dir().join(format!("mplay_wh_imp_{}", std::process::id()));
+        let src = tmp.join("src");
+        let bin = tmp.join("bin");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&src).unwrap();
+        let cli_name = expected_manual_filename(EngineKind::WhisperCli);
+        let srv_name = if cfg!(windows) {
+            "whisper-server.exe"
+        } else {
+            "whisper-server"
+        };
+        fs::write(src.join(cli_name), b"cli").unwrap();
+        fs::write(src.join(srv_name), b"srv").unwrap();
+        fs::write(src.join("ggml-vulkan.dll"), b"vk").unwrap();
+
+        let dest = import_local_engine(EngineKind::WhisperCli, &src.join(cli_name), &bin).unwrap();
+        assert!(dest.is_file());
+        assert!(bin.join("whisper").join(srv_name).is_file());
+        assert!(bin.join("whisper").join("ggml-vulkan.dll").is_file());
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

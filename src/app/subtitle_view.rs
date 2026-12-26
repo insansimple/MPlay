@@ -54,15 +54,10 @@ pub fn wire_subtitle_view(
         d.zoom_label = "Fit".into();
         d.bottom_tab = 0;
 
-        let mut eng = WhisperEngine::new();
-        let plan = eng.resolve_execution_plan(
-            ComputeBackend::Auto,
-            state.borrow().settings.worker_threads,
-            150,
-            3_600,
-        );
-        d.hardware_summary = plan.device_summary.into();
-        d.warning_text = eng.last_fallback_warning().unwrap_or("").into();
+        let (summary, warning) =
+            resolve_plan_for_backend("Otomatis", state.borrow().settings.worker_threads);
+        d.hardware_summary = summary.into();
+        d.warning_text = warning.into();
 
         let dir = PathBuf::from("models");
         let bytes = total_models_disk_bytes(&dir);
@@ -75,6 +70,29 @@ pub fn wire_subtitle_view(
     wire_actions(ui, state, sub);
     wire_editor_and_timeline(ui, state, sub);
     subtitle_timeline::sync_timeline_view(ui, sub);
+}
+
+pub fn refresh_hardware_status(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
+    let mut d = win.get_auto_subtitle();
+    let (summary, warning) = resolve_plan_for_backend(
+        d.backend_label.as_str(),
+        state.borrow().settings.worker_threads,
+    );
+    d.hardware_summary = summary.into();
+    d.warning_text = warning.into();
+    win.set_auto_subtitle(d);
+}
+
+fn resolve_plan_for_backend(backend_label: &str, worker_threads: u16) -> (String, String) {
+    let req = match backend_label {
+        "GPU saja" => ComputeBackend::Gpu,
+        "CPU" => ComputeBackend::Cpu { threads: 0 },
+        _ => ComputeBackend::Auto,
+    };
+    let mut eng = WhisperEngine::new();
+    let plan = eng.resolve_execution_plan(req, worker_threads, 150, 3_600);
+    let warning = eng.last_fallback_warning().unwrap_or("").to_string();
+    (plan.device_summary, warning)
 }
 
 pub fn set_input_media(
@@ -134,16 +152,10 @@ fn apply_config_change(
         "task" => d.task_label = val,
         "speed" => d.speed_label = val,
         "backend" => {
-            let req = match val.as_str() {
-                "GPU saja" => ComputeBackend::Gpu,
-                "CPU" => ComputeBackend::Cpu { threads: 0 },
-                _ => ComputeBackend::Auto,
-            };
-            let mut eng = WhisperEngine::new();
-            let plan =
-                eng.resolve_execution_plan(req, st.borrow().settings.worker_threads, 150, 3_600);
-            d.hardware_summary = plan.device_summary.into();
-            d.warning_text = eng.last_fallback_warning().unwrap_or("").into();
+            let (summary, warning) =
+                resolve_plan_for_backend(val.as_str(), st.borrow().settings.worker_threads);
+            d.hardware_summary = summary.into();
+            d.warning_text = warning.into();
             d.backend_label = val;
         }
         "format" => {

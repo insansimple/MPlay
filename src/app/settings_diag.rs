@@ -12,8 +12,9 @@ use std::{
 
 use crate::{
     infra::{
-        ffmpeg::locate_ffmpeg_paths, whisper::locate_whisper_cli,
-        win_open_with::is_open_with_registered, youtube::locate_ytdlp_binary,
+        ffmpeg::locate_ffmpeg_paths, hardware_probe::detect_hardware_profile,
+        whisper::locate_whisper_cli, win_open_with::is_open_with_registered,
+        youtube::locate_ytdlp_binary,
     },
     ui::{MainWindow, StatusTone},
 };
@@ -50,7 +51,16 @@ pub fn probe_diagnostics_async(
             Err(e) => e.to_string(),
         };
         let whisper_status = match locate_whisper_cli() {
-            Some(p) => format!("CPU / sidecar siap ({})", p.display()),
+            Some(p) => {
+                let hw = detect_hardware_profile(p.parent());
+                match hw.sidecar_gpu_backend {
+                    Some(b) => match hw.gpu_name.as_deref() {
+                        Some(g) => format!("GPU {} ({g}) siap ({})", b.label(), p.display()),
+                        None => format!("GPU {} siap ({})", b.label(), p.display()),
+                    },
+                    None => format!("CPU sidecar siap, tanpa DLL GPU ({})", p.display()),
+                }
+            }
             None => "whisper-cli.exe belum tersedia di vendor/whisper/Release".to_string(),
         };
         let ytdlp_status = match locate_ytdlp_binary() {
