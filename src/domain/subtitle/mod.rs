@@ -82,7 +82,7 @@ impl TranslationStyle {
             Self::Casual => "Kasual (aku/kamu)",
             Self::Slang => "Santai (gue/lo)",
             Self::Formal => "Formal (saya/Anda)",
-            Self::Uncensored => "Apa adanya (18+)",
+            Self::Uncensored => "Apa adanya (tanpa filter)",
         }
     }
 
@@ -91,7 +91,7 @@ impl TranslationStyle {
         match raw.trim() {
             "Santai (gue/lo)" => Self::Slang,
             "Formal (saya/Anda)" => Self::Formal,
-            "Apa adanya (18+)" => Self::Uncensored,
+            "Apa adanya (tanpa filter)" => Self::Uncensored,
             _ => Self::Casual,
         }
     }

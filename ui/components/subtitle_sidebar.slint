@@ -175,7 +175,7 @@ export component SubtitleSidebar inherits Rectangle {
                 ComboBox {
                     horizontal-stretch: 1;
                     height: Theme.control-height;
-                    model: ["Kasual (aku/kamu)", "Santai (gue/lo)", "Formal (saya/Anda)", "Apa adanya (18+)"];
+                    model: ["Kasual (aku/kamu)", "Santai (gue/lo)", "Formal (saya/Anda)", "Apa adanya (tanpa filter)"];
                     current-value: root.style-label;
                     selected(v) => { root.config-changed("style", v); }
                 }

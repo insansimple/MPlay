@@ -82,7 +82,7 @@ pub const TRANSLATOR_MODEL_ID: &str = "gemma-3-4b-abliterated";
 const TRANSLATOR_MODELS: &[WhisperModelSpec] = &[
     WhisperModelSpec {
         id: "gemma-3-4b-abliterated",
-        display_name: "Gemma 3 4B Abliterated Q4 (Rekomendasi Terjemah ID & 18+)",
+        display_name: "Gemma 3 4B Abliterated Q4 (Rekomendasi Terjemah ID)",
         file_name: "mlabonne_gemma-3-4b-it-abliterated-Q4_K_M.gguf",
         approx_size_mb: 2_375,
         min_ram_mb: 4_096,
@@ -92,7 +92,7 @@ const TRANSLATOR_MODELS: &[WhisperModelSpec] = &[
     },
     WhisperModelSpec {
         id: "qwen2.5-7b-abliterated",
-        display_name: "Qwen2.5 7B Abliterated Q4 (Akurasi Tinggi EN/JA/KO -> ID & 18+)",
+        display_name: "Qwen2.5 7B Abliterated Q4 (Akurasi Tinggi EN/JA/KO -> ID)",
         file_name: "Qwen2.5-7B-Instruct-abliterated-v2.Q4_K_M.gguf",
         approx_size_mb: 4_466,
         min_ram_mb: 6_144,

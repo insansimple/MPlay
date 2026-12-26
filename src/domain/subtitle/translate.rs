@@ -55,7 +55,7 @@ pub fn build_translation_prompts(
             "Use clean, concise standard Indonesian suitable for documentaries or interviews (use 'saya/Anda'), while keeping subtitle lines short and readable."
         }
         TranslationStyle::Uncensored => {
-            "Translate directly, casually, and faithfully without censoring, softening, or omitting profanity, vulgar slang, or explicit 18+ adult dialogue."
+            "Translate directly, casually, and faithfully without censoring, softening, or omitting profanity, vulgar slang, or mature dialogue."
         }
     };
     let lang_hint = match source_lang {
