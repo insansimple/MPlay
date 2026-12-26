@@ -2,6 +2,15 @@
 
 Seluruh perubahan penting pada **MPlay** dicatat pada berkas ini.
 
+## [1.2.6] - 2026-12-27
+
+### Ditambahkan
+- **Pengaturan Durasi Segmen Transkripsi Dinamis (`Segmen`):** kolom input angka pada panel `Pengaturan transkripsi` (default `90` detik, tersimpan otomatis ke pengaturan; isi `0` untuk proses utuh) dengan pembaruan status perangkat keras langsung dan pemotongan lembah hening yang menyesuaikan skala segmen.
+
+### Diperbaiki
+- **Akurasi & Timing Transkripsi Audio Dialog Pelan / Bahasa Jepang:** menambahkan filter frekuensi suara manusia (`85–7600 Hz`), pemotongan segmen di titik paling hening (`split_wav_16k_mono_chunks_smart`), penguatan volume adaptif ke `-15 dBFS` dengan soft limiter serta pemangkasan jeda hening cue (`SpeechEnvelope`), melepas `--vad` internal `whisper.cpp` yang merentangkan timestamp, meningkatkan parameter decoding `Fast`/`Accurate`, dan menyaring halusinasi Jepang/Korea.
+- **Anti-Loop & Reliabilitas Terjemahan Lokal (`llama-server`):** mengaktifkan DRY sampling (`--dry-multiplier`), penalti pengulangan, `max_tokens` dinamis, batch 6 segmen agar indeks tetap sinkron, serta deteksi loop kata dan *retry* satuan untuk cue yang bermasalah atau tertinggal.
+
 ## [1.2.5] - 2026-12-26
 
 ### Ditambahkan
