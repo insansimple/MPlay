@@ -75,47 +75,6 @@ jobs:
       - name: Pasang Inno Setup 6
         run: choco install innosetup --no-progress -y
 
-      - name: Build whisper.cpp Vulkan Windows x64 (sidecar GPU AMD/NVIDIA/Intel)
-        env:
-          VULKAN_VERSION: "1.4.370.0"
-          WHISPER_TAG: "b5907"
-        run: |
-          $url = "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_VERSION.exe"
-          $installer = Join-Path $env:RUNNER_TEMP "VulkanSDK-Installer.exe"
-          curl.exe -fL -o $installer $url
-          if ($LASTEXITCODE -ne 0) { throw "Gagal mengunduh Vulkan SDK" }
-          & $installer --accept-licenses --default-answer --confirm-command install
-          if ($LASTEXITCODE -ne 0) { throw "Gagal memasang Vulkan SDK ($LASTEXITCODE)" }
-          $env:VULKAN_SDK = "C:\VulkanSDK\$env:VULKAN_VERSION"
-
-          git clone --depth 1 --branch $env:WHISPER_TAG https://github.com/ggml-org/whisper.cpp.git _whisper_src
-          if ($LASTEXITCODE -ne 0) { throw "Gagal clone whisper.cpp" }
-          cmake -S _whisper_src -B _whisper_src\build -A x64 `
-            -DCMAKE_BUILD_TYPE=Release `
-            -DBUILD_SHARED_LIBS=ON `
-            -DWHISPER_SDL2=OFF `
-            -DGGML_NATIVE=OFF `
-            -DGGML_BACKEND_DL=ON `
-            -DGGML_CPU_ALL_VARIANTS=ON `
-            -DGGML_VULKAN=ON `
-            -DWHISPER_BUILD_EXAMPLES=ON `
-            -DWHISPER_BUILD_SERVER=ON `
-            -DWHISPER_BUILD_TESTS=OFF
-          if ($LASTEXITCODE -ne 0) { throw "CMake configure whisper.cpp gagal" }
-          cmake --build _whisper_src\build --config Release -j $env:NUMBER_OF_PROCESSORS
-          if ($LASTEXITCODE -ne 0) { throw "CMake build whisper.cpp gagal" }
-
-          $binDir = "_whisper_src\build\bin\Release"
-          if (-not (Test-Path "$binDir\ggml-vulkan.dll")) { throw "ggml-vulkan.dll tidak ditemukan" }
-          $whisperZipDir = "dist\win64\whisper-vulkan"
-          New-Item -ItemType Directory -Force -Path $whisperZipDir | Out-Null
-          Copy-Item "$binDir\whisper-cli.exe" $whisperZipDir -Force
-          if (Test-Path "$binDir\whisper-server.exe") { Copy-Item "$binDir\whisper-server.exe" $whisperZipDir -Force }
-          Copy-Item "$binDir\*.dll" $whisperZipDir -Force
-          Copy-Item "_whisper_src\LICENSE" $whisperZipDir -Force
-          Compress-Archive -Path "$whisperZipDir\*" -DestinationPath "dist\win64\whisper-vulkan-$env:WHISPER_TAG-win64.zip" -CompressionLevel Optimal
-          Remove-Item -Recurse -Force _whisper_src, $whisperZipDir
-
       - name: Build --release dan buat installer Windows x64
         run: pwsh -File packaging/package_windows.ps1 -Version "${{ steps.ver.outputs.version }}"
 
@@ -129,4 +88,3 @@ jobs:
           files: |
             dist/win64/MPlay-v${{ steps.ver.outputs.version }}-win64-setup.exe
             dist/win64/MPlay-v${{ steps.ver.outputs.version }}-win64-portable.zip
-            dist/win64/whisper-vulkan-b5907-win64.zip
