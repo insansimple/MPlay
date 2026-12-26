@@ -1,0 +1,99 @@
+# Pipeline rilis otomatis Windows x64 untuk GitLab (berjalan saat tag rilis v* di-push).
+stages:
+  - build
+  - release
+
+workflow:
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+.*$/'
+
+build-win64:
+  stage: build
+  tags:
+    - saas-windows-medium-amd64
+  variables:
+    CARGO_HOME: "${CI_PROJECT_DIR}/.cargo"
+    RUSTUP_HOME: "${CI_PROJECT_DIR}/.rustup"
+  cache:
+    key: "win64-cargo-${CI_COMMIT_REF_SLUG}"
+    paths:
+      - .cargo/registry/
+      - .cargo/git/
+      - target/release/deps/
+  script:
+    - |
+      $ErrorActionPreference = "Stop"
+      $ver = $env:CI_COMMIT_TAG.TrimStart('v')
+      $env:PATH = "$env:CARGO_HOME\bin;$env:ProgramFiles\7-Zip;${env:ProgramFiles(x86)}\Inno Setup 6;$env:PATH"
+
+      if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
+        Write-Host "Memasang Rust toolchain MSVC x64..."
+        curl.exe -fL -o "$env:TEMP\rustup-init.exe" "https://win.rustup.rs/x86_64"
+        if ($LASTEXITCODE -ne 0) { throw "Gagal mengunduh rustup-init.exe" }
+        & "$env:TEMP\rustup-init.exe" -y --default-toolchain stable-x86_64-pc-windows-msvc --profile minimal
+        if ($LASTEXITCODE -ne 0) { throw "Gagal memasang Rust toolchain" }
+      }
+      if (-not ((rustup toolchain list) -match 'x86_64-pc-windows-msvc')) {
+        rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
+        if ($LASTEXITCODE -ne 0) { throw "Gagal memasang toolchain MSVC" }
+      }
+      rustup default stable-x86_64-pc-windows-msvc
+      rustc --version; cargo --version
+
+      choco install innosetup 7zip --no-progress -y
+      if ($LASTEXITCODE -ne 0) { throw "Gagal memasang Inno Setup / 7-Zip" }
+
+      $mpvDir = "vendor\mpv"
+      New-Item -ItemType Directory -Force -Path $mpvDir | Out-Null
+      $url = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z"
+      $expectedHash = "9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5"
+      curl.exe -fL -o "$mpvDir\mpv-dev.7z" $url
+      if ($LASTEXITCODE -ne 0) { throw "Gagal mengunduh mpv-dev" }
+      $actual = (Get-FileHash "$mpvDir\mpv-dev.7z" -Algorithm SHA256).Hash.ToLowerInvariant()
+      if ($actual -ne $expectedHash) { throw "SHA-256 tidak cocok: $actual" }
+      & "$env:ProgramFiles\7-Zip\7z.exe" x "$mpvDir\mpv-dev.7z" "-o$mpvDir" -y | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "Gagal mengekstrak mpv-dev.7z" }
+      Remove-Item "$mpvDir\mpv-dev.7z" -Force
+
+      $dll = (Get-ChildItem $mpvDir -Filter "libmpv-2.dll" -Recurse | Select-Object -First 1).FullName
+      if (-not $dll) { throw "libmpv-2.dll tidak ditemukan" }
+      $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+      $vcBin = (Get-ChildItem "$vsPath\VC\Tools\MSVC" -Recurse -Filter "dumpbin.exe" | Where-Object { $_.FullName -match 'Hostx64\\x64\\dumpbin.exe' } | Select-Object -First 1).DirectoryName
+      $exports = & "$vcBin\dumpbin.exe" /exports $dll | ForEach-Object {
+        if ($_ -match '^\s*\d+\s+[0-9A-Fa-f]+\s+[0-9A-Fa-f]+\s+(\S+)') { "    $($Matches[1])" }
+      }
+      @("LIBRARY libmpv-2.dll", "EXPORTS") + $exports | Set-Content "$mpvDir\mpv.def" -Encoding ASCII
+      & "$vcBin\lib.exe" /nologo /machine:x64 "/def:$mpvDir\mpv.def" "/out:$mpvDir\mpv.lib"
+      if ($LASTEXITCODE -ne 0) { throw "Gagal membuat mpv.lib" }
+
+      powershell -ExecutionPolicy Bypass -File packaging/package_windows.ps1 -Version $ver
+      if ($LASTEXITCODE -ne 0) { throw "package_windows.ps1 gagal" }
+
+      $regUrl = "$env:CI_API_V4_URL/projects/$env:CI_PROJECT_ID/packages/generic/mplay/$env:CI_COMMIT_TAG"
+      foreach ($name in @(
+        "MPlay-$($env:CI_COMMIT_TAG)-win64-setup.exe",
+        "MPlay-$($env:CI_COMMIT_TAG)-win64-portable.zip"
+      )) {
+        curl.exe -fS --header "JOB-TOKEN: $env:CI_JOB_TOKEN" --upload-file "dist\win64\$name" "$regUrl/$name"
+        if ($LASTEXITCODE -ne 0) { throw "Gagal mengunggah $name ke Generic Package Registry" }
+      }
+
+release-gitlab:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  needs:
+    - build-win64
+  script:
+    - echo "Menerbitkan rilis GitLab untuk $CI_COMMIT_TAG"
+  release:
+    tag_name: "$CI_COMMIT_TAG"
+    name: "MPlay $CI_COMMIT_TAG"
+    description: "Rilis Windows x64 $CI_COMMIT_TAG (lihat CHANGELOG.md untuk rincian perubahan)."
+    assets:
+      links:
+        - name: "MPlay-${CI_COMMIT_TAG}-win64-setup.exe"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/mplay/${CI_COMMIT_TAG}/MPlay-${CI_COMMIT_TAG}-win64-setup.exe"
+          link_type: "package"
+        - name: "MPlay-${CI_COMMIT_TAG}-win64-portable.zip"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/mplay/${CI_COMMIT_TAG}/MPlay-${CI_COMMIT_TAG}-win64-portable.zip"
+          link_type: "package"
