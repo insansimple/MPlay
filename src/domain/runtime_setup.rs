@@ -140,11 +140,11 @@ const WHISPER_VULKAN_SPEC: EnginePackageSpec = EnginePackageSpec {
     kind: EngineKind::WhisperCli,
     display_name: "Whisper Engine (GPU Vulkan)",
     role_summary: "Engine transkripsi lokal dengan akselerasi GPU Vulkan (AMD/NVIDIA/Intel) untuk Subtitle Studio.",
-    license_label: "MIT (whisper.cpp Vulkan)",
-    archive_name: "whisper.cpp-windows-vulkan.zip",
-    download_url: "https://github.com/DomoticX/whisper.cpp-windows-vulkan/releases/download/v1.0/whisper.cpp-windows-vulkan.zip",
-    sha256: "b40e4284f9dcebb27f35e8685c60291b6e3c643df431a0933044bd6b4bd7090a",
-    approx_size_bytes: 18_243_443,
+    license_label: "MIT (whisper.cpp b5907 Vulkan)",
+    archive_name: "whisper-vulkan-b5907-win64.zip",
+    download_url: "https://github.com/insansimple/MPlay/releases/download/whisper-vulkan-b5907/whisper-vulkan-b5907-win64.zip",
+    sha256: "6ede3fe7a051bc8e95c43590e18da9b31b8ebca2360da44bad5b7f9677be5bc6",
+    approx_size_bytes: 17_463_367,
 };
 
 #[must_use]
