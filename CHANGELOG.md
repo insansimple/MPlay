@@ -2,6 +2,15 @@
 
 Seluruh perubahan penting pada **MPlay** dicatat pada berkas ini.
 
+## [1.2.5] - 2026-12-26
+
+### Ditambahkan
+- **Terjemahkan Subtitle yang Sudah Ada di `Subtitle Studio`:** tombol **`Terjemahkan ke ID`** (beserta pilihan **`Gaya`**) untuk langsung menerjemahkan berkas `.srt`/`.vtt`/`.ass` yang dibuka lewat **`Buka SRT/VTT`** memakai `llama-server` + model `.gguf` tanpa video atau transkripsi Whisper ulang, dengan pratinjau *live* per batch dan output otomatis non-destruktif `<nama>.id.<ext>`.
+
+### Diperbaiki
+- **Rendering Subtitle `libmpv` pada Konteks OpenGL Windows:** memilih konteks Desktop OpenGL (`BackendSelector::new().require_opengl()`) agar `libplacebo` pada `libmpv_render` tidak terkena error `GL_INVALID_ENUM` yang membatalkan kompilasi shader overlay subtitle di `GLES 3.2`.
+- **Panic `RefCell` Saat Memuat Subtitle Eksternal:** memutus pinjaman sementara `RefCell` sebelum memanggil `notify_status` di `video_settings.rs` (`add_subtitle_path` dan `send_or_warn`).
+
 ## [1.2.4] - 2026-12-26
 
 ### Ditambahkan

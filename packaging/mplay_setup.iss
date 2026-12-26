@@ -3,7 +3,7 @@
 
 #define MyAppName "MPlay"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.4"
+  #define MyAppVersion "1.2.5"
 #endif
 #define MyAppPublisher "MPlay Contributors"
 #define MyAppURL "https://github.com/insansimple/MPlay"
