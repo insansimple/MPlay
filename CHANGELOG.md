@@ -2,6 +2,15 @@
 
 Seluruh perubahan penting pada **MPlay** dicatat pada berkas ini.
 
+## [1.2.4] - 2026-12-26
+
+### Ditambahkan
+- **Tombol Muat Subtitle di Bar Kontrol Pemutar:** ikon `Captions` tepat di sebelah kiri dropdown kecepatan pemutaran (`1.0x`) pada bar kontrol bawah dan OSD layar penuh untuk memilih berkas subtitle dengan nama berbeda dari video.
+- **Drag-and-Drop Subtitle ke Pemutar Video:** menyeret berkas `.srt`/`.vtt`/`.ass`/`.ssa`/`.sub`/`.idx` ke jendela saat video diputar langsung memuat dan mengaktifkan subtitle tersebut.
+
+### Diperbaiki
+- **Auto-Load Subtitle Lokal pada `libmpv`:** mengaktifkan `sub-auto=fuzzy`, visibilitas subtitle, reset `sid=auto` saat membuka video baru, serta pemindaian fallback subtitle sefolder agar `.srt` dengan nama sama maupun varian imbuhan selalu termuat dan tampil.
+
 ## [1.2.3] - 2026-12-26
 
 ### Ditambahkan
