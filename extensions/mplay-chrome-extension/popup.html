@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>MPlay Web Grabber</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icons/icon32.png" alt="MPlay" class="brand-icon" />
+      <div>
+        <div class="brand-title">MPlay Web Grabber</div>
+        <div id="conn-status" class="conn-status muted">Memeriksa koneksi MPlay...</div>
+      </div>
+    </div>
+    <button id="open-options" class="btn-quiet" type="button">Setelan</button>
+  </header>
+
+  <section class="toolbar">
+    <button id="dl-page-btn" class="btn-primary" type="button">Unduh Tab Ini</button>
+    <button id="play-page-btn" class="btn-secondary" type="button">Putar di MPlay</button>
+  </section>
+
+  <section class="toggle-row">
+    <label class="switch-label">
+      <input id="intercept-toggle" type="checkbox" />
+      <span>Tangkap unduhan Chrome otomatis</span>
+    </label>
+  </section>
+
+  <div id="drm-banner" class="banner-warn hidden">
+    Stream halaman ini memakai proteksi DRM sehingga tidak dapat diunduh.
+  </div>
+
+  <main class="content">
+    <div id="empty-state" class="empty hidden">
+      Belum ada video atau stream yang terdeteksi di tab ini. Putar video terlebih dulu lalu klik Segarkan.
+    </div>
+    <div id="main-list" class="media-list"></div>
+
+    <details id="ads-section" class="ads-box hidden">
+      <summary id="ads-summary">Klip Pendek / Kemungkinan Iklan (0)</summary>
+      <div id="ads-list" class="media-list compact"></div>
+    </details>
+  </main>
+
+  <footer class="footer">
+    <span id="feedback" class="feedback"></span>
+    <button id="rescan-btn" class="btn-quiet" type="button">Segarkan</button>
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>

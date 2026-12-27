@@ -2,6 +2,16 @@
 
 Seluruh perubahan penting pada **MPlay** dicatat pada berkas ini.
 
+## [1.4.0] - 2026-12-27
+
+### Ditambahkan
+- **Tab `Downloader` Multi-Koneksi (`Plan 29`):** manajer unduhan HTTP/HTTPS multi-segmen paralel (`reqwest` dengan `timeout(None)` & `tcp_keepalive`), probe `HEAD`/`Range`, berkas `.mpart` + antrean/segmen persisten SQLite migrasi `v6`, batas kecepatan, jumlah unduhan bersamaan, filter kategori, pemulihan otomatis tugas terputus, integrasi Taskbar Progress & Toast Windows, serta dukungan pengunduhan video/stream web (`.m3u8` HLS, `.mpd` DASH, situs video) via `yt-dlp` dan fallback `ffmpeg`.
+- **Ekstensi Chrome Manifest V3 (`MPlay Web Grabber`):** ekstensi siap pakai di `extensions/mplay-chrome-extension/` (juga dibundel di paket installer `{app}\chrome-extension`) dengan ikon resmi MPlay, Extension ID tetap (`ppjifkmfcpccmklleapkmgkjddnjnlkj`), detektor video multi-frame (`all_frames: true`) + sniffer `webRequest` + parser varian & durasi HLS/DASH, klasifikasi **`Video Utama`** vs **`Klip Pendek / Kemungkinan Iklan`** untuk halaman dengan banyak layer iklan, tangkap unduhan browser otomatis, menu klik-kanan, dan tombol putar/unduh langsung ke MPlay.
+- **Jembatan Chrome ↔ MPlay & Wizard Pemasangan:** mode Chrome Native Messaging Host (`chrome-extension://` & `--chrome-native-host` yang berjalan sebelum logger agar `stdout` bersih, serta spawn proses GUI terpisah saat MPlay tertutup), auto-registrasi registry `HKCU` untuk Chrome/Edge/Brave (termasuk lewat flag `--register-chrome-host` di installer `mplay_setup.iss`), HTTP Loopback lokal bertoken (`127.0.0.1:47831`), dan tombol **`Pasang Ekstensi Chrome`** di tab `Downloader`.
+
+### Diperbaiki
+- **Resiliensi & Penanganan Error Unduhan:** menonaktifkan batas total request 30 detik bawaan `reqwest::blocking`, menambah auto-retry segmen dengan *exponential backoff* (hingga 4x) & resume `Range` single-stream, auto-fallback ke 1 koneksi saat `HTTP 403`/`429`/`503`, penerusan header `Origin`/`Cookie` serta `--continue --retries 15` untuk `yt-dlp`, pembaruan baris in-place di `ListView` agar tombol **Jeda** selalu responsif, perataan tombol aksi di ujung kanan, indikator progres persentase + `ProgressIndicator`, dan penghapusan berkas hasil/sementara dari disk saat klik **Hapus**.
+
 ## [1.3.0] - 2026-12-27
 
 ### Ditambahkan

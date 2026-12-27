@@ -161,32 +161,50 @@ fn start_host(lock_file: File, port_path: PathBuf) -> Option<SingleInstanceHost>
     })
 }
 
+/// Mencoba meneruskan `request` ke instance utama MPlay yang sedang aktif dengan 1 percobaan cepat.
+pub fn try_forward_once(port_path: &Path, request: &LaunchRequest) -> bool {
+    let Ok(payload) = serde_json::to_string(request) else {
+        return false;
+    };
+    send_payload_to_port_file(port_path, &payload)
+}
+
 fn forward_to_existing(port_path: &Path, request: &LaunchRequest) -> bool {
     let Ok(payload) = serde_json::to_string(request) else {
         return false;
     };
     for _ in 0..MAX_FORWARD_RETRIES {
-        if let Ok(raw_addr) = fs::read_to_string(port_path) {
-            let addr = raw_addr.trim();
-            if let Ok(parsed) = addr.parse()
-                && let Ok(mut stream) =
-                    TcpStream::connect_timeout(&parsed, Duration::from_millis(CONNECT_TIMEOUT_MS))
-            {
-                let _ = stream.set_write_timeout(Some(Duration::from_millis(CONNECT_TIMEOUT_MS)));
-                let _ = stream.set_read_timeout(Some(Duration::from_millis(CONNECT_TIMEOUT_MS)));
-                if stream.write_all(format!("{payload}\n").as_bytes()).is_ok() {
-                    let mut ack = String::new();
-                    let mut reader = BufReader::new(stream);
-                    if reader.read_line(&mut ack).is_ok() && ack.trim() == "OK" {
-                        return true;
-                    }
-                    return true;
-                }
-            }
+        if send_payload_to_port_file(port_path, &payload) {
+            return true;
         }
         thread::sleep(Duration::from_millis(RETRY_DELAY_MS));
     }
     false
+}
+
+fn send_payload_to_port_file(port_path: &Path, payload: &str) -> bool {
+    let Ok(raw_addr) = fs::read_to_string(port_path) else {
+        return false;
+    };
+    let Ok(parsed) = raw_addr.trim().parse() else {
+        return false;
+    };
+    let Ok(mut stream) =
+        TcpStream::connect_timeout(&parsed, Duration::from_millis(CONNECT_TIMEOUT_MS))
+    else {
+        return false;
+    };
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(CONNECT_TIMEOUT_MS)));
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(CONNECT_TIMEOUT_MS)));
+    if stream.write_all(format!("{payload}\n").as_bytes()).is_err() {
+        return false;
+    }
+    let mut ack = String::new();
+    let mut reader = BufReader::new(stream);
+    if reader.read_line(&mut ack).is_ok() && ack.trim() == "OK" {
+        return true;
+    }
+    true
 }
 
 #[cfg(test)]
@@ -209,6 +227,7 @@ mod tests {
             files: vec![PathBuf::from("D:\\Video\\Sample.mkv")],
             enqueue: true,
             initial_tab: Some(ActivePageKind::NowPlaying),
+            ..Default::default()
         };
         assert!(matches!(
             acquire_or_forward(&dir, &second, true),

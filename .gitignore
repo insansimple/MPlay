@@ -28,3 +28,7 @@
 Thumbs.db
 *.swp
 *.swo
+
+# Kunci privat & paket ekstensi Chrome lokal (jangan pernah di-commit)
+*.pem
+*.crx

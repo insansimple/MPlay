@@ -18,9 +18,10 @@ import { RadioTvData, RadioTvView, ChannelRow, EpgRow, StreamDialogMode, StreamG
 import { DocumentData, DocumentViewerView, PdfNavRow, PdfPageRow, PdfTabRow } from "views/document_viewer.slint";
 import { MarkdownData, MarkdownViewerView, MdBlockRow, MdOutlineRow } from "views/markdown_viewer.slint";
 import { YoutubeChannelRow, YoutubeData, YoutubeDownloadRow, YoutubeVideoRow, YoutubeView } from "views/youtube.slint";
+import { DownloaderData, DownloaderView, DownloadTaskRow } from "views/downloader.slint";
 import { SettingsData, SettingsView, ShortcutDocRow } from "views/settings.slint";
 
-export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, DocumentData, EngineRow, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, MarkdownData, MdBlockRow, MdOutlineRow, ModelItemRow, ModelOptionItem, PdfNavRow, PdfPageRow, PdfTabRow, PlaylistSummaryRow, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, StreamGroupRow, StreamSourceRow, Theme, ThemeMode, TickMark, VideoViewState, YoutubeChannelRow, YoutubeData, YoutubeDownloadRow, YoutubeVideoRow }
+export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, DocumentData, DownloaderData, DownloadTaskRow, EngineRow, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, MarkdownData, MdBlockRow, MdOutlineRow, ModelItemRow, ModelOptionItem, PdfNavRow, PdfPageRow, PdfTabRow, PlaylistSummaryRow, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, StreamGroupRow, StreamSourceRow, Theme, ThemeMode, TickMark, VideoViewState, YoutubeChannelRow, YoutubeData, YoutubeDownloadRow, YoutubeVideoRow }
 
 export component MainWindow inherits Window {
     title: @tr("MPlay");
@@ -87,10 +88,9 @@ export component MainWindow inherits Window {
     in-out property <int> contrast: 0;
     in-out property <int> saturation: 0;
     in-out property <int> gamma: 0;
-    in-out property <bool> converter-bg-running: false;
-    in-out property <float> converter-bg-progress: 0.0;
-    in-out property <bool> subtitle-bg-running: false;
-    in-out property <float> subtitle-bg-progress: 0.0;
+    in-out property <bool> converter-bg-running: false; in-out property <float> converter-bg-progress: 0.0;
+    in-out property <bool> subtitle-bg-running: false; in-out property <float> subtitle-bg-progress: 0.0;
+    in-out property <bool> downloader-bg-running: false; in-out property <float> downloader-bg-progress: 0.0;
     in-out property <LibraryData> library;
     in-out property <[HistoryItemRow]> library-history: [];
     in-out property <[PlaylistSummaryRow]> library-playlists: [];
@@ -124,6 +124,7 @@ export component MainWindow inherits Window {
     in-out property <[EpgRow]> epg-entries: [];
     in-out property <YoutubeData> youtube; in-out property <[YoutubeVideoRow]> yt-videos: [];
     in-out property <[YoutubeChannelRow]> yt-channels: []; in-out property <[YoutubeDownloadRow]> yt-downloads: [];
+    in-out property <DownloaderData> downloader; in-out property <[DownloadTaskRow]> download-tasks: [];
     in-out property <ConverterData> converter; in-out property <[ConvertJobRow]> convert-jobs: []; in-out property <[string]> convert-presets: [];
     in-out property <AutoSubtitleData> auto-subtitle; in-out property <[ModelOptionItem]> subtitle-model-options: [];
     in-out property <[ModelOptionItem]> subtitle-translator-options: [];
@@ -138,6 +139,7 @@ export component MainWindow inherits Window {
     callback stream-action(string); callback stream-tab-selected(int); callback stream-search-changed(string);
     callback stream-group-selected(string); callback stream-source-action(string, int); callback stream-row-action(string, int); callback stream-dialog-submit(string, string, string, string, string);
     callback yt-action(string, string); callback yt-row-action(string, int, string); callback yt-viewport-changed(length, length);
+    callback downloader-action(string, int, string);
     callback convert-action(string); callback convert-preset-selected(string); callback convert-conflict-selected(string);
     callback convert-row-action(string, int); callback convert-row-preset-selected(int, string); callback convert-advanced-changed(string, string);
     callback subtitle-action(string); callback subtitle-config-changed(string, string); callback subtitle-model-action(string, string);
@@ -216,6 +218,7 @@ export component MainWindow inherits Window {
                         : root.active-page == AppPage.image-viewer ? (root.image-meta.file-name != "" ? root.image-meta.file-name : @tr("Penampil Gambar"))
                         : root.active-page == AppPage.radio-tv ? @tr("Radio & TV")
                         : root.active-page == AppPage.youtube ? @tr("YouTube")
+                        : root.active-page == AppPage.downloader ? @tr("Downloader")
                         : root.active-page == AppPage.converter ? @tr("Konverter")
                         : root.active-page == AppPage.auto-subtitle ? @tr("Subtitle Studio")
                         : root.active-page == AppPage.document-viewer ? (root.document.file-name != "" ? root.document.file-name : @tr("Penampil PDF"))
@@ -240,15 +243,11 @@ export component MainWindow inherits Window {
 
                     // z lebih tinggi dari viewport agar tooltip sidebar collapsed tampil di atas.
                     if !root.immersive-video: Sidebar {
-                        z: 10;
-                        active-page: root.active-page;
-                        expanded: root.sidebar-expanded;
-                        converter-running: root.converter-bg-running;
-                        converter-progress: root.converter-bg-progress;
-                        subtitle-running: root.subtitle-bg-running;
-                        subtitle-progress: root.subtitle-bg-progress;
-                        page-selected(page) => { root.page-selected(page); }
-                        toggle-expanded => { root.toggle-sidebar-clicked(); }
+                        z: 10; active-page: root.active-page; expanded: root.sidebar-expanded;
+                        converter-running: root.converter-bg-running; converter-progress: root.converter-bg-progress;
+                        subtitle-running: root.subtitle-bg-running; subtitle-progress: root.subtitle-bg-progress;
+                        downloader-running: root.downloader-bg-running; downloader-progress: root.downloader-bg-progress;
+                        page-selected(page) => { root.page-selected(page); } toggle-expanded => { root.toggle-sidebar-clicked(); }
                     }
 
                 if !root.immersive-video: Rectangle {
@@ -383,6 +382,10 @@ export component MainWindow inherits Window {
                         row-action(a, idx, p) => { root.yt-row-action(a, idx, p); }
                         list-viewport-changed(y, h) => { root.yt-viewport-changed(y, h); }
                     }
+                    if root.active-page == AppPage.downloader: DownloaderView {
+                        width: 100%; height: 100%; data <=> root.downloader;
+                        tasks: root.download-tasks; action(a, id, p) => { root.downloader-action(a, id, p); }
+                    }
 
                     if root.active-page == AppPage.converter: ConverterView {
                         data <=> root.converter; jobs: root.convert-jobs; presets: root.convert-presets;
@@ -474,25 +477,13 @@ export component MainWindow inherits Window {
 
     // Bingkai luar 1px membulat 8px agar jendela frameless rapi dan tidak terasa terpotong.
     if !root.immersive-video && !root.is-maximized: Rectangle {
-        z: 190;
-        width: 100%;
-        height: 100%;
-        background: transparent;
-        border-radius: Theme.window-radius;
-        border-width: Theme.border-width;
-        border-color: Theme.line;
+        z: 190; width: 100%; height: 100%; background: transparent;
+        border-radius: Theme.window-radius; border-width: Theme.border-width; border-color: Theme.line;
     }
 
     if !root.immersive-video && !root.is-maximized: WindowResizeHandles {
-        z: 200;
-        width: 100%;
-        height: 100%;
-        resize-started(dir) => { root.window-resize-started(dir); }
+        z: 200; width: 100%; height: 100%; resize-started(dir) => { root.window-resize-started(dir); }
     }
 
-    GlobalTooltipOverlay {
-        z: 999;
-        width: 100%;
-        height: 100%;
-    }
+    GlobalTooltipOverlay { z: 999; width: 100%; height: 100%; }
 }

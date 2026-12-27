@@ -3,6 +3,7 @@
 pub mod app_update;
 pub mod audio;
 pub mod desktop_integration;
+pub mod downloader;
 // Modul domain konversi disiapkan di Plan 13 dan dipakai penuh oleh Plan 14–15.
 #[allow(dead_code)]
 pub mod convert;

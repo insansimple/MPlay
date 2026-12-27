@@ -21,6 +21,9 @@ pub fn apply_launch_request(ui: &MainWindow, state: &Rc<RefCell<AppState>>, req:
         st.settings.active_page = tab;
         st.persist_settings();
     }
+    if let Some(bridge_req) = req.bridge_payload {
+        super::download_view::handle_bridge_request(ui, state, bridge_req);
+    }
     if req.files.is_empty() {
         return;
     }

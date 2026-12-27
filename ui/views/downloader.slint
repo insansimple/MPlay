@@ -1,0 +1,465 @@
+// Layar Download Manager MPlay + tombol pasang Ekstensi Chrome MPlay Web Grabber (Plan 29).
+import { ListView, ProgressIndicator } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "../components/action_button.slint";
+import { DownloadAddDialog } from "../components/download_add_dialog.slint";
+import { DownloadExtensionDialog } from "../components/download_extension_dialog.slint";
+import { IconButton, TooltipPlacement } from "../components/icon_button.slint";
+import { EmptyState, ErrorState, LoadingState } from "../components/state_views.slint";
+import { StatusTone } from "../components/status_badge.slint";
+import { Theme } from "../theme.slint";
+import { VideoViewState } from "now_playing_video.slint";
+
+export struct DownloadTaskRow {
+    id: int,
+    title: string,
+    filename: string,
+    category-label: string,
+    source-host: string,
+    status-label: string,
+    status-tone: StatusTone,
+    progress: float,
+    percent-text: string,
+    size-text: string,
+    speed-text: string,
+    eta-text: string,
+    connections-text: string,
+    error-text: string,
+    is-active: bool,
+    is-paused: bool,
+    is-completed: bool,
+    is-failed: bool,
+}
+
+export struct DownloaderData {
+    view-state: VideoViewState,
+    filter-key: string,
+    count-text: string,
+    active-count-text: string,
+    speed-limit-kbps: int,
+    max-concurrent: int,
+    default-dir: string,
+    chrome-ext-installed: bool,
+    chrome-native-registered: bool,
+    chrome-connected-recently: bool,
+    chrome-ext-dir: string,
+    chrome-ext-id: string,
+    chrome-bridge-port: int,
+    chrome-bridge-token: string,
+    chrome-status-text: string,
+    add-dialog-open: bool,
+    ext-dialog-open: bool,
+    add-url: string,
+    add-title: string,
+    add-quality: string,
+    add-referer: string,
+    add-segments: int,
+    error-detail: string,
+}
+
+component FilterNavRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked;
+
+    height: Theme.control-height;
+    border-radius: Theme.radius-control;
+    background: root.active ? Theme.selected-bg : touch.has-hover ? Theme.hover-tint : transparent;
+
+    if root.active: Rectangle {
+        x: 0px;
+        y: Theme.space-xs;
+        width: Theme.active-bar-width;
+        height: parent.height - Theme.space-xs * 2;
+        background: Theme.accent;
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-s;
+        Text {
+            text: root.label;
+            color: root.active ? Theme.accent : Theme.text;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-body;
+            font-weight: root.active ? Theme.weight-semibold : Theme.weight-regular;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component DownloaderView inherits Rectangle {
+    in-out property <DownloaderData> data;
+    in property <[DownloadTaskRow]> tasks: [];
+    callback action(string, int, string);
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        Rectangle {
+            z: 30;
+            height: Theme.toolbar-height;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-sm;
+                padding-top: Theme.space-s;
+                padding-bottom: Theme.space-s;
+                spacing: Theme.space-s;
+
+                ActionButton {
+                    label: @tr("Tambah Unduhan");
+                    icon: IconSet.Plus;
+                    has-icon: true;
+                    primary: true;
+                    clicked => { root.action("open-add-dialog", 0, ""); }
+                }
+
+                if !root.data.chrome-ext-installed: ActionButton {
+                    label: @tr("Pasang Ekstensi Chrome");
+                    icon: IconSet.Globe;
+                    has-icon: true;
+                    secondary: true;
+                    clicked => { root.action("open-ext-dialog", 0, ""); }
+                }
+
+                if root.data.chrome-ext-installed: ActionButton {
+                    label: root.data.chrome-connected-recently ? @tr("Ekstensi Chrome (Aktif)") : @tr("Ekstensi Chrome");
+                    icon: IconSet.Globe;
+                    has-icon: true;
+                    quiet: true;
+                    clicked => { root.action("open-ext-dialog", 0, ""); }
+                }
+
+                ActionButton {
+                    label: @tr("Jeda Semua");
+                    icon: IconSet.Pause;
+                    has-icon: true;
+                    clicked => { root.action("pause-all", 0, ""); }
+                }
+                ActionButton {
+                    label: @tr("Lanjutkan Semua");
+                    icon: IconSet.Play;
+                    has-icon: true;
+                    clicked => { root.action("resume-all", 0, ""); }
+                }
+                ActionButton {
+                    label: @tr("Bersihkan Selesai");
+                    clicked => { root.action("clear-finished", 0, ""); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Text {
+                    text: root.data.count-text;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+
+            // Sidebar kategori & kontrol kecepatan (alignment: start sesuai design.md).
+            Rectangle {
+                width: Theme.sidebar-expanded-width;
+                background: Theme.chrome;
+
+                VerticalLayout {
+                    alignment: start;
+                    padding: Theme.space-s;
+                    spacing: Theme.space-xs;
+
+                    Text {
+                        text: @tr("Kategori");
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-semibold;
+                    }
+
+                    FilterNavRow { label: @tr("Semua Unduhan"); active: root.data.filter-key == "all"; clicked => { root.action("set-filter", 0, "all"); } }
+                    FilterNavRow { label: @tr("Sedang Berjalan"); active: root.data.filter-key == "active"; clicked => { root.action("set-filter", 0, "active"); } }
+                    FilterNavRow { label: @tr("Selesai"); active: root.data.filter-key == "completed"; clicked => { root.action("set-filter", 0, "completed"); } }
+                    FilterNavRow { label: @tr("Dijeda / Gagal"); active: root.data.filter-key == "paused_failed"; clicked => { root.action("set-filter", 0, "paused_failed"); } }
+
+                    Rectangle { height: Theme.border-width; background: Theme.line; }
+
+                    FilterNavRow { label: @tr("Video"); active: root.data.filter-key == "video"; clicked => { root.action("set-filter", 0, "video"); } }
+                    FilterNavRow { label: @tr("Audio"); active: root.data.filter-key == "audio"; clicked => { root.action("set-filter", 0, "audio"); } }
+                    FilterNavRow { label: @tr("Dokumen"); active: root.data.filter-key == "document"; clicked => { root.action("set-filter", 0, "document"); } }
+                    FilterNavRow { label: @tr("Arsip"); active: root.data.filter-key == "archive"; clicked => { root.action("set-filter", 0, "archive"); } }
+
+                    Rectangle { height: Theme.border-width; background: Theme.line; }
+
+                    Text {
+                        text: @tr("Batas Kecepatan");
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-semibold;
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.space-xs;
+                        ActionButton { label: @tr("Penuh"); primary: root.data.speed-limit-kbps == 0; clicked => { root.action("set-speed-limit", 0, "0"); } }
+                        ActionButton { label: "2 MB/d"; primary: root.data.speed-limit-kbps == 2048; clicked => { root.action("set-speed-limit", 0, "2048"); } }
+                        ActionButton { label: "5 MB/d"; primary: root.data.speed-limit-kbps == 5120; clicked => { root.action("set-speed-limit", 0, "5120"); } }
+                    }
+
+                    Text {
+                        text: @tr("Maks Bersamaan");
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-semibold;
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.space-xs;
+                        ActionButton { label: "2"; primary: root.data.max-concurrent == 2; clicked => { root.action("set-max-concurrent", 0, "2"); } }
+                        ActionButton { label: "3"; primary: root.data.max-concurrent == 3; clicked => { root.action("set-max-concurrent", 0, "3"); } }
+                        ActionButton { label: "5"; primary: root.data.max-concurrent == 5; clicked => { root.action("set-max-concurrent", 0, "5"); } }
+                    }
+
+                    Rectangle { height: Theme.border-width; background: Theme.line; }
+
+                    Text {
+                        text: @tr("Folder Simpan");
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-semibold;
+                    }
+                    Text {
+                        text: root.data.default-dir;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-caption;
+                        overflow: elide;
+                    }
+                    ActionButton {
+                        label: @tr("Ubah Folder");
+                        icon: IconSet.FolderOpen;
+                        has-icon: true;
+                        clicked => { root.action("pick-default-dir", 0, ""); }
+                    }
+                }
+            }
+
+            Rectangle { width: Theme.border-width; background: Theme.line; }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.bg;
+
+                if root.data.view-state == VideoViewState.empty: EmptyState {
+                    width: 100%;
+                    height: 100%;
+                    icon: IconSet.Download;
+                    title: @tr("Belum ada tugas unduhan");
+                    description: root.data.chrome-ext-installed
+                        ? @tr("Tambahkan URL berkas atau tangkap video langsung dari ekstensi Chrome MPlay Web Grabber.")
+                        : @tr("Tambahkan URL secara manual atau pasang Ekstensi Chrome untuk menangkap video & stream langsung dari browser.");
+                    action-label: @tr("Tambah Unduhan");
+                    secondary-label: root.data.chrome-ext-installed ? "" : @tr("Pasang Ekstensi Chrome");
+                    action-clicked => { root.action("open-add-dialog", 0, ""); }
+                    secondary-clicked => { root.action("open-ext-dialog", 0, ""); }
+                }
+
+                if root.data.view-state == VideoViewState.loading: LoadingState {
+                    width: 100%;
+                    height: 100%;
+                    label: @tr("Memuat daftar unduhan...");
+                }
+
+                if root.data.view-state == VideoViewState.failed: ErrorState {
+                    width: 100%;
+                    height: 100%;
+                    title: @tr("Gagal memuat daftar unduhan");
+                    detail: root.data.error-detail;
+                    retry-clicked => { root.action("refresh", 0, ""); }
+                }
+
+                if root.data.view-state == VideoViewState.active: ListView {
+                    width: 100%;
+                    height: 100%;
+                    for t in root.tasks: Rectangle {
+                        width: parent.width;
+                        height: 74px;
+                        background: row-touch.has-hover ? Theme.hover-tint : transparent;
+
+                        row-touch := TouchArea {}
+
+                        VerticalLayout {
+                            width: 100%;
+                            height: 100%;
+                            padding-left: Theme.space-m;
+                            padding-right: Theme.space-m;
+                            padding-top: Theme.space-s;
+                            padding-bottom: Theme.space-s;
+                            spacing: Theme.space-xs;
+
+                            HorizontalLayout {
+                                width: 100%;
+                                spacing: Theme.space-s;
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+
+                                    HorizontalLayout {
+                                        spacing: Theme.space-s;
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: t.title != "" ? t.title : t.filename;
+                                            color: Theme.text;
+                                            font-family: Theme.font-sans;
+                                            font-size: Theme.font-body;
+                                            font-weight: Theme.weight-semibold;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: (t.is-active || t.is-paused) && t.progress > 0.001
+                                                ? (t.percent-text + " | " + t.status-label)
+                                                : t.status-label;
+                                            color: t.status-tone == StatusTone.ok ? Theme.status-ok
+                                                : t.status-tone == StatusTone.warn ? Theme.status-warn
+                                                : t.status-tone == StatusTone.error ? Theme.status-error
+                                                : t.status-tone == StatusTone.info ? Theme.status-info
+                                                : Theme.text-muted;
+                                            font-family: Theme.font-sans;
+                                            font-size: Theme.font-caption;
+                                            font-weight: Theme.weight-semibold;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: Theme.space-s;
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: t.error-text != "" ? t.error-text : (t.category-label + " | " + t.source-host + (t.connections-text != "" ? (" | " + t.connections-text) : ""));
+                                            color: t.error-text != "" ? Theme.status-error : Theme.text-muted;
+                                            font-family: Theme.font-sans;
+                                            font-size: Theme.font-caption;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: t.size-text + (t.speed-text != "-" ? (" | " + t.speed-text) : "") + (t.eta-text != "-" ? (" | " + t.eta-text) : "");
+                                            color: Theme.text-muted;
+                                            font-family: Theme.font-mono;
+                                            font-size: Theme.font-caption;
+                                        }
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    width: 108px;
+                                    alignment: center;
+                                    HorizontalLayout {
+                                        alignment: end;
+                                        spacing: Theme.space-xs;
+                                        if t.is-active: IconButton {
+                                            icon: IconSet.Pause;
+                                            label: @tr("Jeda unduhan");
+                                            tooltip-placement: TooltipPlacement.bottom-end;
+                                            clicked => { root.action("row-pause", t.id, ""); }
+                                        }
+                                        if t.is-paused || t.is-failed: IconButton {
+                                            icon: IconSet.Play;
+                                            label: @tr("Lanjutkan / Ulangi unduhan");
+                                            tooltip-placement: TooltipPlacement.bottom-end;
+                                            clicked => { root.action("row-resume", t.id, ""); }
+                                        }
+                                        if t.is-completed: IconButton {
+                                            icon: IconSet.Play;
+                                            label: @tr("Buka atau putar di MPlay");
+                                            tooltip-placement: TooltipPlacement.bottom-end;
+                                            clicked => { root.action("row-open-media", t.id, ""); }
+                                        }
+                                        if t.is-completed: IconButton {
+                                            icon: IconSet.FolderOpen;
+                                            label: @tr("Buka folder hasil");
+                                            tooltip-placement: TooltipPlacement.bottom-end;
+                                            clicked => { root.action("row-open-folder", t.id, ""); }
+                                        }
+                                        IconButton {
+                                            icon: IconSet.Trash2;
+                                            label: @tr("Hapus tugas unduhan");
+                                            tooltip-placement: TooltipPlacement.bottom-end;
+                                            clicked => { root.action("row-delete", t.id, ""); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 100%;
+                                height: Theme.seek-track-height + 2px;
+                                border-radius: Theme.radius-small;
+                                background: Theme.line;
+                                clip: true;
+                                if !(t.is-active && t.progress <= 0.001): Rectangle {
+                                    x: 0px;
+                                    y: 0px;
+                                    height: parent.height;
+                                    width: parent.width * max(0.0, min(1.0, t.progress));
+                                    background: t.is-failed ? Theme.status-error : t.is-completed ? Theme.status-ok : Theme.accent;
+                                }
+                                if t.is-active && t.progress <= 0.001: ProgressIndicator {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    indeterminate: true;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            y: parent.height - Theme.border-width;
+                            width: 100%;
+                            height: Theme.border-width;
+                            background: Theme.line;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.data.add-dialog-open: DownloadAddDialog {
+        width: 100%;
+        height: 100%;
+        url-text <=> root.data.add-url;
+        title-text <=> root.data.add-title;
+        quality-value <=> root.data.add-quality;
+        referer-text <=> root.data.add-referer;
+        segments-value <=> root.data.add-segments;
+        target-dir: root.data.default-dir;
+        browse-folder => { root.action("pick-default-dir", 0, ""); }
+        submit(payload) => { root.action("submit-add-dialog", 0, payload); }
+        closed => { root.action("close-add-dialog", 0, ""); }
+    }
+
+    if root.data.ext-dialog-open: DownloadExtensionDialog {
+        width: 100%;
+        height: 100%;
+        ext-dir: root.data.chrome-ext-dir;
+        native-registered: root.data.chrome-native-registered;
+        connected-recently: root.data.chrome-connected-recently;
+        bridge-port: root.data.chrome-bridge-port;
+        bridge-token: root.data.chrome-bridge-token;
+        extension-id <=> root.data.chrome-ext-id;
+        status-text: root.data.chrome-status-text;
+        action(a, p) => { root.action(a, 0, p); }
+        closed => { root.action("close-ext-dialog", 0, ""); }
+    }
+}

@@ -37,6 +37,10 @@ try {
         $src = Join-Path $Root $f
         if (Test-Path $src) { Copy-Item $src (Join-Path $StageRoot $f) -Force }
     }
+    $extSrc = Join-Path $Root "extensions\mplay-chrome-extension"
+    if (Test-Path $extSrc) {
+        Copy-Item $extSrc (Join-Path $StageRoot "chrome-extension") -Recurse -Force
+    }
     Copy-Item (Join-Path $Root "ui\assets\fonts\OFL-IBMPlexSans.txt") (Join-Path $StageRoot "licenses\OFL-IBMPlexSans.txt") -Force
     Copy-Item (Join-Path $Root "ui\assets\fonts\OFL-IBMPlexMono.txt") (Join-Path $StageRoot "licenses\OFL-IBMPlexMono.txt") -Force
 

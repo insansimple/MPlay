@@ -5,6 +5,9 @@ pub mod app_updater;
 #[allow(dead_code)]
 pub mod audio_extract;
 pub mod audio_meta;
+pub mod chrome_bridge;
+pub mod chrome_host_reg;
+pub mod downloader;
 pub mod engine_installer;
 // Sidecar FFmpeg disiapkan di Plan 14 untuk UI Media Converter Plan 15.
 #[allow(dead_code)]

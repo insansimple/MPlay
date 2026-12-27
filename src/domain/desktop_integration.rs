@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use super::storage::ActivePageKind;
+use super::{downloader::BridgeRequest, storage::ActivePageKind};
 
 /// Preferensi integrasi desktop Windows yang disimpan di `app_settings`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,12 +40,17 @@ pub struct LaunchRequest {
     pub files: Vec<PathBuf>,
     pub enqueue: bool,
     pub initial_tab: Option<ActivePageKind>,
+    #[serde(default)]
+    pub bridge_payload: Option<BridgeRequest>,
 }
 
 impl LaunchRequest {
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.files.is_empty() && !self.enqueue && self.initial_tab.is_none()
+        self.files.is_empty()
+            && !self.enqueue
+            && self.initial_tab.is_none()
+            && self.bridge_payload.is_none()
     }
 }
 
@@ -106,6 +111,7 @@ pub fn parse_tab_flag(raw: &str) -> Option<ActivePageKind> {
         "image" | "gambar" => Some(ActivePageKind::ImageViewer),
         "radio" | "tv" | "radio-tv" => Some(ActivePageKind::RadioTv),
         "youtube" | "yt" => Some(ActivePageKind::Youtube),
+        "downloader" | "download" | "unduhan" => Some(ActivePageKind::Downloader),
         "convert" | "converter" | "konverter" => Some(ActivePageKind::Converter),
         "subtitle" | "auto-subtitle" => Some(ActivePageKind::AutoSubtitle),
         "pdf" | "document" => Some(ActivePageKind::DocumentViewer),
@@ -144,6 +150,8 @@ pub struct BackgroundProgressInputs {
     pub engine_download_active: bool,
     pub youtube_download_active: bool,
     pub youtube_download_progress: f32,
+    pub downloader_active: bool,
+    pub downloader_progress: f32,
     pub has_recent_error: bool,
 }
 
@@ -162,6 +170,7 @@ pub fn aggregate_taskbar_progress(inputs: BackgroundProgressInputs) -> TaskbarPr
             inputs.youtube_download_active,
             inputs.youtube_download_progress,
         ),
+        (inputs.downloader_active, inputs.downloader_progress),
     ] {
         if active {
             if prog.is_finite() && prog > 0.0 {

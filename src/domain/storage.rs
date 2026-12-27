@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use super::desktop_integration::DesktopIntegrationSettings;
+use super::{desktop_integration::DesktopIntegrationSettings, downloader::DownloaderSettings};
 
 pub const DEFAULT_VOLUME: u8 = 80;
 pub const MAX_VOLUME: u8 = 100;
@@ -46,6 +46,7 @@ pub enum ActivePageKind {
     ImageViewer,
     RadioTv,
     Youtube,
+    Downloader,
     Converter,
     AutoSubtitle,
     DocumentViewer,
@@ -110,6 +111,8 @@ pub struct AppSettings {
     pub pip_enabled: bool,
     #[serde(default)]
     pub desktop: DesktopIntegrationSettings,
+    #[serde(default)]
+    pub downloader: DownloaderSettings,
 }
 
 impl Default for AppSettings {
@@ -129,6 +132,7 @@ impl Default for AppSettings {
             ui_language: "id".into(),
             pip_enabled: true,
             desktop: DesktopIntegrationSettings::default(),
+            downloader: DownloaderSettings::default(),
         }
     }
 }
@@ -143,6 +147,19 @@ impl AppSettings {
         self.cache_dir = clean_opt_path(self.cache_dir);
         self.models_dir = clean_opt_path(self.models_dir);
         self.ffmpeg_dir = clean_opt_path(self.ffmpeg_dir);
+        self.downloader.default_dir = clean_opt_path(self.downloader.default_dir);
+        self.downloader.max_concurrent = self.downloader.max_concurrent.clamp(1, 8);
+        self.downloader.segments_per_file = self.downloader.segments_per_file.clamp(1, 16);
+        self.downloader.extension_id = self.downloader.extension_id.trim().to_string();
+        if self.downloader.extension_id.is_empty() {
+            self.downloader.extension_id = super::downloader::DEFAULT_EXTENSION_ID.into();
+        }
+        if self.downloader.bridge_port == 0 {
+            self.downloader.bridge_port = super::downloader::DEFAULT_BRIDGE_PORT;
+        }
+        if self.downloader.bridge_token.trim().is_empty() {
+            self.downloader.bridge_token = super::downloader::default_bridge_token();
+        }
         if self.ui_language.trim().is_empty() {
             self.ui_language = "id".into();
         }

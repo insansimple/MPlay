@@ -1,0 +1,183 @@
+// Dialog tambah unduhan baru untuk Tab Downloader (Plan 29).
+import { ComboBox, LineEdit } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+export component DownloadAddDialog inherits Rectangle {
+    in-out property <string> url-text: "";
+    in-out property <string> title-text: "";
+    in-out property <string> quality-value: "direct";
+    in-out property <string> referer-text: "";
+    in-out property <string> target-dir: "";
+    in-out property <int> segments-value: 4;
+    callback submit(string);
+    callback browse-folder;
+    callback closed;
+
+    background: #00000060;
+    z: 95;
+    TouchArea { clicked => { root.closed(); } }
+
+    Rectangle {
+        width: 520px;
+        height: box.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.surface;
+        border-radius: Theme.radius-panel;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-offset-y;
+        drop-shadow-color: Theme.shadow-color;
+
+        TouchArea {}
+
+        box := VerticalLayout {
+            alignment: start;
+            padding: Theme.space-m;
+            spacing: Theme.space-s;
+
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                Text {
+                    horizontal-stretch: 1;
+                    text: @tr("Tambah Unduhan Baru");
+                    color: Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-section;
+                    font-weight: Theme.weight-semibold;
+                    vertical-alignment: center;
+                }
+                IconButton {
+                    icon: IconSet.X;
+                    label: @tr("Tutup dialog");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.closed(); }
+                }
+            }
+
+            Rectangle { height: Theme.border-width; background: Theme.line; }
+
+            Text {
+                text: @tr("URL Berkas / Halaman Video / Stream (.m3u8, .mpd, HTTP/HTTPS)");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+            }
+            LineEdit {
+                text <=> root.url-text;
+                placeholder-text: @tr("https://contoh.com/video.mp4 atau URL halaman video");
+                height: Theme.control-height;
+            }
+
+            Text {
+                text: @tr("Nama / Judul Berkas (opsional, otomatis dari server bila kosong)");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+            }
+            LineEdit {
+                text <=> root.title-text;
+                placeholder-text: @tr("Nama berkas keluaran");
+                height: Theme.control-height;
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: Theme.space-xs;
+                    Text {
+                        text: @tr("Mode / Kualitas");
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                    }
+                    ComboBox {
+                        height: Theme.control-height;
+                        model: [@tr("Langsung / Otomatis"), "1080p", "720p", "480p", @tr("Audio saja")];
+                        current-index: root.quality-value == "1080p" ? 1
+                            : root.quality-value == "720p" ? 2
+                            : root.quality-value == "480p" ? 3
+                            : root.quality-value == "audio" ? 4 : 0;
+                        selected(v) => {
+                            root.quality-value = v == "1080p" ? "1080p"
+                                : v == "720p" ? "720p"
+                                : v == "480p" ? "480p"
+                                : v == @tr("Audio saja") ? "audio" : "direct";
+                        }
+                    }
+                }
+                VerticalLayout {
+                    width: 140px;
+                    spacing: Theme.space-xs;
+                    Text {
+                        text: @tr("Koneksi Segmen");
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.space-xs;
+                        ActionButton { label: "1"; primary: root.segments-value == 1; clicked => { root.segments-value = 1; } }
+                        ActionButton { label: "4"; primary: root.segments-value == 4; clicked => { root.segments-value = 4; } }
+                        ActionButton { label: "8"; primary: root.segments-value == 8; clicked => { root.segments-value = 8; } }
+                    }
+                }
+            }
+
+            Text {
+                text: @tr("Referer (opsional)");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+            }
+            LineEdit {
+                text <=> root.referer-text;
+                placeholder-text: @tr("https://situs-asal.example/");
+                height: Theme.control-height;
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.target-dir != "" ? root.target-dir : @tr("Folder Unduhan Default");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                ActionButton {
+                    label: @tr("Pilih Folder");
+                    icon: IconSet.FolderOpen;
+                    has-icon: true;
+                    clicked => { root.browse-folder(); }
+                }
+            }
+
+            Rectangle { height: Theme.border-width; background: Theme.line; }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: Theme.space-s;
+                ActionButton {
+                    label: @tr("Batal");
+                    clicked => { root.closed(); }
+                }
+                ActionButton {
+                    label: @tr("Mulai Unduh");
+                    primary: true;
+                    enabled: root.url-text != "";
+                    clicked => {
+                        root.submit(root.url-text + "\n" + root.title-text + "\n" + root.quality-value + "\n" + root.referer-text + "\n" + root.segments-value);
+                    }
+                }
+            }
+        }
+    }
+}

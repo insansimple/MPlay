@@ -342,6 +342,28 @@ pub fn update_bg_job_indicator(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     if (ui.get_subtitle_bg_progress() - sub_progress).abs() > 0.001 || !sub_active {
         ui.set_subtitle_bg_progress(if sub_active { sub_progress } else { 0.0 });
     }
+    let (dl_active, dl_progress) = {
+        let st = state.borrow();
+        let du = st.download_ui.borrow();
+        let active: Vec<f32> = du
+            .tasks
+            .iter()
+            .filter(|t| t.status.is_active())
+            .map(|t| t.progress_ratio())
+            .collect();
+        if active.is_empty() {
+            (false, 0.0)
+        } else {
+            let avg = active.iter().sum::<f32>() / (active.len() as f32);
+            (true, avg.clamp(0.0, 1.0))
+        }
+    };
+    if ui.get_downloader_bg_running() != dl_active {
+        ui.set_downloader_bg_running(dl_active);
+    }
+    if (ui.get_downloader_bg_progress() - dl_progress).abs() > 0.001 || !dl_active {
+        ui.set_downloader_bg_progress(if dl_active { dl_progress } else { 0.0 });
+    }
 }
 
 pub fn apply_theme(ui: &MainWindow, pref: ThemePreference) {
@@ -376,6 +398,7 @@ pub fn page_to_ui(page: ActivePageKind) -> AppPage {
         ActivePageKind::ImageViewer => AppPage::ImageViewer,
         ActivePageKind::RadioTv => AppPage::RadioTv,
         ActivePageKind::Youtube => AppPage::Youtube,
+        ActivePageKind::Downloader => AppPage::Downloader,
         ActivePageKind::Converter => AppPage::Converter,
         ActivePageKind::AutoSubtitle => AppPage::AutoSubtitle,
         ActivePageKind::DocumentViewer => AppPage::DocumentViewer,
@@ -391,6 +414,7 @@ pub fn page_from_ui(page: AppPage) -> ActivePageKind {
         AppPage::ImageViewer => ActivePageKind::ImageViewer,
         AppPage::RadioTv => ActivePageKind::RadioTv,
         AppPage::Youtube => ActivePageKind::Youtube,
+        AppPage::Downloader => ActivePageKind::Downloader,
         AppPage::Converter => ActivePageKind::Converter,
         AppPage::AutoSubtitle => ActivePageKind::AutoSubtitle,
         AppPage::DocumentViewer => ActivePageKind::DocumentViewer,

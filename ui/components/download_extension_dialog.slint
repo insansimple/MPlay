@@ -1,0 +1,200 @@
+// Wizard pemasangan & pairing Ekstensi Chrome MPlay Web Grabber (Plan 29).
+import { LineEdit } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+export component DownloadExtensionDialog inherits Rectangle {
+    in property <string> ext-dir: "";
+    in property <bool> native-registered: false;
+    in property <bool> connected-recently: false;
+    in property <int> bridge-port: 47831;
+    in property <string> bridge-token: "";
+    in-out property <string> extension-id: "";
+    in property <string> status-text: "";
+    callback action(string, string);
+    callback closed;
+
+    background: #00000060;
+    z: 96;
+    TouchArea { clicked => { root.closed(); } }
+
+    Rectangle {
+        width: 580px;
+        height: box.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.surface;
+        border-radius: Theme.radius-panel;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-offset-y;
+        drop-shadow-color: Theme.shadow-color;
+
+        TouchArea {}
+
+        box := VerticalLayout {
+            alignment: start;
+            padding: Theme.space-m;
+            spacing: Theme.space-sm;
+
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                Text {
+                    horizontal-stretch: 1;
+                    text: @tr("Pasang Ekstensi Chrome (MPlay Web Grabber)");
+                    color: Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-section;
+                    font-weight: Theme.weight-semibold;
+                    vertical-alignment: center;
+                }
+                IconButton {
+                    icon: IconSet.X;
+                    label: @tr("Tutup panduan ekstensi");
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.closed(); }
+                }
+            }
+
+            Rectangle { height: Theme.border-width; background: Theme.line; }
+
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                Text {
+                    text: @tr("Status:");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.connected-recently ? @tr("Ekstensi Terhubung Aktif")
+                        : root.native-registered ? @tr("Native Host Terdaftar (siap dipakai dari Chrome)")
+                        : @tr("Belum Terpasang / Menunggu Pairing");
+                    color: root.connected-recently || root.native-registered ? Theme.status-ok : Theme.status-warn;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-body;
+                    font-weight: Theme.weight-semibold;
+                    vertical-alignment: center;
+                }
+            }
+
+            VerticalLayout {
+                alignment: start;
+                spacing: Theme.space-xs;
+                Text {
+                    text: @tr("1. Siapkan folder ekstensi & buka halaman chrome://extensions");
+                    color: Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-body;
+                    font-weight: Theme.weight-medium;
+                }
+                Text {
+                    text: root.ext-dir;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    ActionButton {
+                        label: @tr("Buka Folder & chrome://extensions");
+                        icon: IconSet.FolderOpen;
+                        has-icon: true;
+                        primary: true;
+                        clicked => { root.action("ext-prepare-and-open", ""); }
+                    }
+                    ActionButton {
+                        label: @tr("Salin Path Folder");
+                        icon: IconSet.Copy;
+                        has-icon: true;
+                        clicked => { root.action("ext-copy-dir", root.ext-dir); }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: start;
+                spacing: Theme.space-xs;
+                Text {
+                    text: @tr("2. Di Chrome: aktifkan Developer mode (kanan atas), klik Load unpacked, lalu pilih folder chrome-extension di atas.");
+                    color: Theme.text;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("Extension ID sudah dikunci tetap (tanpa tempel ID manual) dan Native Host didaftarkan otomatis.");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                }
+            }
+
+            VerticalLayout {
+                alignment: start;
+                spacing: Theme.space-xs;
+                Text {
+                    text: @tr("ID Ekstensi Tetap & ID Tambahan (opsional):");
+                    color: Theme.text-muted;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-caption;
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        text <=> root.extension-id;
+                        placeholder-text: "ppjifkmfcpccmklleapkmgkjddnjnlkj";
+                        height: Theme.control-height;
+                    }
+                    ActionButton {
+                        label: @tr("Daftarkan Ulang");
+                        clicked => { root.action("ext-register-host", root.extension-id); }
+                    }
+                    if root.native-registered: ActionButton {
+                        label: @tr("Cabut");
+                        clicked => { root.action("ext-unregister-host", ""); }
+                    }
+                }
+            }
+
+            if root.status-text != "": Text {
+                text: root.status-text;
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                wrap: word-wrap;
+            }
+
+            Rectangle { height: Theme.border-width; background: Theme.line; }
+
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                Text {
+                    horizontal-stretch: 1;
+                    text: "Token HTTP Lokal: " + root.bridge-token;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                ActionButton {
+                    label: @tr("Periksa Status");
+                    clicked => { root.action("ext-refresh-status", ""); }
+                }
+                ActionButton {
+                    label: @tr("Tutup");
+                    clicked => { root.closed(); }
+                }
+            }
+        }
+    }
+}

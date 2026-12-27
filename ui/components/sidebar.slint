@@ -9,6 +9,7 @@ export enum AppPage {
     image-viewer,
     radio-tv,
     youtube,
+    downloader,
     converter,
     auto-subtitle,
     document-viewer,
@@ -169,6 +170,8 @@ export component Sidebar inherits Rectangle {
     in property <float> converter-progress: 0.0;
     in property <bool> subtitle-running: false;
     in property <float> subtitle-progress: 0.0;
+    in property <bool> downloader-running: false;
+    in property <float> downloader-progress: 0.0;
     callback page-selected(AppPage);
     callback toggle-expanded;
 
@@ -227,6 +230,15 @@ export component Sidebar inherits Rectangle {
             expanded: root.expanded;
             active: root.active-page == AppPage.youtube;
             clicked => { root.page-selected(AppPage.youtube); }
+        }
+        SidebarItem {
+            icon: IconSet.Download;
+            label: @tr("Downloader");
+            expanded: root.expanded;
+            active: root.active-page == AppPage.downloader;
+            show-progress: root.downloader-running && root.active-page != AppPage.downloader;
+            progress: root.downloader-progress;
+            clicked => { root.page-selected(AppPage.downloader); }
         }
         SidebarItem {
             icon: IconSet.ArrowLeftRight;

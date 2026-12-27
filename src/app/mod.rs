@@ -13,6 +13,9 @@ mod document_models;
 mod document_render;
 mod document_tabs;
 mod document_view;
+mod download_actions;
+mod download_view;
+mod download_worker;
 mod drop_handler;
 mod engine_setup_ui;
 mod engine_setup_view;
@@ -61,10 +64,11 @@ use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, Timer};
 use crate::{
     app::{
         app_update_view::AppUpdateUiState, audio_view::AudioUiState, convert_view::ConvertUiState,
-        document_view::DocumentUiState, engine_setup_view::EngineSetupUiState,
-        image_view::ImageUiState, library_view::LibraryUiState, markdown_view::MarkdownUiState,
-        playback::PlaybackController, settings_view::SettingsUiState, stream_view::StreamUiState,
-        subtitle_view::SubtitleUiState, video_view::VideoUiState, youtube_ui::YoutubeUiState,
+        document_view::DocumentUiState, download_view::DownloadUiState,
+        engine_setup_view::EngineSetupUiState, image_view::ImageUiState,
+        library_view::LibraryUiState, markdown_view::MarkdownUiState, playback::PlaybackController,
+        settings_view::SettingsUiState, stream_view::StreamUiState, subtitle_view::SubtitleUiState,
+        video_view::VideoUiState, youtube_ui::YoutubeUiState,
     },
     domain::{desktop_integration::LaunchRequest, media_kind::MediaKind, storage::AppSettings},
     infra::{
@@ -94,6 +98,7 @@ pub struct AppState {
     pub app_update_ui: Rc<RefCell<AppUpdateUiState>>,
     pub stream_ui: Rc<RefCell<StreamUiState>>,
     pub convert_ui: Rc<RefCell<ConvertUiState>>,
+    pub download_ui: Rc<RefCell<DownloadUiState>>,
     pub subtitle_ui: Rc<RefCell<SubtitleUiState>>,
     pub youtube_ui: Rc<RefCell<YoutubeUiState>>,
     pub pending_dialogs: input::PendingDialogs,
@@ -159,6 +164,7 @@ pub fn wire(
     }
     let subtitle_ui = Rc::new(RefCell::new(SubtitleUiState::default()));
     let youtube_ui = Rc::new(RefCell::new(YoutubeUiState::new(&paths)));
+    let download_ui = Rc::new(RefCell::new(DownloadUiState::new(&settings.downloader)));
 
     let state = Rc::new(RefCell::new(AppState {
         settings: settings.clone(),
@@ -179,6 +185,7 @@ pub fn wire(
         app_update_ui: Rc::clone(&app_update_ui),
         stream_ui: Rc::clone(&stream_ui),
         convert_ui: Rc::clone(&convert_ui),
+        download_ui: Rc::clone(&download_ui),
         subtitle_ui: Rc::clone(&subtitle_ui),
         youtube_ui: Rc::clone(&youtube_ui),
         pending_dialogs: input::PendingDialogs::default(),
@@ -222,6 +229,7 @@ fn wire_views(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let library_ui = Rc::clone(&st.library_ui);
     let stream_ui = Rc::clone(&st.stream_ui);
     let convert_ui = Rc::clone(&st.convert_ui);
+    let download_ui = Rc::clone(&st.download_ui);
     let subtitle_ui = Rc::clone(&st.subtitle_ui);
     let youtube_ui = Rc::clone(&st.youtube_ui);
     drop(st);
@@ -237,6 +245,7 @@ fn wire_views(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     settings_view::wire_settings_view(ui, state, &settings_ui);
     stream_view::wire_stream_view(ui, state, &stream_ui);
     convert_view::wire_convert_view(ui, state, &convert_ui);
+    download_view::wire_download_view(ui, state, &download_ui);
     subtitle_view::wire_subtitle_view(ui, state, &subtitle_ui);
     youtube_view::wire_youtube_view(ui, state, &youtube_ui);
     input::wire_file_drop(ui, state);

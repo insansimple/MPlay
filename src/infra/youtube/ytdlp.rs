@@ -182,7 +182,7 @@ pub fn update_ytdlp() -> Result<String, YoutubeError> {
     Err(YoutubeError::DownloadFailed(detail))
 }
 
-pub(super) fn build_base_command(bin: &Path) -> Command {
+pub(crate) fn build_base_command(bin: &Path) -> Command {
     let mut cmd = Command::new(bin);
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some((kind, rt_path)) = locate_js_runtime() {

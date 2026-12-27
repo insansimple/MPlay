@@ -39,6 +39,7 @@ pub struct WinDesktopState {
     prev_conv_active: bool,
     prev_sub_active: bool,
     prev_yt_active: bool,
+    prev_dl_active: bool,
 }
 
 impl WinDesktopState {
@@ -57,6 +58,7 @@ impl WinDesktopState {
             prev_conv_active: false,
             prev_sub_active: false,
             prev_yt_active: false,
+            prev_dl_active: false,
         }
     }
 }
@@ -127,6 +129,7 @@ fn sync_outputs(win: &MainWindow, state: &Rc<RefCell<AppState>>, snap: &Playback
         inputs.converter_active,
         inputs.subtitle_active,
         inputs.youtube_download_active,
+        inputs.downloader_active,
     );
 }
 
@@ -170,6 +173,8 @@ fn collect_desktop_inputs(
         engine_download_active: win.get_engine_any_busy(),
         youtube_download_active: yt_busy,
         youtube_download_progress: yt_prog,
+        downloader_active: win.get_downloader_bg_running(),
+        downloader_progress: win.get_downloader_bg_progress(),
         has_recent_error: false,
     };
     (st.settings.desktop.clone(), inputs)
@@ -182,6 +187,7 @@ fn maybe_notify_finished_jobs(
     conv_active: bool,
     sub_active: bool,
     yt_active: bool,
+    dl_active: bool,
 ) {
     let background_win = desk.hidden_to_tray || is_window_minimized_or_unfocused(win);
     if notify_allowed && background_win {
@@ -203,10 +209,17 @@ fn maybe_notify_finished_jobs(
                 "Berkas video/audio YouTube selesai diunduh.",
             );
         }
+        if desk.prev_dl_active && !dl_active {
+            send_completion_toast(
+                "Unduhan MPlay Selesai",
+                "Tugas di Download Manager MPlay telah selesai diunduh.",
+            );
+        }
     }
     desk.prev_conv_active = conv_active;
     desk.prev_sub_active = sub_active;
     desk.prev_yt_active = yt_active;
+    desk.prev_dl_active = dl_active;
 }
 
 fn handle_tray_action(win: &MainWindow, state: &Rc<RefCell<AppState>>, action: TrayAction) {

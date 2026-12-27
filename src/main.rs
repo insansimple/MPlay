@@ -8,6 +8,7 @@ use crate::{
     domain::desktop_integration::parse_launch_args,
     domain::storage::SettingsRepository,
     infra::{
+        chrome_bridge,
         storage::{AppPaths, Database, StorageWorker},
         win_single_instance::{self, InstanceStartup},
         win_taskbar,
@@ -32,12 +33,27 @@ mod ui {
 use ui::MainWindow;
 
 fn main() -> anyhow::Result<()> {
+    let paths = AppPaths::resolve_and_create().context("gagal menyiapkan direktori data MPlay")?;
+    if chrome_bridge::is_native_host_launch() {
+        // Hindari init_tracing() ke stdout karena stdout eksklusif untuk framing Native Messaging Chrome.
+        return chrome_bridge::run_native_messaging_host(&paths.data_dir)
+            .map_err(|e| anyhow::anyhow!(e.to_string()));
+    }
+
     init_tracing();
     win_taskbar::init_process_app_id();
 
+    if std::env::args_os()
+        .skip(1)
+        .any(|a| a == "--register-chrome-host")
+    {
+        let _ = infra::chrome_host_reg::ensure_extension_folder_ready(&paths.data_dir);
+        infra::chrome_host_reg::register_native_messaging_host(&paths.data_dir, "")
+            .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+        return Ok(());
+    }
     let launch_req =
         parse_launch_args(std::env::args_os().map(|a| a.to_string_lossy().into_owned()));
-    let paths = AppPaths::resolve_and_create().context("gagal menyiapkan direktori data MPlay")?;
     let db = Database::open_file(&paths.db_path).context("gagal membuka basis data SQLite")?;
     let settings = db
         .load_settings()

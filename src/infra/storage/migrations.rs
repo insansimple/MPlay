@@ -226,6 +226,45 @@ const MIGRATIONS: &[Migration] = &[
             ON channels(last_watched_at DESC);
     "#,
     },
+    Migration {
+        version: 6,
+        name: "download_manager",
+        sql: r#"
+        CREATE TABLE IF NOT EXISTS download_tasks (
+            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+            url                 TEXT NOT NULL,
+            title               TEXT NOT NULL,
+            filename            TEXT NOT NULL,
+            target_dir          TEXT NOT NULL,
+            category            TEXT NOT NULL,
+            engine_kind         TEXT NOT NULL,
+            status              TEXT NOT NULL,
+            total_bytes         INTEGER NOT NULL DEFAULT 0 CHECK (total_bytes >= 0),
+            downloaded_bytes    INTEGER NOT NULL DEFAULT 0 CHECK (downloaded_bytes >= 0),
+            supports_range      INTEGER NOT NULL DEFAULT 0 CHECK (supports_range IN (0, 1)),
+            etag                TEXT,
+            referer             TEXT,
+            user_agent          TEXT,
+            custom_headers_json TEXT,
+            quality_preset      TEXT,
+            error_message       TEXT,
+            created_at          INTEGER NOT NULL,
+            completed_at        INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_download_tasks_created
+            ON download_tasks(created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS download_segments (
+            task_id          INTEGER NOT NULL REFERENCES download_tasks(id) ON DELETE CASCADE,
+            seg_index        INTEGER NOT NULL,
+            start_byte       INTEGER NOT NULL,
+            end_byte         INTEGER NOT NULL,
+            downloaded_bytes INTEGER NOT NULL DEFAULT 0,
+            done             INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+            PRIMARY KEY (task_id, seg_index)
+        );
+    "#,
+    },
 ];
 
 pub(super) fn run_migrations(conn: &mut Connection) -> Result<(), StorageError> {
@@ -286,6 +325,8 @@ mod tests {
         "app_settings",
         "youtube_channels",
         "youtube_feed_cache",
+        "download_tasks",
+        "download_segments",
     ];
 
     #[test]

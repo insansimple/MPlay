@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "MPlay Web Grabber",
+  "short_name": "MPlay Grabber",
+  "version": "1.4.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnnGTIj0MAaSlD+zL3wDEcZvSoGf/xJ2Wt16BoJwuBhuGxn3GY5FY2E55ABPsfBF9yKZKQzTQr30BEeSH9wOy5HK/QVMtVwH9tKSPxcbHqJ9QR9xuuw262L3XkJmJGy8Kx/nMn68I/ilm+O7Hq5DhIQOCtPUF14KRVDszy2lj2NU8MqnLcVQpPLHBPhGOGCjsnDmlbVLjKkOBq1BfsGO0Pw439AbEG0ciD6fOPg/lQoS/Zeju+CWmFp6mHRB+cLtz+9V6R5x9+eEyDX9zijc2hyCAZ1pBo/4XleC8mwIFwGlBAmb45Mr2jFcCDw59wSpXMCD6FMnBqgu8dz739rUTEwIDAQAB",
+  "description": "Deteksi video, audio, dan stream HLS/DASH di halaman web (tahan multi-layer iklan) lalu unduh atau putar langsung di aplikasi desktop MPlay.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "downloads",
+    "contextMenus",
+    "webRequest",
+    "tabs",
+    "storage",
+    "nativeMessaging",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "action": {
+    "default_title": "MPlay Web Grabber",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "options_page": "options.html"
+}
