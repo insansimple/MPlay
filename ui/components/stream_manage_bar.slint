@@ -1,0 +1,113 @@
+// Panel Kelola Sumber & Muat Siaran Publik sekali klik untuk layar Radio & TV (Plan 28).
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { Theme } from "../theme.slint";
+
+export component StreamManageBar inherits Rectangle {
+    in property <bool> checking: false;
+    in property <bool> prune-open: false;
+    callback action(string);
+
+    background: Theme.surface-raised;
+
+    VerticalLayout {
+        alignment: start;
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        padding-top: Theme.space-s;
+        padding-bottom: Theme.space-s;
+        spacing: Theme.space-s;
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Text {
+                width: 132px;
+                text: @tr("Muat Siaran Publik");
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                font-weight: Theme.weight-semibold;
+                vertical-alignment: center;
+            }
+            ActionButton {
+                label: @tr("TV Indonesia");
+                icon: IconSet.Tv;
+                has-icon: true;
+                primary: true;
+                clicked => { root.action("preset:tv-id"); }
+            }
+            ActionButton {
+                label: @tr("Radio Indonesia");
+                icon: IconSet.Radio;
+                has-icon: true;
+                secondary: true;
+                clicked => { root.action("preset:radio-id"); }
+            }
+            ActionButton {
+                label: @tr("TV Internasional");
+                icon: IconSet.Globe;
+                has-icon: true;
+                clicked => { root.action("preset:tv-intl"); }
+            }
+            ActionButton {
+                label: @tr("Radio Global");
+                icon: IconSet.Radio;
+                has-icon: true;
+                clicked => { root.action("preset:radio-top"); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Text {
+                width: 132px;
+                text: @tr("Sumber & Utilitas");
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                font-weight: Theme.weight-semibold;
+                vertical-alignment: center;
+            }
+            ActionButton {
+                label: @tr("Import M3U");
+                icon: IconSet.FolderOpen;
+                has-icon: true;
+                clicked => { root.action("open-m3u-dialog"); }
+            }
+            ActionButton {
+                label: @tr("Tambah URL");
+                icon: IconSet.Plus;
+                has-icon: true;
+                clicked => { root.action("open-add-dialog"); }
+            }
+            ActionButton {
+                label: @tr("Import EPG");
+                icon: IconSet.CalendarDays;
+                has-icon: true;
+                clicked => { root.action("open-epg-dialog"); }
+            }
+            ActionButton {
+                label: root.checking ? @tr("Hentikan Cek") : @tr("Periksa Status");
+                icon: root.checking ? IconSet.Square : IconSet.Activity;
+                has-icon: true;
+                clicked => { root.action(root.checking ? "cancel-check" : "check-status"); }
+            }
+            ActionButton {
+                label: @tr("Hapus Bermasalah");
+                icon: IconSet.Trash2;
+                has-icon: true;
+                quiet: true;
+                clicked => { root.action("toggle-prune-menu"); }
+            }
+            ActionButton {
+                label: @tr("Segarkan");
+                icon: IconSet.RefreshCw;
+                has-icon: true;
+                quiet: true;
+                clicked => { root.action("refresh-sources"); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+}

@@ -14,13 +14,13 @@ import { EqBandUi, NowPlayingAudioView, QueueRow } from "views/now_playing_audio
 import { NowPlayingVideoView, VideoViewState } from "views/now_playing_video.slint";
 import { AutoSubtitleData, AutoSubtitleView, CueRow, ModelItemRow, ModelOptionItem, TickMark } from "views/auto_subtitle.slint";
 import { ConverterData, ConverterView, ConvertAdvancedData, ConvertJobRow } from "views/converter.slint";
-import { RadioTvData, RadioTvView, ChannelRow, EpgRow, StreamDialogMode } from "views/radio_tv.slint";
+import { RadioTvData, RadioTvView, ChannelRow, EpgRow, StreamDialogMode, StreamGroupRow, StreamSourceRow } from "views/radio_tv.slint";
 import { DocumentData, DocumentViewerView, PdfNavRow, PdfPageRow, PdfTabRow } from "views/document_viewer.slint";
 import { MarkdownData, MarkdownViewerView, MdBlockRow, MdOutlineRow } from "views/markdown_viewer.slint";
 import { YoutubeChannelRow, YoutubeData, YoutubeDownloadRow, YoutubeVideoRow, YoutubeView } from "views/youtube.slint";
 import { SettingsData, SettingsView, ShortcutDocRow } from "views/settings.slint";
 
-export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, DocumentData, EngineRow, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, MarkdownData, MdBlockRow, MdOutlineRow, ModelItemRow, ModelOptionItem, PdfNavRow, PdfPageRow, PdfTabRow, PlaylistSummaryRow, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, Theme, ThemeMode, TickMark, VideoViewState, YoutubeChannelRow, YoutubeData, YoutubeDownloadRow, YoutubeVideoRow }
+export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, DocumentData, EngineRow, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, MarkdownData, MdBlockRow, MdOutlineRow, ModelItemRow, ModelOptionItem, PdfNavRow, PdfPageRow, PdfTabRow, PlaylistSummaryRow, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, StreamGroupRow, StreamSourceRow, Theme, ThemeMode, TickMark, VideoViewState, YoutubeChannelRow, YoutubeData, YoutubeDownloadRow, YoutubeVideoRow }
 
 export component MainWindow inherits Window {
     title: @tr("MPlay");
@@ -118,9 +118,9 @@ export component MainWindow inherits Window {
     in-out property <bool> image-info-open: false;
     in-out property <string> image-error-detail: "";
     in-out property <[FilmstripItem]> filmstrip-items: [];
-    in-out property <RadioTvData> radio-tv;
-    in-out property <[ChannelRow]> stream-channels: [];
-    in-out property <[string]> stream-groups: [];
+    in-out property <RadioTvData> radio-tv; in-out property <bool> stream-channel-active: false; in-out property <bool> stream-drawer-open: false; in-out property <int> stream-active-row-index: -1;
+    in-out property <[ChannelRow]> stream-channels: []; in-out property <[StreamSourceRow]> stream-sources: [];
+    in-out property <[StreamGroupRow]> stream-group-rows: []; in-out property <[string]> stream-groups: [];
     in-out property <[EpgRow]> epg-entries: [];
     in-out property <YoutubeData> youtube; in-out property <[YoutubeVideoRow]> yt-videos: [];
     in-out property <[YoutubeChannelRow]> yt-channels: []; in-out property <[YoutubeDownloadRow]> yt-downloads: [];
@@ -136,7 +136,7 @@ export component MainWindow inherits Window {
     in-out property <length> sub-video-x: 0px; in-out property <length> sub-video-y: 0px;
     in-out property <length> sub-video-w: 0px; in-out property <length> sub-video-h: 0px;
     callback stream-action(string); callback stream-tab-selected(int); callback stream-search-changed(string);
-    callback stream-group-selected(string); callback stream-row-action(string, int); callback stream-dialog-submit(string, string, string, string, string);
+    callback stream-group-selected(string); callback stream-source-action(string, int); callback stream-row-action(string, int); callback stream-dialog-submit(string, string, string, string, string);
     callback yt-action(string, string); callback yt-row-action(string, int, string); callback yt-viewport-changed(length, length);
     callback convert-action(string); callback convert-preset-selected(string); callback convert-conflict-selected(string);
     callback convert-row-action(string, int); callback convert-row-preset-selected(int, string); callback convert-advanced-changed(string, string);
@@ -308,9 +308,9 @@ export component MainWindow inherits Window {
                         ab-label: root.ab-label; sub-color-label: root.sub-color-label;
                         sub-delay-ms: root.sub-delay-ms; sub-font-size: root.sub-font-size;
                         sub-pos-percent: root.sub-pos-percent; audio-delay-ms: root.audio-delay-ms;
-                        brightness: root.brightness; contrast: root.contrast;
-                        saturation: root.saturation; gamma: root.gamma;
-                        open-media-clicked => { root.open-media-clicked(); }
+                        brightness: root.brightness; contrast: root.contrast; saturation: root.saturation; gamma: root.gamma;
+                        stream-channel-active: root.stream-channel-active; channel-drawer-open <=> root.stream-drawer-open; stream-active-row-index: root.stream-active-row-index;
+                        stream-channels: root.stream-channels; drawer-channel-action(a, id) => { root.stream-row-action(a, id); } open-media-clicked => { root.open-media-clicked(); }
                         retry-clicked => { root.retry-media-clicked(); }
                         pointer-activity => { root.pointer-activity(); } surface-clicked => { root-focus.focus(); }
                         resume-accepted => { root.resume-accepted(); } resume-dismissed => { root.resume-dismissed(); }
@@ -367,11 +367,13 @@ export component MainWindow inherits Window {
 
                     if root.active-page == AppPage.radio-tv: RadioTvView {
                         width: 100%; height: 100%; data <=> root.radio-tv;
-                        channels: root.stream-channels; groups: root.stream-groups; epg-entries: root.epg-entries;
+                        channels: root.stream-channels; sources: root.stream-sources; group-rows: root.stream-group-rows; epg-entries: root.epg-entries;
+                        has-active-stream: root.has-playback-media; is-audio-mode: root.is-audio-mode; playing: root.playing;
+                        stream-loading: root.video-view-state == VideoViewState.loading; preview-frame-image: root.pip-frame-image;
                         action(a) => { root.stream-action(a); } tab-selected(t) => { root.stream-tab-selected(t); }
-                        search-changed(q) => { root.stream-search-changed(q); } group-selected(g) => { root.stream-group-selected(g); }
-                        row-action(a, id) => { root.stream-row-action(a, id); }
-                        dialog-submit(n, u, k, g, ua) => { root.stream-dialog-submit(n, u, k, g, ua); }
+                        search-changed(q) => { root.stream-search-changed(q); } group-selected(g) => { root.stream-group-selected(g); } source-action(a, id) => { root.stream-source-action(a, id); }
+                        row-action(a, id) => { root.stream-row-action(a, id); } dialog-submit(n, u, k, g, ua) => { root.stream-dialog-submit(n, u, k, g, ua); }
+                        toggle-play-clicked => { root.toggle-play-clicked(); } open-player-full-clicked => { root.page-selected(AppPage.now-playing); }
                     }
 
                     if root.active-page == AppPage.youtube: YoutubeView {
@@ -429,7 +431,7 @@ export component MainWindow inherits Window {
                         action(a, p) => { root.settings-action(a, p); }
                         theme-selected(m) => { root.theme-selected(m); }
                     }
-                    if root.active-page != AppPage.now-playing && root.active-page != AppPage.auto-subtitle && root.pip-enabled && !root.pip-dismissed && root.video-surface-active && !root.is-audio-mode: PipOverlay {
+                    if root.active-page != AppPage.now-playing && root.active-page != AppPage.auto-subtitle && !(root.active-page == AppPage.radio-tv && root.radio-tv.preview-open) && root.pip-enabled && !root.pip-dismissed && root.video-surface-active && !root.is-audio-mode: PipOverlay {
                         z: 90; container-w: parent.width; container-h: parent.height;
                         title: root.active-media-title; playing: root.playing; loading: root.video-view-state == VideoViewState.loading; frame-image: root.pip-frame-image;
                         toggle-play-clicked => { root.toggle-play-clicked(); }

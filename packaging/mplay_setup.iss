@@ -3,7 +3,7 @@
 
 #define MyAppName "MPlay"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.7"
+  #define MyAppVersion "1.3.0"
 #endif
 #define MyAppPublisher "MPlay Contributors"
 #define MyAppURL "https://github.com/insansimple/MPlay"
@@ -38,16 +38,28 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "contextmenu"; Description: "Tambahkan menu klik-kanan Explorer (Putar / Tambahkan ke Antrean MPlay)"; GroupDescription: "Integrasi Windows Explorer:"; Flags: unchecked
 
 [Files]
 Source: "{#MyStageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.bin,*.gguf,*.part,*.db*"
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\mplay.ico"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\mplay.ico"; AppUserModelID: "MPlay.Desktop"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\mplay.ico"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\mplay.ico"; AppUserModelID: "MPlay.Desktop"; Tasks: desktopicon
 
 [Registry]
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\MPlay.Desktop"; ValueType: string; ValueName: "DisplayName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\MPlay.Desktop"; ValueType: string; ValueName: "IconUri"; ValueData: "{app}\mplay.ico"
+Root: HKCU; Subkey: "Software\Classes\*\shell\MPlay.Play"; ValueType: string; ValueData: "Putar dengan MPlay"; Flags: uninsdeletekey; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\MPlay.Play"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\mplay.ico"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\MPlay.Play\command"; ValueType: string; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\MPlay.Enqueue"; ValueType: string; ValueData: "Tambahkan ke Antrean MPlay"; Flags: uninsdeletekey; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\MPlay.Enqueue"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\mplay.ico"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\MPlay.Enqueue\command"; ValueType: string; ValueData: """{app}\{#MyAppExeName}"" --enqueue ""%1"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\MPlay.Play"; ValueType: string; ValueData: "Putar Folder dengan MPlay"; Flags: uninsdeletekey; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\MPlay.Play"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\mplay.ico"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\MPlay.Play\command"; ValueType: string; ValueData: """{app}\{#MyAppExeName}"" --enqueue ""%1"""; Tasks: contextmenu
 Root: HKCU; Subkey: "Software\Classes\Applications\{#MyAppExeName}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Applications\{#MyAppExeName}\DefaultIcon"; ValueType: string; ValueData: "{app}\mplay.ico"
 Root: HKCU; Subkey: "Software\Classes\Applications\{#MyAppExeName}\shell\open\command"; ValueType: string; ValueData: """{app}\{#MyAppExeName}"" ""%1"""

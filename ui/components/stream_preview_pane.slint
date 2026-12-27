@@ -1,0 +1,182 @@
+// Panel kanan Split Preview TV/Radio + Panduan EPG terpadu di layar Radio & TV (Plan 28).
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { EpgPanel, EpgRow } from "epg_panel.slint";
+import { AppIcon } from "icons.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+export component StreamPreviewPane inherits Rectangle {
+    in property <bool> has-active-stream: false;
+    in property <bool> is-audio-mode: false;
+    in property <bool> playing: false;
+    in property <bool> stream-loading: false;
+    in property <image> preview-frame-image;
+    in property <string> selected-name: "";
+    in property <string> selected-group-label: "";
+    in property <string> icy-now-playing: "";
+    in property <[EpgRow]> epg-entries: [];
+
+    callback toggle-play-clicked;
+    callback open-player-full-clicked;
+
+    width: Theme.popup-width;
+    background: Theme.chrome;
+
+    VerticalLayout {
+        alignment: start;
+        width: 100%;
+        height: 100%;
+
+        // Area video / kartu stasiun radio langsung di tab Radio & TV.
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.space-sm;
+            spacing: Theme.space-s;
+
+            Rectangle {
+                height: 184px;
+                border-radius: Theme.radius-small;
+                border-width: Theme.border-width;
+                border-color: Theme.line;
+                background: Theme.viewport-bg;
+                clip: true;
+
+                if root.has-active-stream && !root.is-audio-mode: Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.preview-frame-image;
+                    image-fit: contain;
+                }
+
+                if root.has-active-stream && root.is-audio-mode: VerticalLayout {
+                    alignment: center;
+                    padding: Theme.space-m;
+                    spacing: Theme.space-s;
+                    HorizontalLayout {
+                        alignment: center;
+                        AppIcon {
+                            icon: IconSet.Radio;
+                            size: Theme.icon-l;
+                            stroke: Theme.accent;
+                        }
+                    }
+                    Text {
+                        text: root.selected-name;
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-section;
+                        font-weight: Theme.weight-semibold;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                    if root.icy-now-playing != "": Text {
+                        text: root.icy-now-playing;
+                        color: Theme.accent;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+
+                if !root.has-active-stream: VerticalLayout {
+                    alignment: center;
+                    padding: Theme.space-m;
+                    spacing: Theme.space-xs;
+                    HorizontalLayout {
+                        alignment: center;
+                        AppIcon {
+                            icon: IconSet.Tv;
+                            size: Theme.icon-l;
+                            stroke: Theme.text-muted;
+                        }
+                    }
+                    Text {
+                        text: @tr("Pratinjau Saluran");
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        font-weight: Theme.weight-semibold;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: @tr("Klik saluran di daftar tengah untuk langsung memutar tanpa berpindah tab.");
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+
+                if root.has-active-stream && root.stream-loading: Rectangle {
+                    x: Theme.space-s;
+                    y: Theme.space-s;
+                    width: lbl.preferred-width + Theme.space-m;
+                    height: Theme.statusbar-height;
+                    border-radius: Theme.radius-small;
+                    background: Theme.osd-bg;
+                    lbl := Text {
+                        text: @tr("Menyambungkan siaran...");
+                        color: Theme.osd-text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-s;
+
+                if root.has-active-stream: IconButton {
+                    icon: root.playing ? IconSet.Pause : IconSet.Play;
+                    label: root.playing ? @tr("Jeda") : @tr("Putar");
+                    tooltip-placement: TooltipPlacement.bottom;
+                    clicked => { root.toggle-play-clicked(); }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: root.selected-name != "" ? root.selected-name : @tr("Belum ada saluran diputar");
+                        color: Theme.text;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-body;
+                        font-weight: Theme.weight-semibold;
+                        overflow: elide;
+                    }
+                    if root.selected-group-label != "": Text {
+                        text: root.selected-group-label;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-caption;
+                        overflow: elide;
+                    }
+                }
+
+                if root.has-active-stream && !root.is-audio-mode: ActionButton {
+                    label: @tr("Layar Pemutar");
+                    icon: IconSet.Maximize2;
+                    has-icon: true;
+                    primary: true;
+                    clicked => { root.open-player-full-clicked(); }
+                }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        EpgPanel {
+            width: 100%;
+            vertical-stretch: 1;
+            channel-name: root.selected-name;
+            group-label: root.selected-group-label;
+            entries: root.epg-entries;
+        }
+    }
+}

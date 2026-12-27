@@ -1,14 +1,15 @@
-//! Registrasi integrasi menu konteks "Open With" (Buka dengan) Windows per-pengguna (HKCU)
-//! agar MPlay muncul pada klik kanan seluruh format media yang didukung tanpa hak Administrator.
+//! Registrasi integrasi Windows Explorer ("Open With", menu konteks, & AppUserModelID)
+//! per-pengguna (HKCU) agar MPlay muncul di Windows tanpa hak Administrator.
 
 use std::{
-    env, fs,
+    env,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
 use crate::domain::media_kind::all_supported_extensions;
 
+pub const MPLAY_AUMID: &str = "MPlay.Desktop";
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -20,28 +21,14 @@ pub fn is_open_with_registered() -> bool {
         let Ok(exe) = env::current_exe() else {
             return false;
         };
-        let exe_name = exe
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("media_player.exe");
-        let key =
-            format!("HKCU\\Software\\Classes\\Applications\\{exe_name}\\shell\\open\\command");
-        let mut cmd = Command::new("reg.exe");
-        cmd.args(["query", &key, "/ve"])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
-        let Ok(out) = cmd.output() else {
+        let exe_name = exe_file_name(&exe);
+        let key_path = format!("Software\\Classes\\Applications\\{exe_name}\\shell\\open\\command");
+        let Ok(key) = windows_registry::CURRENT_USER.open(&key_path) else {
             return false;
         };
-        if !out.status.success() {
-            return false;
-        }
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        stdout.contains(&exe.display().to_string())
+        key.get_string("")
+            .map(|v| v.contains(&exe.display().to_string()))
+            .unwrap_or(false)
     }
     #[cfg(not(windows))]
     {
@@ -49,50 +36,328 @@ pub fn is_open_with_registered() -> bool {
     }
 }
 
-/// Mendaftarkan executable aktif saat ini ke menu klik-kanan `Open With` Windows (`HKCU`).
-pub fn register_open_with_current_exe() -> Result<String, String> {
+/// Mengecek apakah menu konteks Explorer (`Putar dengan MPlay`) aktif di `HKCU`.
+#[must_use]
+pub fn is_context_menu_registered() -> bool {
+    #[cfg(windows)]
+    {
+        let Ok(exe) = env::current_exe() else {
+            return false;
+        };
+        let Ok(key) =
+            windows_registry::CURRENT_USER.open("Software\\Classes\\*\\shell\\MPlay.Play\\command")
+        else {
+            return false;
+        };
+        key.get_string("")
+            .map(|v| v.contains(&exe.display().to_string()))
+            .unwrap_or(false)
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Memastikan AppUserModelID untuk Toast Notification terdaftar di `HKCU`.
+pub fn ensure_aumid_registered() {
+    #[cfg(windows)]
+    {
+        let Ok(exe) = env::current_exe() else {
+            return;
+        };
+        let ico = locate_icon_near_exe(&exe);
+        let aumid_key = format!("Software\\Classes\\AppUserModelId\\{MPLAY_AUMID}");
+        if let Ok(k) = windows_registry::CURRENT_USER.create(&aumid_key) {
+            let _ = k.set_string("DisplayName", "MPlay");
+            if let Some(ico_path) = ico {
+                let _ = k.set_string("IconUri", ico_path.display().to_string());
+            }
+        }
+    }
+}
+
+/// Mendaftarkan MPlay ke `Open With` (`HKCU`) dan opsional menu konteks klik kanan Explorer.
+pub fn register_open_with_current_exe(include_context_menu: bool) -> Result<String, String> {
     #[cfg(windows)]
     {
         let exe = env::current_exe()
             .map_err(|e| format!("gagal menentukan lokasi executable MPlay: {e}"))?;
+        let exe_name = exe_file_name(&exe);
         let exe_str = exe.display().to_string();
-        let ico = locate_icon_near_exe(&exe);
-        let script = build_open_with_reg_script(&exe, ico.as_deref());
+        let open_cmd = format!("\"{exe_str}\" \"%1\"");
+        let enqueue_cmd = format!("\"{exe_str}\" --enqueue \"%1\"");
+        let icon_val = locate_icon_near_exe(&exe)
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| format!("{exe_str},0"));
 
-        let tmp = env::temp_dir().join(format!("mplay_open_with_{}.reg", std::process::id()));
-        write_utf16le_with_bom(&tmp, &script)?;
+        let exts = all_supported_extensions();
+        let app_base = format!("Software\\Classes\\Applications\\{exe_name}");
+        register_app_entry(&app_base, &open_cmd, &icon_val, &exts)?;
+        register_prog_id_and_capabilities(&open_cmd, &icon_val, &exts)?;
 
-        let mut cmd = Command::new("reg.exe");
-        cmd.args(["import"])
-            .arg(&tmp)
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped());
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
-        let out = cmd
-            .output()
-            .map_err(|e| format!("gagal menjalankan reg.exe: {e}"));
-        let _ = fs::remove_file(&tmp);
-        let out = out?;
-        if !out.status.success() {
-            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            return Err(if err.is_empty() {
-                "reg.exe gagal mengimpor registrasi Open With".into()
-            } else {
-                err
-            });
-        }
-        Ok(format!("MPlay terdaftar di Open With ({exe_str})"))
+        ensure_aumid_registered();
+        apply_context_menu(&open_cmd, &enqueue_cmd, &icon_val, include_context_menu)?;
+        refresh_windows_shell_cache();
+
+        Ok(format!("MPlay terdaftar di Windows Explorer ({exe_str})"))
     }
     #[cfg(not(windows))]
     {
+        let _ = include_context_menu;
         Err("Registrasi menu Open With hanya tersedia di Windows".into())
     }
 }
 
+#[cfg(windows)]
+fn register_app_entry(
+    app_base: &str,
+    open_cmd: &str,
+    icon_val: &str,
+    exts: &[&str],
+) -> Result<(), String> {
+    write_default_val(app_base, "FriendlyAppName", "MPlay")?;
+    write_default_val(&format!("{app_base}\\DefaultIcon"), "", icon_val)?;
+    write_default_val(&format!("{app_base}\\shell\\open\\command"), "", open_cmd)?;
+
+    let sup = windows_registry::CURRENT_USER
+        .create(format!("{app_base}\\SupportedTypes"))
+        .map_err(|e| e.to_string())?;
+    for ext in exts {
+        sup.set_string(format!(".{ext}"), "")
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn register_prog_id_and_capabilities(
+    open_cmd: &str,
+    icon_val: &str,
+    exts: &[&str],
+) -> Result<(), String> {
+    let cu = windows_registry::CURRENT_USER;
+    write_default_val("Software\\Classes\\MPlay.Media", "", "Berkas Media MPlay")?;
+    write_default_val(
+        "Software\\Classes\\MPlay.Media",
+        "FriendlyTypeName",
+        "Berkas Media MPlay",
+    )?;
+    write_default_val("Software\\Classes\\MPlay.Media\\DefaultIcon", "", icon_val)?;
+    write_default_val(
+        "Software\\Classes\\MPlay.Media\\shell\\open\\command",
+        "",
+        open_cmd,
+    )?;
+
+    for ext in exts {
+        let prog_key = format!("Software\\Classes\\.{ext}\\OpenWithProgids");
+        if let Ok(k) = cu.create(&prog_key) {
+            let _ = k.set_string("MPlay.Media", "");
+        }
+    }
+
+    write_default_val("Software\\MPlay\\Capabilities", "ApplicationName", "MPlay")?;
+    write_default_val(
+        "Software\\MPlay\\Capabilities",
+        "ApplicationDescription",
+        "All-in-one desktop media suite",
+    )?;
+    let assoc = cu
+        .create("Software\\MPlay\\Capabilities\\FileAssociations")
+        .map_err(|e| e.to_string())?;
+    for ext in exts {
+        assoc
+            .set_string(format!(".{ext}"), "MPlay.Media")
+            .map_err(|e| e.to_string())?;
+    }
+    write_default_val(
+        "Software\\RegisteredApplications",
+        "MPlay",
+        "Software\\MPlay\\Capabilities",
+    )
+}
+
+/// Menghapus registrasi Open With,Capabilities, dan menu konteks MPlay dari `HKCU`.
+pub fn unregister_open_with_current_exe() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let exe = env::current_exe()
+            .map_err(|e| format!("gagal menentukan lokasi executable MPlay: {e}"))?;
+        let exe_name = exe_file_name(&exe);
+        let cu = windows_registry::CURRENT_USER;
+
+        let _ = cu.remove_tree(format!("Software\\Classes\\Applications\\{exe_name}"));
+        let _ = cu.remove_tree("Software\\Classes\\MPlay.Media");
+        let _ = cu.remove_tree("Software\\MPlay");
+        if let Ok(reg_apps) = cu
+            .options()
+            .write()
+            .open("Software\\RegisteredApplications")
+        {
+            let _ = reg_apps.remove_value("MPlay");
+        }
+        for ext in all_supported_extensions() {
+            let prog_key = format!("Software\\Classes\\.{ext}\\OpenWithProgids");
+            if let Ok(k) = cu.options().write().open(&prog_key) {
+                let _ = k.remove_value("MPlay.Media");
+            }
+        }
+        remove_context_menu_keys();
+        refresh_windows_shell_cache();
+        Ok("Asosiasi Open With & menu konteks MPlay dicabut dari HKCU".into())
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Pencabutan asosiasi hanya tersedia di Windows".into())
+    }
+}
+
+/// Mengaktifkan atau menghapus menu konteks klik kanan Windows Explorer secara mandiri.
+pub fn set_context_menu_enabled(enabled: bool) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        if enabled {
+            let exe = env::current_exe()
+                .map_err(|e| format!("gagal menentukan lokasi executable MPlay: {e}"))?;
+            let exe_str = exe.display().to_string();
+            let open_cmd = format!("\"{exe_str}\" \"%1\"");
+            let enqueue_cmd = format!("\"{exe_str}\" --enqueue \"%1\"");
+            let icon_val = locate_icon_near_exe(&exe)
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| format!("{exe_str},0"));
+            apply_context_menu(&open_cmd, &enqueue_cmd, &icon_val, true)?;
+            refresh_windows_shell_cache();
+            Ok("Menu konteks Explorer 'Putar dengan MPlay' diaktifkan".into())
+        } else {
+            remove_context_menu_keys();
+            refresh_windows_shell_cache();
+            Ok("Menu konteks Explorer MPlay dihapus".into())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = enabled;
+        Err("Menu konteks Explorer hanya tersedia di Windows".into())
+    }
+}
+
+/// Membuka halaman pengaturan Aplikasi Bawaan Windows (`ms-settings:defaultapps`).
+pub fn open_windows_default_apps() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let mut cmd = Command::new("explorer.exe");
+        cmd.arg("ms-settings:defaultapps")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        cmd.spawn()
+            .map(|_| ())
+            .map_err(|e| format!("gagal membuka Pengaturan Aplikasi Bawaan Windows: {e}"))
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Hanya tersedia di Windows".into())
+    }
+}
+
+#[cfg(windows)]
+fn apply_context_menu(
+    open_cmd: &str,
+    enqueue_cmd: &str,
+    icon_val: &str,
+    enable: bool,
+) -> Result<(), String> {
+    if !enable {
+        remove_context_menu_keys();
+        return Ok(());
+    }
+    write_default_val(
+        "Software\\Classes\\*\\shell\\MPlay.Play",
+        "",
+        "Putar dengan MPlay",
+    )?;
+    write_default_val("Software\\Classes\\*\\shell\\MPlay.Play", "Icon", icon_val)?;
+    write_default_val(
+        "Software\\Classes\\*\\shell\\MPlay.Play\\command",
+        "",
+        open_cmd,
+    )?;
+
+    write_default_val(
+        "Software\\Classes\\*\\shell\\MPlay.Enqueue",
+        "",
+        "Tambahkan ke Antrean MPlay",
+    )?;
+    write_default_val(
+        "Software\\Classes\\*\\shell\\MPlay.Enqueue",
+        "Icon",
+        icon_val,
+    )?;
+    write_default_val(
+        "Software\\Classes\\*\\shell\\MPlay.Enqueue\\command",
+        "",
+        enqueue_cmd,
+    )?;
+
+    write_default_val(
+        "Software\\Classes\\Directory\\shell\\MPlay.Play",
+        "",
+        "Putar Folder dengan MPlay",
+    )?;
+    write_default_val(
+        "Software\\Classes\\Directory\\shell\\MPlay.Play",
+        "Icon",
+        icon_val,
+    )?;
+    write_default_val(
+        "Software\\Classes\\Directory\\shell\\MPlay.Play\\command",
+        "",
+        enqueue_cmd,
+    )?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn remove_context_menu_keys() {
+    let cu = windows_registry::CURRENT_USER;
+    let _ = cu.remove_tree("Software\\Classes\\*\\shell\\MPlay.Play");
+    let _ = cu.remove_tree("Software\\Classes\\*\\shell\\MPlay.Enqueue");
+    let _ = cu.remove_tree("Software\\Classes\\Directory\\shell\\MPlay.Play");
+}
+
+#[cfg(windows)]
+fn write_default_val(key_path: &str, name: &str, val: &str) -> Result<(), String> {
+    let key = windows_registry::CURRENT_USER
+        .create(key_path)
+        .map_err(|e| format!("gagal menulis registry {key_path}: {e}"))?;
+    key.set_string(name, val)
+        .map_err(|e| format!("gagal mengisi nilai {key_path}: {e}"))
+}
+
+#[cfg(windows)]
+fn refresh_windows_shell_cache() {
+    let mut cmd = Command::new("ie4uinit.exe");
+    cmd.arg("-show").stdout(Stdio::null()).stderr(Stdio::null());
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let _ = cmd.spawn();
+}
+
+#[cfg(windows)]
+fn exe_file_name(exe: &Path) -> &str {
+    exe.file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("media_player.exe")
+}
+
 /// Membangun skrip `.reg` `HKCU\Software\Classes` untuk seluruh ekstensi yang didukung MPlay.
+#[cfg(test)]
 #[must_use]
 pub fn build_open_with_reg_script(exe_path: &Path, ico_path: Option<&Path>) -> String {
     let exe_name = exe_path
@@ -155,7 +420,7 @@ pub fn build_open_with_reg_script(exe_path: &Path, ico_path: Option<&Path>) -> S
 }
 
 #[cfg(windows)]
-fn locate_icon_near_exe(exe_path: &Path) -> Option<PathBuf> {
+pub(crate) fn locate_icon_near_exe(exe_path: &Path) -> Option<PathBuf> {
     if let Some(dir) = exe_path.parent() {
         let same_dir = dir.join("mplay.ico");
         if same_dir.is_file() {
@@ -166,16 +431,7 @@ fn locate_icon_near_exe(exe_path: &Path) -> Option<PathBuf> {
     repo_ico.is_file().then_some(repo_ico)
 }
 
-#[cfg(windows)]
-fn write_utf16le_with_bom(path: &Path, text: &str) -> Result<(), String> {
-    let mut bytes = Vec::with_capacity(2 + text.len() * 2);
-    bytes.extend_from_slice(&[0xFF, 0xFE]);
-    for unit in text.encode_utf16() {
-        bytes.extend_from_slice(&unit.to_le_bytes());
-    }
-    fs::write(path, bytes).map_err(|e| format!("gagal menulis berkas reg sementara: {e}"))
-}
-
+#[cfg(test)]
 fn escape_reg_value(raw: &str) -> String {
     raw.replace('\\', "\\\\").replace('"', "\\\"")
 }

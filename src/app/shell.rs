@@ -136,68 +136,85 @@ fn wire_window_controls(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let state_close = Rc::clone(state);
     ui.on_window_close_clicked(move || {
         if let Some(win) = weak_close.upgrade() {
-            let st = state_close.borrow();
-            if let Some(entry) = st.playback.borrow_mut().build_resume_entry(true) {
-                playback::save_resume_async(&st.storage, entry);
-            }
-            drop(st);
-            if let Err(err) = win.hide() {
-                tracing::warn!(error = %err, "gagal menutup jendela utama");
+            if super::win_desktop::should_hide_to_tray_on_close(&state_close) {
+                super::win_desktop::persist_window_and_resume(&win, &state_close);
+                state_close.borrow().win_desktop.borrow_mut().hidden_to_tray = true;
+                if let Err(err) = win.hide() {
+                    tracing::warn!(error = %err, "gagal menyembunyikan jendela ke System Tray");
+                }
+            } else {
+                super::win_desktop::persist_and_quit(&win, &state_close);
             }
         }
     });
+}
+
+pub(super) fn perform_toggle_play(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
+    if !win.get_has_active_media() {
+        set_status(win, "Pilih berkas media terlebih dulu", StatusTone::Neutral);
+        return;
+    }
+    let st = state.borrow();
+    let mut ctrl = st.playback.borrow_mut();
+    if let Err(err) = ctrl.send(PlaybackCommand::TogglePause) {
+        set_status(win, &err.to_string(), StatusTone::Warn);
+        return;
+    }
+    if let Some(entry) = ctrl.build_resume_entry(true) {
+        playback::save_resume_async(&st.storage, entry);
+    }
+}
+
+pub(super) fn perform_stop(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
+    let st = state.borrow();
+    let mut ctrl = st.playback.borrow_mut();
+    if let Some(entry) = ctrl.build_resume_entry(true) {
+        playback::save_resume_async(&st.storage, entry);
+    }
+    if let Err(err) = ctrl.send(PlaybackCommand::Stop) {
+        tracing::trace!(error = %err, "stop diabaikan karena engine belum aktif");
+    }
+    win.set_playing(false);
+    win.set_has_playback_media(false);
+    win.set_stream_channel_active(false);
+    win.set_stream_drawer_open(false);
+    win.set_video_surface_active(false);
+    win.set_video_view_state(crate::ui::VideoViewState::Empty);
+    win.set_resume_available(false);
+    win.set_settings_open(false);
+    win.set_progress(0.0);
+    win.set_time_text("00:00:00 / 00:00:00".into());
+    win.set_hwdec_text("".into());
+    set_status(win, "Siap", StatusTone::Neutral);
+}
+
+pub(super) fn perform_prev(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
+    if !stream_view::play_adjacent_channel(win, state, -1) {
+        audio_view::play_prev(win, state);
+    }
+}
+
+pub(super) fn perform_next(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
+    if !stream_view::play_adjacent_channel(win, state, 1) {
+        audio_view::play_next(win, state, false);
+    }
 }
 
 fn wire_transport(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let weak_play = ui.as_weak();
     let state_play = Rc::clone(state);
     ui.on_toggle_play_clicked(move || {
-        let Some(win) = weak_play.upgrade() else {
-            return;
-        };
-        if !win.get_has_active_media() {
-            set_status(
-                &win,
-                "Pilih berkas media terlebih dulu",
-                StatusTone::Neutral,
-            );
-            return;
-        }
-        let st = state_play.borrow();
-        let mut ctrl = st.playback.borrow_mut();
-        if let Err(err) = ctrl.send(PlaybackCommand::TogglePause) {
-            set_status(&win, &err.to_string(), StatusTone::Warn);
-            return;
-        }
-        if let Some(entry) = ctrl.build_resume_entry(true) {
-            playback::save_resume_async(&st.storage, entry);
+        if let Some(win) = weak_play.upgrade() {
+            perform_toggle_play(&win, &state_play);
         }
     });
 
     let weak_stop = ui.as_weak();
     let state_stop = Rc::clone(state);
     ui.on_stop_clicked(move || {
-        let Some(win) = weak_stop.upgrade() else {
-            return;
-        };
-        let st = state_stop.borrow();
-        let mut ctrl = st.playback.borrow_mut();
-        if let Some(entry) = ctrl.build_resume_entry(true) {
-            playback::save_resume_async(&st.storage, entry);
+        if let Some(win) = weak_stop.upgrade() {
+            perform_stop(&win, &state_stop);
         }
-        if let Err(err) = ctrl.send(PlaybackCommand::Stop) {
-            tracing::trace!(error = %err, "stop diabaikan karena engine belum aktif");
-        }
-        win.set_playing(false);
-        win.set_has_playback_media(false);
-        win.set_video_surface_active(false);
-        win.set_video_view_state(crate::ui::VideoViewState::Empty);
-        win.set_resume_available(false);
-        win.set_settings_open(false);
-        win.set_progress(0.0);
-        win.set_time_text("00:00:00 / 00:00:00".into());
-        win.set_hwdec_text("".into());
-        set_status(&win, "Siap", StatusTone::Neutral);
     });
 
     let weak_mute = ui.as_weak();
@@ -247,20 +264,16 @@ fn wire_transport_secondary(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let weak_prev = ui.as_weak();
     let state_prev = Rc::clone(state);
     ui.on_prev_clicked(move || {
-        if let Some(win) = weak_prev.upgrade()
-            && !stream_view::play_adjacent_channel(&win, &state_prev, -1)
-        {
-            audio_view::play_prev(&win, &state_prev);
+        if let Some(win) = weak_prev.upgrade() {
+            perform_prev(&win, &state_prev);
         }
     });
 
     let weak_next = ui.as_weak();
     let state_next = Rc::clone(state);
     ui.on_next_clicked(move || {
-        if let Some(win) = weak_next.upgrade()
-            && !stream_view::play_adjacent_channel(&win, &state_next, 1)
-        {
-            audio_view::play_next(&win, &state_next, false);
+        if let Some(win) = weak_next.upgrade() {
+            perform_next(&win, &state_next);
         }
     });
 }

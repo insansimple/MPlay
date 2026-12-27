@@ -13,7 +13,6 @@ use slint::ComponentHandle;
 
 use crate::{
     domain::playback::{HwDecMode, PlaybackCommand, PlaybackEngine},
-    infra::win_open_with::register_open_with_current_exe,
     ui::{MainWindow, SettingsData, StatusTone},
 };
 
@@ -107,6 +106,7 @@ pub fn drain_settings_updates(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
         s.ytdlp_status = d.ytdlp_status.into();
         s.open_with_registered = d.open_with_registered;
         s.open_with_status = d.open_with_status.into();
+        s.win_context_menu_enabled = d.context_menu_registered;
         win.set_app_settings(s);
     }
 
@@ -151,18 +151,13 @@ fn handle_settings_action(win: &MainWindow, state: &Rc<RefCell<AppState>>, act: 
         "set-lang" => apply_language_setting(win, state, param),
         "open-data-dir" => open_data_folder(win, state),
         "open-engine-setup" => super::engine_setup_view::open_dialog(win, state),
-        "register-open-with" => match register_open_with_current_exe() {
-            Ok(msg) => {
-                shell::set_status(win, &msg, StatusTone::Ok);
-                refresh_diagnostics_async(state);
-            }
-            Err(err) => shell::set_status(win, &err, StatusTone::Error),
-        },
         "refresh" => refresh_diagnostics_async(state),
         "check-app-update" | "download-app-update" | "cancel-app-update" | "install-app-update" => {
             super::app_update_view::handle_update_action(win, state, act);
         }
-        _ => {}
+        _ => {
+            let _ = super::win_desktop::handle_desktop_settings_action(win, state, act, param);
+        }
     }
 }
 
@@ -394,6 +389,13 @@ pub fn sync_settings_to_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
         ytdlp_status: keep_or_probe(prev.ytdlp_status),
         open_with_status: keep_or_probe(prev.open_with_status),
         open_with_registered: prev.open_with_registered,
+        win_single_instance: s.desktop.single_instance,
+        win_minimize_to_tray: s.desktop.minimize_to_tray,
+        win_enable_smtc: s.desktop.enable_smtc,
+        win_taskbar_progress: s.desktop.show_taskbar_progress,
+        win_keep_display_awake: s.desktop.prevent_display_sleep_on_video,
+        win_notify_job_complete: s.desktop.notify_on_job_complete,
+        win_context_menu_enabled: s.desktop.explorer_context_menu,
         data_dir: paths.data_dir.to_string_lossy().into_owned().into(),
     });
     win.set_pip_enabled(s.pip_enabled);

@@ -2,7 +2,6 @@
 
 use std::{
     cell::RefCell,
-    env,
     path::PathBuf,
     rc::Rc,
     sync::{
@@ -52,10 +51,6 @@ impl PendingDialogs {
     pub fn finish(&self) {
         self.dialog_open.store(false, Ordering::SeqCst);
     }
-}
-
-pub fn cli_media_arg() -> Option<PathBuf> {
-    env::args_os().nth(1).map(PathBuf::from)
 }
 
 pub fn pick_and_open_media(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
@@ -335,7 +330,7 @@ pub fn drain_pending_dialogs(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     subtitle_dialogs::drain_dialogs(ui, state);
 }
 
-fn activate_doc_page(
+pub(super) fn activate_doc_page(
     ui: &MainWindow,
     state: &Rc<RefCell<AppState>>,
     page: crate::domain::storage::ActivePageKind,

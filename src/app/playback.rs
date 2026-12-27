@@ -162,6 +162,7 @@ pub fn start_ui_sync_timer(ui: &MainWindow, state: &Rc<RefCell<super::AppState>>
             };
 
             apply_snapshot_to_ui(&win, &snap, transient);
+            super::win_desktop::sync_desktop_tick(&win, &state_ref, &snap);
             super::youtube_view::sync_stream_loading_state(&win, &state_ref, &snap);
             super::audio_view::maybe_auto_advance(
                 &win,
@@ -326,6 +327,8 @@ pub fn open_playback_media(
 ) {
     let is_audio = matches!(kind, MediaKind::Audio);
     st.stream_ui.borrow_mut().active_channel_id = None;
+    ui.set_stream_channel_active(false);
+    ui.set_stream_drawer_open(false);
     ui.set_has_playback_media(true);
     ui.set_is_audio_mode(is_audio);
     if !is_audio {

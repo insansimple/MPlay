@@ -30,6 +30,7 @@ Seluruh komponen MPlay (kode Rust, library UI Slint, ikon Lucide, renderer PDF, 
 | **`libmpv` (`libmpv2` `7.0.1` + `libmpv2-sys` `4.0.1` + `libmpv-2.dll`)** | `shinchiro/mpv-winbuild-cmake` | Crate `LGPL-2.1`; build DLL mpv/FFmpeg upstream `GPLv2+` / `LGPL` | Delay-loaded sidecar DLL (`/DELAYLOAD:libmpv-2.dll`), diunduh/konfigurasi runtime | **Patuh** (redistribusi di bawah GPLv3 wajib menyediakan korespondensi/link sumber upstream saat dibundel) |
 | **FFmpeg & FFprobe** | `9.1-essentials_build-www.gyan.dev` | Flag build terverifikasi: `--enable-gpl --enable-version3` (tanpa `--enable-nonfree`) | Eksekusi sidecar CLI proses terpisah (`Command::args`) | **Patuh** (`GPLv3` murni, nol komponen `nonfree`) |
 | **`whisper.cpp` / `whisper-cli.exe`** | `vendor/whisper/Release/` (`whisper-cli.exe`, `whisper.dll`, `ggml*.dll`, `SDL2.dll`) | `whisper.cpp` & `ggml`: `MIT`; `SDL2`: `Zlib` | Eksekusi sidecar CLI lokal & unduhan model GGML on-demand | **Patuh** (`MIT` & `Zlib` kompatibel GPLv3) |
+| **Integrasi Windows Desktop (`souvlaki`, `tray-icon`, `keepawake`, `winsafe`, `windows-registry`, `tauri-winrt-notification`)** | `0.9.3`, `0.29.0`, `0.6.1`, `0.0.29`, `0.101.0`, `0.9.0` | `MIT` / `MIT OR Apache-2.0` | SMTC & media keys, System Tray, penahan sleep video, Taskbar Progress (`ITaskbarList3`), akses registry HKCU aman, & notifikasi Toast | **Patuh** (seluruh crate permisif dan aman tanpa `unsafe` di kode `media_player`) |
 
 ---
 

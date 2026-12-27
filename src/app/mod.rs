@@ -19,6 +19,7 @@ mod engine_setup_view;
 mod image_filmstrip;
 mod image_view;
 mod input;
+mod launch_handler;
 mod library_view;
 mod markdown_models;
 mod markdown_tabs;
@@ -32,6 +33,7 @@ mod shortcuts;
 mod stream_list;
 mod stream_ops;
 mod stream_prune;
+mod stream_sources;
 mod stream_view;
 mod subtitle_dialogs;
 mod subtitle_gen;
@@ -44,6 +46,7 @@ mod subtitle_translate;
 mod subtitle_view;
 mod video_settings;
 mod video_view;
+mod win_desktop;
 mod youtube_downloads;
 mod youtube_events;
 mod youtube_playback;
@@ -63,13 +66,11 @@ use crate::{
         playback::PlaybackController, settings_view::SettingsUiState, stream_view::StreamUiState,
         subtitle_view::SubtitleUiState, video_view::VideoUiState, youtube_ui::YoutubeUiState,
     },
-    domain::{
-        media_kind::MediaKind,
-        storage::{AppSettings, SettingsRepository, WindowGeometry},
-    },
+    domain::{desktop_integration::LaunchRequest, media_kind::MediaKind, storage::AppSettings},
     infra::{
         mpv::MpvEngine,
         storage::{AppPaths, StorageWorker},
+        win_single_instance::SingleInstanceHost,
     },
     ui::MainWindow,
 };
@@ -98,10 +99,12 @@ pub struct AppState {
     pub pending_dialogs: input::PendingDialogs,
     pub subtitle_dialogs: subtitle_dialogs::SubtitleDialogSlots,
     pub active_media_path: Option<PathBuf>,
+    pub win_desktop: Rc<RefCell<win_desktop::WinDesktopState>>,
 }
 
 impl AppState {
     pub fn persist_settings(&self) {
+        use crate::domain::storage::SettingsRepository;
         let snapshot = self.settings.clone();
         if let Err(err) = self.storage.submit(Box::new(move |db| {
             if let Err(save_err) = db.save_settings(&snapshot) {
@@ -123,6 +126,8 @@ pub fn wire(
     settings: AppSettings,
     storage: StorageWorker,
     paths: AppPaths,
+    launch_req: LaunchRequest,
+    instance_host: Option<SingleInstanceHost>,
 ) -> AppHandles {
     // Daftarkan direktori engine terkelola (bin/{mpv,ffmpeg,whisper}) sebelum controller dibuat.
     crate::infra::engine_installer::register_managed_bin_dirs(&paths.bin_dir);
@@ -179,6 +184,11 @@ pub fn wire(
         pending_dialogs: input::PendingDialogs::default(),
         subtitle_dialogs: subtitle_dialogs::SubtitleDialogSlots::default(),
         active_media_path: None,
+        win_desktop: Rc::new(RefCell::new(win_desktop::WinDesktopState::new(
+            ui,
+            instance_host,
+            settings.desktop.enable_smtc,
+        ))),
     }));
 
     apply_initial_window_state(ui, &settings);
@@ -192,8 +202,8 @@ pub fn wire(
     wire_views(ui, &state);
     wire_close_persistence(ui, &state);
 
-    if let Some(cli_path) = input::cli_media_arg() {
-        input::open_media_path(ui, &state, cli_path);
+    if !launch_req.is_empty() {
+        launch_handler::apply_launch_request(ui, &state, launch_req);
     }
 
     let sync_timer = playback::start_ui_sync_timer(ui, &state);
@@ -255,26 +265,12 @@ fn wire_close_persistence(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let state = Rc::clone(state);
     ui.window().on_close_requested(move || {
         if let Some(win) = weak.upgrade() {
-            let st = state.borrow();
-            if let Some(entry) = st.playback.borrow_mut().build_resume_entry(true) {
-                playback::save_resume_async(&st.storage, entry);
+            win_desktop::persist_window_and_resume(&win, &state);
+            if win_desktop::should_hide_to_tray_on_close(&state) {
+                state.borrow().win_desktop.borrow_mut().hidden_to_tray = true;
+                return slint::CloseRequestResponse::HideWindow;
             }
-            drop(st);
-
-            let mut st = state.borrow_mut();
-            let size = win.window().size();
-            let pos = win.window().position();
-            let maximized =
-                win.window().is_maximized() || st.video_ui.borrow().was_maximized_before_fs;
-            st.settings.window = WindowGeometry {
-                width: size.width,
-                height: size.height,
-                x: Some(pos.x),
-                y: Some(pos.y),
-                maximized,
-            }
-            .clamped();
-            st.persist_settings();
+            let _ = slint::quit_event_loop();
         }
         slint::CloseRequestResponse::HideWindow
     });

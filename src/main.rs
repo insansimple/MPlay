@@ -4,9 +4,16 @@ mod app;
 mod domain;
 mod infra;
 
+use crate::{
+    domain::desktop_integration::parse_launch_args,
+    domain::storage::SettingsRepository,
+    infra::{
+        storage::{AppPaths, Database, StorageWorker},
+        win_single_instance::{self, InstanceStartup},
+        win_taskbar,
+    },
+};
 use anyhow::Context;
-use domain::storage::SettingsRepository;
-use infra::storage::{AppPaths, Database, StorageWorker};
 use slint::ComponentHandle;
 use tracing_subscriber::EnvFilter;
 
@@ -26,12 +33,28 @@ use ui::MainWindow;
 
 fn main() -> anyhow::Result<()> {
     init_tracing();
+    win_taskbar::init_process_app_id();
 
+    let launch_req =
+        parse_launch_args(std::env::args_os().map(|a| a.to_string_lossy().into_owned()));
     let paths = AppPaths::resolve_and_create().context("gagal menyiapkan direktori data MPlay")?;
     let db = Database::open_file(&paths.db_path).context("gagal membuka basis data SQLite")?;
     let settings = db
         .load_settings()
         .context("gagal membaca konfigurasi awal")?;
+
+    let instance_host = match win_single_instance::acquire_or_forward(
+        &paths.data_dir,
+        &launch_req,
+        settings.desktop.single_instance,
+    ) {
+        InstanceStartup::Forwarded => {
+            tracing::info!("Argumen peluncuran diteruskan ke jendela MPlay yang sedang aktif");
+            return Ok(());
+        }
+        InstanceStartup::Primary(host) => host,
+    };
+
     let storage_worker =
         StorageWorker::spawn(db).context("gagal menjalankan worker penyimpanan")?;
 
@@ -49,10 +72,18 @@ fn main() -> anyhow::Result<()> {
     }
 
     let window = MainWindow::new().context("gagal membuat jendela utama Slint")?;
-    let _app_handles = app::wire(&window, settings, storage_worker, paths);
+    let _app_handles = app::wire(
+        &window,
+        settings,
+        storage_worker,
+        paths,
+        launch_req,
+        instance_host,
+    );
     window
-        .run()
-        .context("event loop Slint berakhir dengan galat")?;
+        .show()
+        .context("gagal menampilkan jendela utama MPlay")?;
+    slint::run_event_loop_until_quit().context("event loop Slint berakhir dengan galat")?;
 
     Ok(())
 }

@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use super::desktop_integration::DesktopIntegrationSettings;
+
 pub const DEFAULT_VOLUME: u8 = 80;
 pub const MAX_VOLUME: u8 = 100;
 pub const DEFAULT_WINDOW_WIDTH: u32 = 1280;
@@ -106,6 +108,8 @@ pub struct AppSettings {
     pub subtitle_segment_secs: u64,
     pub ui_language: String,
     pub pip_enabled: bool,
+    #[serde(default)]
+    pub desktop: DesktopIntegrationSettings,
 }
 
 impl Default for AppSettings {
@@ -124,6 +128,7 @@ impl Default for AppSettings {
             subtitle_segment_secs: DEFAULT_SUBTITLE_SEGMENT_SECS,
             ui_language: "id".into(),
             pip_enabled: true,
+            desktop: DesktopIntegrationSettings::default(),
         }
     }
 }

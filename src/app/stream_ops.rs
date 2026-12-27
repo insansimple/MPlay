@@ -20,7 +20,10 @@ use crate::{
     domain::stream::{Channel, EpgProgram, StreamStatus},
     infra::{
         http::HttpClient,
-        storage::{StorageWorker, stream_repo::NewStreamSource},
+        storage::{
+            StorageWorker,
+            stream_repo::{NewStreamSource, StoredStreamSource},
+        },
         stream_sync::{
             DEFAULT_HEALTH_CONCURRENCY, check_channels_streaming, fetch_and_parse_epg,
             fetch_and_parse_m3u,
@@ -37,6 +40,7 @@ const MANUAL_SOURCE_NAME: &str = "Saluran Manual";
 
 pub struct LoadedStreamState {
     pub channels: Vec<Channel>,
+    pub sources: Vec<StoredStreamSource>,
     pub notice: Option<(String, StatusTone)>,
 }
 
@@ -66,13 +70,16 @@ pub fn now_unix_secs() -> i64 {
 pub fn load_from_db_async(storage: &Rc<StorageWorker>, slots: &AsyncStreamSlots) {
     let slot = Arc::clone(&slots.loaded);
     if let Err(err) = storage.submit(Box::new(move |db| {
-        let res = db
-            .list_channels(None)
-            .map(|channels| LoadedStreamState {
+        let res = (|| {
+            let channels = db.list_channels(None)?;
+            let sources = db.list_stream_sources()?;
+            Ok(LoadedStreamState {
                 channels,
+                sources,
                 notice: None,
             })
-            .map_err(|e| e.to_string());
+        })()
+        .map_err(|e: crate::domain::storage::StorageError| e.to_string());
         if let Ok(mut g) = slot.lock() {
             *g = Some(res);
         }
@@ -132,11 +139,16 @@ pub fn import_m3u_async(
                 auto_refresh: false,
             })
             .and_then(|src| db.sync_channels_for_source(src.id, &report.channels))
-            .and_then(|count| db.list_channels(None).map(|channels| (count, channels)));
+            .and_then(|count| {
+                let channels = db.list_channels(None)?;
+                let sources = db.list_stream_sources()?;
+                Ok((count, channels, sources))
+            });
 
         let out = save_res
-            .map(|(count, channels)| LoadedStreamState {
+            .map(|(count, channels, sources)| LoadedStreamState {
                 channels,
+                sources,
                 notice: Some((
                     format!("Playlist diimpor ({count} saluran)"),
                     StatusTone::Ok,
@@ -229,10 +241,13 @@ pub fn add_manual_channel_async(
                 let mut existing = db.list_channels(Some(src.id))?;
                 existing.push(ch);
                 db.sync_channels_for_source(src.id, &existing)?;
-                db.list_channels(None)
+                let channels = db.list_channels(None)?;
+                let sources = db.list_stream_sources()?;
+                Ok((channels, sources))
             })
-            .map(|channels| LoadedStreamState {
+            .map(|(channels, sources)| LoadedStreamState {
                 channels,
+                sources,
                 notice: Some(("Saluran manual ditambahkan".into(), StatusTone::Ok)),
             })
             .map_err(|e| e.to_string());

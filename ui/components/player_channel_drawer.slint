@@ -1,0 +1,136 @@
+// Drawer daftar saluran mengambang di layar Sedang Diputar untuk zapping TV/Radio cepat (Plan 28).
+import { ListView } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { StatusTone } from "status_badge.slint";
+import { Theme } from "../theme.slint";
+
+export struct ChannelRow {
+    id: int,
+    name: string,
+    group: string,
+    is-radio: bool,
+    is-favorite: bool,
+    status-label: string,
+    status-tone: StatusTone,
+    now-text: string,
+    next-text: string,
+    has-logo: bool,
+    logo: image,
+    active: bool,
+}
+
+export component PlayerChannelDrawer inherits Rectangle {
+    in property <bool> open: false;
+    in property <[ChannelRow]> channels: [];
+    in property <int> active-row-index: -1;
+    callback row-action(string, int);
+    callback close-clicked;
+
+    visible: root.open;
+    width: Theme.audio-sidebar-width;
+    background: Theme.osd-bg;
+    border-radius: Theme.radius-panel;
+    border-width: Theme.border-width;
+    border-color: Theme.osd-line;
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: Theme.shadow-offset-y;
+    drop-shadow-color: Theme.shadow-color;
+
+    TouchArea { enabled: root.open; }
+
+    VerticalLayout {
+        padding: Theme.space-s;
+        spacing: Theme.space-s;
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("Daftar Saluran");
+                color: Theme.osd-text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-section;
+                font-weight: Theme.weight-semibold;
+                vertical-alignment: center;
+            }
+            IconButton {
+                icon: IconSet.X;
+                label: @tr("Tutup daftar saluran");
+                on-dark: true;
+                tooltip-placement: TooltipPlacement.bottom-end;
+                clicked => { root.close-clicked(); }
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.osd-line; }
+
+        if root.channels.length == 0: Text {
+            text: @tr("Daftar saluran kosong.");
+            color: Theme.osd-text-muted;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-caption;
+        }
+
+        if root.channels.length > 0: drawer-list := ListView {
+            vertical-stretch: 1;
+            property <bool> is-open: root.open;
+            property <int> active-idx: root.active-row-index;
+            property <int> row-count: root.channels.length;
+            function sync-active-scroll(smooth: bool) {
+                if self.is-open && self.height > 0px && self.active-idx >= 0 && self.active-idx < self.row-count {
+                    self.ensure-row-visible(self.active-idx, smooth ? ScrollBehavior.smooth : ScrollBehavior.instant);
+                }
+            }
+            changed is-open => { self.sync-active-scroll(false); }
+            changed active-idx => { self.sync-active-scroll(true); }
+            changed height => { self.sync-active-scroll(false); }
+            changed row-count => { self.sync-active-scroll(false); }
+            for ch in root.channels: Rectangle {
+                height: Theme.control-height + Theme.space-s;
+                border-radius: Theme.radius-control;
+                background: ch.active ? Theme.accent-soft : row-touch.has-hover ? Theme.hover-tint : transparent;
+
+                row-touch := TouchArea {
+                    clicked => { root.row-action("play", ch.id); }
+                }
+
+                HorizontalLayout {
+                    padding-left: Theme.space-s;
+                    padding-right: 2px;
+                    spacing: Theme.space-xs;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 1px;
+                        Text {
+                            text: ch.name;
+                            color: ch.active ? Theme.accent : Theme.osd-text;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-body;
+                            font-weight: ch.active ? Theme.weight-semibold : Theme.weight-regular;
+                            overflow: elide;
+                        }
+                        if ch.group != "": Text {
+                            text: ch.group;
+                            color: Theme.osd-text-muted;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-caption;
+                            overflow: elide;
+                        }
+                    }
+
+                    IconButton {
+                        icon: IconSet.Star;
+                        active: ch.is-favorite;
+                        on-dark: !ch.is-favorite;
+                        label: ch.is-favorite ? @tr("Hapus favorit") : @tr("Favorit");
+                        tooltip-placement: TooltipPlacement.bottom-end;
+                        clicked => { root.row-action("fav", ch.id); }
+                    }
+                }
+            }
+        }
+    }
+}

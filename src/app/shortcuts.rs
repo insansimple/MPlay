@@ -60,6 +60,22 @@ pub fn wire_shortcuts(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
         {
             return true;
         }
+        if page == crate::domain::storage::ActivePageKind::RadioTv
+            && handle_radio_tv_shortcut(&win, &state, key, ctrl)
+        {
+            return true;
+        }
+        if page == crate::domain::storage::ActivePageKind::NowPlaying
+            && !ctrl
+            && matches!(key, ShortcutKey::PageUp | ShortcutKey::PageDown)
+        {
+            let delta = if key == ShortcutKey::PageUp { -1 } else { 1 };
+            if super::stream_view::play_adjacent_channel(&win, &state, delta) {
+                let video_ui = Rc::clone(&state.borrow().video_ui);
+                video_view::wake_osd(&win, &video_ui);
+                return true;
+            }
+        }
         let Some(cmd) = resolve_shortcut(page, ShortcutInput { key, ctrl }) else {
             return false;
         };
@@ -188,6 +204,23 @@ fn handle_markdown_shortcut(ui: &MainWindow, key: ShortcutKey, ctrl: bool) -> bo
             ui.invoke_markdown_action("prev-tab".into(), "".into());
             true
         }
+        _ => false,
+    }
+}
+
+fn handle_radio_tv_shortcut(
+    ui: &MainWindow,
+    state: &Rc<RefCell<AppState>>,
+    key: ShortcutKey,
+    ctrl: bool,
+) -> bool {
+    match (ctrl, key) {
+        (true, ShortcutKey::Char('f' | 'F')) => {
+            ui.invoke_stream_action("focus-search".into());
+            true
+        }
+        (false, ShortcutKey::PageUp) => super::stream_view::play_adjacent_channel(ui, state, -1),
+        (false, ShortcutKey::PageDown) => super::stream_view::play_adjacent_channel(ui, state, 1),
         _ => false,
     }
 }

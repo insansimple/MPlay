@@ -2,6 +2,7 @@
 import { IconSet } from "@lucide";
 import { ActionButton } from "../components/action_button.slint";
 import { SettingsAboutSection } from "../components/settings_about_section.slint";
+import { SettingsWindowsSection } from "../components/settings_windows_section.slint";
 import { Theme, ThemeMode } from "../theme.slint";
 
 export struct ShortcutDocRow {
@@ -31,6 +32,13 @@ export struct SettingsData {
     ytdlp-status: string,
     open-with-status: string,
     open-with-registered: bool,
+    win-single-instance: bool,
+    win-minimize-to-tray: bool,
+    win-enable-smtc: bool,
+    win-taskbar-progress: bool,
+    win-keep-display-awake: bool,
+    win-notify-job-complete: bool,
+    win-context-menu-enabled: bool,
     data-dir: string,
 }
 
@@ -421,7 +429,21 @@ export component SettingsView inherits Rectangle {
                 }
             }
 
-            // 5. Tentang, Update Aplikasi & Diagnostik
+            // 5. Integrasi Windows Desktop
+            SettingsWindowsSection {
+                single-instance: root.data.win-single-instance;
+                minimize-to-tray: root.data.win-minimize-to-tray;
+                enable-smtc: root.data.win-enable-smtc;
+                taskbar-progress: root.data.win-taskbar-progress;
+                keep-display-awake: root.data.win-keep-display-awake;
+                notify-job-complete: root.data.win-notify-job-complete;
+                context-menu-enabled: root.data.win-context-menu-enabled;
+                open-with-registered: root.data.open-with-registered;
+                open-with-status: root.data.open-with-status;
+                action(act, param) => { root.action(act, param); }
+            }
+
+            // 6. Tentang, Update Aplikasi & Diagnostik
             SettingsAboutSection {
                 app-version: root.data.app-version;
                 update-state: root.data.update-state;

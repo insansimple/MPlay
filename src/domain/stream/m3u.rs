@@ -90,6 +90,7 @@ pub fn parse_m3u(
             stream_url: line.to_string(),
             is_favorite: false,
             status: StreamStatus::Unknown,
+            last_watched_at: None,
         });
     }
 

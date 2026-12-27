@@ -2,6 +2,13 @@
 
 Seluruh perubahan penting pada **MPlay** dicatat pada berkas ini.
 
+## [1.3.0] - 2026-12-27
+
+### Ditambahkan
+- **Integrasi Windows Desktop (`Plan 25`):** dukungan *single-instance* Named Pipe dari Windows Explorer (`--enqueue` / argumen berkas), kontrol media OS & tombol multimedia keyboard (SMTC Windows 10/11 via `souvlaki`), System Tray native pada thread terpisah (`mplay-tray`) dengan opsi **Tutup ke System Tray**, notifikasi Toast saat konversi/transkripsi selesai, progres taskbar (`ITaskbarList3`) & Jump List Windows, penahan sleep layar saat pemutaran video, serta manajemen menu klik-kanan Explorer & bagian pengaturan Windows di tab `Pengaturan` dan installer Inno Setup (`mplay_setup.iss`).
+- **Redesain Navigasi `Radio & TV` 3 Panel (`Plan 28`):** tata letak 3 panel (`Sumber & Grup` di kiri, `Daftar Saluran` di tengah, `Split Preview TV + EPG` yang dapat ditutup-buka di kanan), tombol **`Muat Siaran Publik`** satu klik dari `iptv-org` (TV Indonesia & Publik) serta `Radio Browser` (Radio Indonesia & Dunia), *Channel Drawer* di samping kanan layar `Sedang Diputar` yang tetap tampil saat buffering/ganti saluran dan otomatis menggulir daftar ke saluran aktif, aksi edit/hapus saluran dan hapus sumber individual, serta navigasi keyboard penuh (`Ctrl+F`, panah, `Enter`, `Delete`, `F`, `Alt+Up`/`Alt+Down`).
+- **Peta Jalan Plan Baru & Aturan Proyek:** dokumentasi rencana ekspansi (`Plan 24` Glosarium & Dual Subtitle, `Plan 25` Windows Desktop, `Plan 26` Asisten LLM Lokal, `Plan 27` Image Generator Lokal Vulkan, dan `Plan 28` Redesain Radio & TV) beserta aturan pelacakan plan di `AGENTS.md` dan `plans/00.plan00-indeks_roadmap.md`.
+
 ## [1.2.7] - 2026-12-27
 
 ### Ditambahkan

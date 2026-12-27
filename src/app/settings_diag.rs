@@ -12,9 +12,12 @@ use std::{
 
 use crate::{
     infra::{
-        ffmpeg::locate_ffmpeg_paths, hardware_probe::detect_hardware_profile,
-        llama_translate::locate_llama_server, whisper::locate_whisper_cli,
-        win_open_with::is_open_with_registered, youtube::locate_ytdlp_binary,
+        ffmpeg::locate_ffmpeg_paths,
+        hardware_probe::detect_hardware_profile,
+        llama_translate::locate_llama_server,
+        whisper::locate_whisper_cli,
+        win_open_with::{is_context_menu_registered, is_open_with_registered},
+        youtube::locate_ytdlp_binary,
     },
     ui::{MainWindow, StatusTone},
 };
@@ -30,6 +33,7 @@ pub struct DiagnosticsSnapshot {
     pub ytdlp_status: String,
     pub open_with_registered: bool,
     pub open_with_status: String,
+    pub context_menu_registered: bool,
 }
 
 pub fn probe_diagnostics_async(
@@ -64,6 +68,7 @@ pub fn probe_diagnostics_async(
             None => "Belum tersedia (klik Unduh / Kelola Engine di bawah)".to_string(),
         };
         let open_with_registered = is_open_with_registered();
+        let context_menu_registered = is_context_menu_registered();
         let open_with_status = if open_with_registered {
             "Terdaftar (HKCU Open With Windows)".to_string()
         } else {
@@ -79,6 +84,7 @@ pub fn probe_diagnostics_async(
                 ytdlp_status,
                 open_with_registered,
                 open_with_status,
+                context_menu_registered,
             });
         }
     });

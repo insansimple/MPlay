@@ -123,6 +123,7 @@ mod tests {
             stream_url: format!("https://ex.test/{id}.m3u8"),
             is_favorite: false,
             status,
+            last_watched_at: None,
         }
     }
 

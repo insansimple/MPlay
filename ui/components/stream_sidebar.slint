@@ -1,0 +1,262 @@
+// Sidebar kiri navigasi Radio & TV (Plan 28): kategori cepat, daftar sumber M3U, dan grup saluran.
+import { Icon, IconSet } from "@lucide";
+import { AppIcon } from "icons.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+export struct StreamSourceRow {
+    id: int,
+    name: string,
+    count: int,
+    active: bool,
+}
+
+export struct StreamGroupRow {
+    name: string,
+    count: int,
+    active: bool,
+}
+
+component SidebarCategoryItem inherits Rectangle {
+    in property <string> label;
+    in property <Icon> icon;
+    in property <bool> active: false;
+    callback clicked;
+
+    height: Theme.control-height;
+    border-radius: Theme.radius-control;
+    background: root.active ? Theme.accent-soft
+        : touch.pressed ? Theme.pressed-tint
+        : touch.has-hover ? Theme.hover-tint
+        : transparent;
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    if root.active: Rectangle {
+        x: 0px;
+        y: Theme.space-xs;
+        width: Theme.active-bar-width;
+        height: parent.height - Theme.space-s;
+        background: Theme.accent;
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-s;
+        spacing: Theme.space-s;
+
+        AppIcon {
+            icon: root.icon;
+            size: Theme.icon-s;
+            stroke: root.active ? Theme.accent : Theme.text-muted;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: root.active ? Theme.accent : Theme.text;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-body;
+            font-weight: root.active ? Theme.weight-semibold : Theme.weight-medium;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component StreamSidebar inherits Rectangle {
+    in property <int> filter-tab: 0;
+    in property <int> active-source-id: -1;
+    in property <string> selected-group: "";
+    in property <[StreamSourceRow]> sources: [];
+    in property <[StreamGroupRow]> groups: [];
+
+    callback tab-selected(int);
+    callback source-selected(int);
+    callback source-refresh(int);
+    callback source-delete(int);
+    callback group-selected(string);
+
+    width: Theme.sidebar-expanded-width;
+    background: Theme.chrome;
+
+    Flickable {
+        width: 100%;
+        height: 100%;
+        content-height: body.preferred-height;
+
+        body := VerticalLayout {
+            width: parent.width;
+            alignment: start;
+            padding: Theme.space-s;
+            spacing: Theme.space-s;
+
+            Text {
+                text: @tr("Kategori");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                font-weight: Theme.weight-semibold;
+            }
+
+            VerticalLayout {
+                alignment: start;
+                spacing: 2px;
+
+                SidebarCategoryItem {
+                    label: @tr("Semua Saluran");
+                    icon: IconSet.List;
+                    active: root.filter-tab == 0;
+                    clicked => { root.tab-selected(0); }
+                }
+                SidebarCategoryItem {
+                    label: @tr("Favorit");
+                    icon: IconSet.Star;
+                    active: root.filter-tab == 3;
+                    clicked => { root.tab-selected(3); }
+                }
+                SidebarCategoryItem {
+                    label: @tr("Terakhir Ditonton");
+                    icon: IconSet.Clock;
+                    active: root.filter-tab == 4;
+                    clicked => { root.tab-selected(4); }
+                }
+                SidebarCategoryItem {
+                    label: @tr("Televisi (TV)");
+                    icon: IconSet.Tv;
+                    active: root.filter-tab == 1;
+                    clicked => { root.tab-selected(1); }
+                }
+                SidebarCategoryItem {
+                    label: @tr("Radio");
+                    icon: IconSet.Radio;
+                    active: root.filter-tab == 2;
+                    clicked => { root.tab-selected(2); }
+                }
+            }
+
+            Rectangle { height: Theme.border-width; background: Theme.line; }
+
+            Text {
+                text: @tr("Sumber Playlist");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                font-weight: Theme.weight-semibold;
+            }
+
+            VerticalLayout {
+                alignment: start;
+                spacing: 2px;
+
+                SidebarCategoryItem {
+                    label: @tr("Semua sumber");
+                    icon: IconSet.Globe;
+                    active: root.active-source-id < 0;
+                    clicked => { root.source-selected(-1); }
+                }
+
+                for src in root.sources: Rectangle {
+                    height: Theme.control-height;
+                    border-radius: Theme.radius-control;
+                    background: src.active ? Theme.accent-soft
+                        : src-touch.has-hover ? Theme.hover-tint
+                        : transparent;
+
+                    src-touch := TouchArea {
+                        clicked => { root.source-selected(src.id); }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-s;
+                        padding-right: 2px;
+                        spacing: Theme.space-xs;
+
+                        Text {
+                            horizontal-stretch: 1;
+                            text: src.name;
+                            color: src.active ? Theme.accent : Theme.text;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-body;
+                            font-weight: src.active ? Theme.weight-semibold : Theme.weight-regular;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: src.count;
+                            color: Theme.text-muted;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-caption;
+                            vertical-alignment: center;
+                        }
+                        IconButton {
+                            icon: IconSet.RefreshCw;
+                            label: @tr("Segarkan sumber ini");
+                            tooltip-placement: TooltipPlacement.right;
+                            clicked => { root.source-refresh(src.id); }
+                        }
+                        IconButton {
+                            icon: IconSet.Trash2;
+                            label: @tr("Hapus sumber ini");
+                            tooltip-placement: TooltipPlacement.right;
+                            clicked => { root.source-delete(src.id); }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: Theme.border-width; background: Theme.line; }
+
+            Text {
+                text: @tr("Grup Saluran");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                font-weight: Theme.weight-semibold;
+            }
+
+            VerticalLayout {
+                alignment: start;
+                spacing: 2px;
+
+                for grp in root.groups: Rectangle {
+                    height: Theme.control-height;
+                    border-radius: Theme.radius-control;
+                    background: grp.active ? Theme.accent-soft
+                        : grp-touch.has-hover ? Theme.hover-tint
+                        : transparent;
+
+                    grp-touch := TouchArea {
+                        clicked => { root.group-selected(grp.name); }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-s;
+                        padding-right: Theme.space-s;
+                        spacing: Theme.space-xs;
+
+                        Text {
+                            horizontal-stretch: 1;
+                            text: grp.name;
+                            color: grp.active ? Theme.accent : Theme.text;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-body;
+                            font-weight: grp.active ? Theme.weight-semibold : Theme.weight-regular;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        if grp.count >= 0: Text {
+                            text: grp.count;
+                            color: Theme.text-muted;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-caption;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

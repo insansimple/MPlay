@@ -217,6 +217,15 @@ const MIGRATIONS: &[Migration] = &[
             ON youtube_feed_cache(channel_id, cached_at DESC);
     "#,
     },
+    Migration {
+        version: 5,
+        name: "add_channels_last_watched_at",
+        sql: r#"
+        ALTER TABLE channels ADD COLUMN last_watched_at INTEGER NOT NULL DEFAULT 0;
+        CREATE INDEX IF NOT EXISTS idx_channels_last_watched
+            ON channels(last_watched_at DESC);
+    "#,
+    },
 ];
 
 pub(super) fn run_migrations(conn: &mut Connection) -> Result<(), StorageError> {

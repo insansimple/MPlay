@@ -1,0 +1,186 @@
+// Bagian Integrasi Windows Desktop di layar Pengaturan (Plan 25).
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { Theme } from "../theme.slint";
+
+component DesktopToggleRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> value;
+    in property <string> action-key;
+    callback toggled(string, string);
+
+    spacing: Theme.space-s;
+    Text {
+        width: 180px;
+        text: root.label;
+        color: Theme.text;
+        font-family: Theme.font-sans;
+        font-size: Theme.font-body;
+        vertical-alignment: center;
+    }
+    ActionButton {
+        label: @tr("Aktif");
+        primary: root.value;
+        clicked => { root.toggled(root.action-key, "true"); }
+    }
+    ActionButton {
+        label: @tr("Nonaktif");
+        primary: !root.value;
+        clicked => { root.toggled(root.action-key, "false"); }
+    }
+    Text {
+        horizontal-stretch: 1;
+        text: root.hint;
+        color: Theme.text-muted;
+        font-family: Theme.font-sans;
+        font-size: Theme.font-caption;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component SettingsWindowsSection inherits Rectangle {
+    in property <bool> single-instance: true;
+    in property <bool> minimize-to-tray: false;
+    in property <bool> enable-smtc: true;
+    in property <bool> taskbar-progress: true;
+    in property <bool> keep-display-awake: true;
+    in property <bool> notify-job-complete: true;
+    in property <bool> context-menu-enabled: false;
+    in property <bool> open-with-registered: false;
+    in property <string> open-with-status: "";
+    callback action(string, string);
+
+    border-radius: Theme.radius-panel;
+    border-width: Theme.border-width;
+    border-color: Theme.line;
+    background: Theme.surface;
+    height: inner.preferred-height;
+
+    inner := VerticalLayout {
+        alignment: start;
+        padding: Theme.space-m;
+        spacing: Theme.space-sm;
+
+        VerticalLayout {
+            alignment: start;
+            spacing: Theme.space-xs;
+            Text {
+                text: @tr("Integrasi Windows Desktop");
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-section;
+                font-weight: Theme.weight-semibold;
+            }
+            Text {
+                text: @tr("Atur perilaku jendela tunggal, System Tray, kontrol media Windows (SMTC), progres Taskbar, dan menu klik-kanan Explorer.");
+                color: Theme.text-muted;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-caption;
+                wrap: word-wrap;
+            }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        DesktopToggleRow {
+            label: @tr("Jendela tunggal (Single-Instance)");
+            value: root.single-instance;
+            action-key: "set-win-single-instance";
+            hint: @tr("Buka berkas dari Explorer ke jendela MPlay yang sedang aktif.");
+            toggled(k, v) => { root.action(k, v); }
+        }
+        DesktopToggleRow {
+            label: @tr("Perkecil ke System Tray");
+            value: root.minimize-to-tray;
+            action-key: "set-win-minimize-tray";
+            hint: @tr("Menutup jendela menjaga MPlay tetap berjalan di ikon tray kanan bawah.");
+            toggled(k, v) => { root.action(k, v); }
+        }
+        DesktopToggleRow {
+            label: @tr("Kontrol Media Windows (SMTC)");
+            value: root.enable-smtc;
+            action-key: "set-win-smtc";
+            hint: @tr("Tampilkan judul & tombol media di Quick Settings, Lock Screen, dan tombol keyboard.");
+            toggled(k, v) => { root.action(k, v); }
+        }
+        DesktopToggleRow {
+            label: @tr("Progres di ikon Taskbar");
+            value: root.taskbar-progress;
+            action-key: "set-win-taskbar-progress";
+            hint: @tr("Tampilkan bilah progres konversi, unduhan, & Subtitle Studio di Taskbar.");
+            toggled(k, v) => { root.action(k, v); }
+        }
+        DesktopToggleRow {
+            label: @tr("Cegah layar tidur saat video");
+            value: root.keep-display-awake;
+            action-key: "set-win-keep-awake";
+            hint: @tr("Menjaga monitor tetap menyala selama pemutaran video aktif (bukan audio).");
+            toggled(k, v) => { root.action(k, v); }
+        }
+        DesktopToggleRow {
+            label: @tr("Notifikasi Toast selesai");
+            value: root.notify-job-complete;
+            action-key: "set-win-notify-toast";
+            hint: @tr("Kirim notifikasi Windows saat tugas panjang selesai di latar belakang.");
+            toggled(k, v) => { root.action(k, v); }
+        }
+        DesktopToggleRow {
+            label: @tr("Menu klik-kanan Explorer");
+            value: root.context-menu-enabled;
+            action-key: "set-win-context-menu";
+            hint: @tr("Tambahkan 'Putar dengan MPlay' dan 'Tambahkan ke Antrean MPlay' di Explorer (HKCU).");
+            toggled(k, v) => { root.action(k, v); }
+        }
+
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Text {
+                width: 180px;
+                text: @tr("Asosiasi & Aplikasi Bawaan");
+                color: Theme.text;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-body;
+                vertical-alignment: center;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: root.open-with-status;
+                color: root.open-with-registered ? Theme.status-ok : Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-caption;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            ActionButton {
+                label: root.open-with-registered ? @tr("Perbarui Asosiasi") : @tr("Daftarkan Open With");
+                icon: IconSet.Check;
+                has-icon: true;
+                primary: !root.open-with-registered;
+                clicked => { root.action("register-open-with", ""); }
+            }
+            ActionButton {
+                label: @tr("Cabut Asosiasi");
+                icon: IconSet.Trash2;
+                has-icon: true;
+                quiet: true;
+                clicked => { root.action("unregister-open-with", ""); }
+            }
+            ActionButton {
+                label: @tr("Aplikasi Bawaan Windows");
+                icon: IconSet.ExternalLink;
+                has-icon: true;
+                secondary: true;
+                clicked => { root.action("open-default-apps", ""); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+}

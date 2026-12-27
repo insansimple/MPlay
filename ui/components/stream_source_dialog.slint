@@ -8,6 +8,7 @@ import { Theme } from "../theme.slint";
 export enum StreamDialogMode {
     none,
     add-channel,
+    edit-channel,
     import-m3u,
     import-epg,
 }
@@ -54,6 +55,7 @@ export component StreamSourceDialog inherits Rectangle {
                 alignment: space-between;
                 Text {
                     text: root.mode == StreamDialogMode.add-channel ? @tr("Tambah saluran manual")
+                        : root.mode == StreamDialogMode.edit-channel ? @tr("Edit saluran")
                         : root.mode == StreamDialogMode.import-m3u ? @tr("Import playlist M3U / M3U8")
                         : @tr("Import panduan EPG (XMLTV)");
                     color: Theme.text;
@@ -78,14 +80,14 @@ export component StreamSourceDialog inherits Rectangle {
             VerticalLayout {
                 spacing: Theme.space-xs;
                 Text {
-                    text: root.mode == StreamDialogMode.add-channel ? @tr("Nama saluran") : @tr("Nama sumber");
+                    text: (root.mode == StreamDialogMode.add-channel || root.mode == StreamDialogMode.edit-channel) ? @tr("Nama saluran") : @tr("Nama sumber");
                     color: Theme.text-muted;
                     font-family: Theme.font-sans;
                     font-size: Theme.font-caption;
                 }
                 LineEdit {
                     text <=> root.name-text;
-                    placeholder-text: root.mode == StreamDialogMode.add-channel
+                    placeholder-text: (root.mode == StreamDialogMode.add-channel || root.mode == StreamDialogMode.edit-channel)
                         ? @tr("Mis. Radio Nusantara")
                         : @tr("Mis. Playlist TV Nasional");
                     height: Theme.control-height;
@@ -95,7 +97,7 @@ export component StreamSourceDialog inherits Rectangle {
             VerticalLayout {
                 spacing: Theme.space-xs;
                 Text {
-                    text: root.mode == StreamDialogMode.add-channel ? @tr("URL stream") : @tr("URL atau path berkas");
+                    text: (root.mode == StreamDialogMode.add-channel || root.mode == StreamDialogMode.edit-channel) ? @tr("URL stream") : @tr("URL atau path berkas");
                     color: Theme.text-muted;
                     font-family: Theme.font-sans;
                     font-size: Theme.font-caption;
@@ -112,7 +114,7 @@ export component StreamSourceDialog inherits Rectangle {
                                 : @tr("https://...");
                         height: Theme.control-height;
                     }
-                    if root.mode != StreamDialogMode.add-channel: ActionButton {
+                    if root.mode == StreamDialogMode.import-m3u || root.mode == StreamDialogMode.import-epg: ActionButton {
                         label: @tr("Pilih berkas");
                         icon: IconSet.FolderOpen;
                         has-icon: true;
@@ -121,7 +123,7 @@ export component StreamSourceDialog inherits Rectangle {
                 }
             }
 
-            if root.mode == StreamDialogMode.add-channel: HorizontalLayout {
+            if root.mode == StreamDialogMode.add-channel || root.mode == StreamDialogMode.edit-channel: HorizontalLayout {
                 spacing: Theme.space-s;
                 VerticalLayout {
                     horizontal-stretch: 1;
@@ -155,7 +157,7 @@ export component StreamSourceDialog inherits Rectangle {
                 }
             }
 
-            VerticalLayout {
+            if root.mode != StreamDialogMode.edit-channel: VerticalLayout {
                 spacing: Theme.space-xs;
                 Text {
                     text: @tr("User-Agent (opsional)");
@@ -187,7 +189,9 @@ export component StreamSourceDialog inherits Rectangle {
                     clicked => { root.cancel-clicked(); }
                 }
                 ActionButton {
-                    label: root.mode == StreamDialogMode.add-channel ? @tr("Simpan saluran") : @tr("Import sumber");
+                    label: root.mode == StreamDialogMode.edit-channel ? @tr("Simpan perubahan")
+                        : root.mode == StreamDialogMode.add-channel ? @tr("Simpan saluran")
+                        : @tr("Import sumber");
                     primary: true;
                     clicked => {
                         root.submit-clicked(

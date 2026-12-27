@@ -156,10 +156,13 @@ fn setup_pip_fbo(
 
 fn is_pip_active(win: &MainWindow) -> bool {
     let page = win.get_active_page();
-    page != AppPage::NowPlaying
+    let in_radio_tv_preview = page == AppPage::RadioTv && win.get_radio_tv().preview_open;
+    let floating_pip = page != AppPage::NowPlaying
         && page != AppPage::AutoSubtitle
+        && !in_radio_tv_preview
         && win.get_pip_enabled()
-        && !win.get_pip_dismissed()
+        && !win.get_pip_dismissed();
+    (in_radio_tv_preview || floating_pip)
         && win.get_video_surface_active()
         && !win.get_is_audio_mode()
         && !win.get_settings_open()

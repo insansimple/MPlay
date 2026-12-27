@@ -8,10 +8,12 @@ export component PlayerOsdTop inherits Rectangle {
     in property <string> media-title;
     in property <string> info-text;
     in property <bool> always-on-top: false;
+    in property <bool> stream-channel-active: false;
     callback quick-subtitle-clicked;
     callback quick-convert-clicked;
     callback load-subtitle-clicked;
     callback toggle-pin-clicked;
+    callback toggle-channel-drawer;
 
     height: Theme.osd-height;
     background: Theme.osd-bg;
@@ -42,6 +44,14 @@ export component PlayerOsdTop inherits Rectangle {
             vertical-alignment: center;
         }
 
+        if root.stream-channel-active: ActionButton {
+            label: @tr("Saluran");
+            icon: IconSet.Tv;
+            has-icon: true;
+            quiet: true;
+            on-dark: true;
+            clicked => { root.toggle-channel-drawer(); }
+        }
         ActionButton {
             label: @tr("Buat subtitle");
             quiet: true;

@@ -31,6 +31,7 @@ fn syncs_five_thousand_channels_and_preserves_favorites() {
             stream_url: format!("https://s.test/{i}.m3u8"),
             is_favorite: false,
             status: StreamStatus::Unknown,
+            last_watched_at: None,
         })
         .collect();
 
@@ -84,6 +85,7 @@ fn deletes_failed_or_offline_channels_cleanly() {
             stream_url: format!("https://s.test/{i}.m3u8"),
             is_favorite: false,
             status: StreamStatus::Unknown,
+            last_watched_at: None,
         })
         .collect::<Vec<_>>();
 
@@ -147,4 +149,74 @@ fn prunes_expired_epg_and_queries_now_next() {
     let (now, next) = db.query_epg_now_next("tvri", 1_500).unwrap();
     assert_eq!(now.unwrap().title, "Sekarang");
     assert_eq!(next.unwrap().title, "Berikutnya");
+}
+
+#[test]
+fn updates_touches_and_deletes_individual_channel_and_source() {
+    let db = Database::open_in_memory().unwrap();
+    let src = db
+        .upsert_stream_source(&NewStreamSource {
+            name: "Sumber Uji",
+            source_type: "m3u",
+            url_or_path: "https://uji.test/list.m3u",
+            user_agent: None,
+            auto_refresh: false,
+        })
+        .unwrap();
+    let batch = vec![
+        Channel {
+            id: 0,
+            source_id: Some(src.id),
+            kind: StreamKind::Tv,
+            name: "Saluran 1".into(),
+            tvg_id: None,
+            tvg_name: None,
+            group_title: "Berita".into(),
+            country: None,
+            logo_url: None,
+            stream_url: "https://uji.test/1.m3u8".into(),
+            is_favorite: false,
+            status: StreamStatus::Unknown,
+            last_watched_at: None,
+        },
+        Channel {
+            id: 0,
+            source_id: Some(src.id),
+            kind: StreamKind::Radio,
+            name: "Radio 2".into(),
+            tvg_id: None,
+            tvg_name: None,
+            group_title: "Musik".into(),
+            country: None,
+            logo_url: None,
+            stream_url: "https://uji.test/2.mp3".into(),
+            is_favorite: false,
+            status: StreamStatus::Unknown,
+            last_watched_at: None,
+        },
+    ];
+    db.sync_channels_for_source(src.id, &batch).unwrap();
+    let list = db.list_channels(Some(src.id)).unwrap();
+    let id1 = list.iter().find(|c| c.name == "Saluran 1").unwrap().id;
+    let id2 = list.iter().find(|c| c.name == "Radio 2").unwrap().id;
+
+    db.update_channel_details(
+        id1,
+        "TV Berita HD",
+        "Nasional",
+        StreamKind::Tv,
+        "https://uji.test/1hd.m3u8",
+    )
+    .unwrap();
+    db.touch_channel_watched(id1, 1_700_000_000).unwrap();
+    let updated = db.list_channels(Some(src.id)).unwrap();
+    let ch1 = updated.iter().find(|c| c.id == id1).unwrap();
+    assert_eq!(ch1.name, "TV Berita HD");
+    assert_eq!(ch1.group_title, "Nasional");
+    assert_eq!(ch1.last_watched_at, Some(1_700_000_000));
+
+    assert!(db.delete_channel(id2).unwrap());
+    assert_eq!(db.list_channels(Some(src.id)).unwrap().len(), 1);
+    assert!(db.delete_stream_source(src.id).unwrap());
+    assert!(db.list_channels(None).unwrap().is_empty());
 }

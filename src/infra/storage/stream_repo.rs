@@ -1,6 +1,6 @@
 //! Implementasi repository SQLite untuk `stream_sources`, `channels`, dan `epg_programs` (Plan 11).
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use rusqlite::params;
 
@@ -124,7 +124,7 @@ impl Database {
     }
 
     /// Sinkronisasi massal channel untuk satu sumber dalam satu transaksi SQLite
-    /// sambil mempertahankan flag `is_favorite` pengguna berdasarkan `stream_url`.
+    /// sambil mempertahankan flag `is_favorite` dan `last_watched_at` berdasarkan `stream_url`.
     pub fn sync_channels_for_source(
         &self,
         source_id: i64,
@@ -135,19 +135,7 @@ impl Database {
             .unchecked_transaction()
             .map_err(|err| StorageError::Database(err.to_string()))?;
 
-        let mut favorites: HashSet<String> = HashSet::new();
-        {
-            let mut stmt = tx
-                .prepare("SELECT stream_url FROM channels WHERE source_id = ?1 AND is_favorite = 1")
-                .map_err(|err| StorageError::Database(err.to_string()))?;
-            let rows = stmt
-                .query_map(params![source_id], |row| row.get::<_, String>(0))
-                .map_err(|err| StorageError::Database(err.to_string()))?;
-            for url in rows {
-                favorites.insert(url.map_err(|err| StorageError::Database(err.to_string()))?);
-            }
-        }
-
+        let preserved = collect_preserved_channel_prefs(&tx, source_id)?;
         tx.execute(
             "DELETE FROM channels WHERE source_id = ?1",
             params![source_id],
@@ -158,12 +146,15 @@ impl Database {
             let mut insert = tx
                 .prepare_cached(
                     "INSERT INTO channels
-                        (source_id, kind, name, group_name, stream_url, logo_url, tvg_id, is_favorite, status)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                        (source_id, kind, name, group_name, stream_url, logo_url, tvg_id, is_favorite, status, last_watched_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 )
                 .map_err(|err| StorageError::Database(err.to_string()))?;
             for ch in channels {
-                let fav = i64::from(ch.is_favorite || favorites.contains(&ch.stream_url));
+                let (prev_fav, prev_watched) =
+                    preserved.get(&ch.stream_url).copied().unwrap_or((false, 0));
+                let fav = i64::from(ch.is_favorite || prev_fav);
+                let watched = ch.last_watched_at.unwrap_or(0).max(prev_watched);
                 insert
                     .execute(params![
                         source_id,
@@ -175,6 +166,7 @@ impl Database {
                         ch.tvg_id,
                         fav,
                         status_as_str(ch.status),
+                        watched,
                     ])
                     .map_err(|err| StorageError::Database(err.to_string()))?;
             }
@@ -193,10 +185,10 @@ impl Database {
 
     pub fn list_channels(&self, source_id: Option<i64>) -> Result<Vec<Channel>, StorageError> {
         let sql = if source_id.is_some() {
-            "SELECT id, source_id, kind, name, group_name, stream_url, logo_url, tvg_id, is_favorite, status
+            "SELECT id, source_id, kind, name, group_name, stream_url, logo_url, tvg_id, is_favorite, status, last_watched_at
              FROM channels WHERE source_id = ?1 ORDER BY name ASC"
         } else {
-            "SELECT id, source_id, kind, name, group_name, stream_url, logo_url, tvg_id, is_favorite, status
+            "SELECT id, source_id, kind, name, group_name, stream_url, logo_url, tvg_id, is_favorite, status, last_watched_at
              FROM channels ORDER BY name ASC"
         };
         let mut stmt = self
@@ -207,6 +199,7 @@ impl Database {
             let raw_kind: String = row.get(2)?;
             let fav: i64 = row.get(8)?;
             let raw_status: String = row.get(9)?;
+            let watched: i64 = row.get(10)?;
             Ok(Channel {
                 id: row.get(0)?,
                 source_id: row.get(1)?,
@@ -224,6 +217,7 @@ impl Database {
                 stream_url: row.get(5)?,
                 is_favorite: fav != 0,
                 status: parse_status(&raw_status),
+                last_watched_at: (watched > 0).then_some(watched),
             })
         };
         let out = match source_id {
@@ -262,6 +256,55 @@ impl Database {
             .execute(
                 "UPDATE channels SET status = ?1 WHERE id = ?2",
                 params![status_as_str(status), channel_id],
+            )
+            .map_err(|err| StorageError::Database(err.to_string()))?;
+        Ok(())
+    }
+
+    pub fn update_channel_details(
+        &self,
+        channel_id: i64,
+        name: &str,
+        group: &str,
+        kind: StreamKind,
+        stream_url: &str,
+    ) -> Result<(), StorageError> {
+        let affected = self
+            .conn()
+            .execute(
+                "UPDATE channels
+                 SET name = ?1, group_name = ?2, kind = ?3, stream_url = ?4
+                 WHERE id = ?5",
+                params![
+                    name.trim(),
+                    group.trim(),
+                    kind.as_str(),
+                    stream_url.trim(),
+                    channel_id
+                ],
+            )
+            .map_err(|err| StorageError::Database(err.to_string()))?;
+        if affected == 0 {
+            return Err(StorageError::NotFound(format!(
+                "saluran id={channel_id} tidak ditemukan"
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn delete_channel(&self, channel_id: i64) -> Result<bool, StorageError> {
+        let affected = self
+            .conn()
+            .execute("DELETE FROM channels WHERE id = ?1", params![channel_id])
+            .map_err(|err| StorageError::Database(err.to_string()))?;
+        Ok(affected > 0)
+    }
+
+    pub fn touch_channel_watched(&self, channel_id: i64, ts: i64) -> Result<(), StorageError> {
+        self.conn()
+            .execute(
+                "UPDATE channels SET last_watched_at = ?1 WHERE id = ?2",
+                params![ts.max(0), channel_id],
             )
             .map_err(|err| StorageError::Database(err.to_string()))?;
         Ok(())
@@ -371,6 +414,34 @@ impl Database {
         }
         Ok((now_prog, next_prog))
     }
+}
+
+fn collect_preserved_channel_prefs(
+    tx: &rusqlite::Transaction<'_>,
+    source_id: i64,
+) -> Result<HashMap<String, (bool, i64)>, StorageError> {
+    let mut map = HashMap::new();
+    let mut stmt = tx
+        .prepare(
+            "SELECT stream_url, is_favorite, last_watched_at
+             FROM channels
+             WHERE source_id = ?1 AND (is_favorite = 1 OR last_watched_at > 0)",
+        )
+        .map_err(|err| StorageError::Database(err.to_string()))?;
+    let rows = stmt
+        .query_map(params![source_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, i64>(1)? != 0,
+                row.get::<_, i64>(2)?,
+            ))
+        })
+        .map_err(|err| StorageError::Database(err.to_string()))?;
+    for row in rows {
+        let (url, fav, watched) = row.map_err(|err| StorageError::Database(err.to_string()))?;
+        map.insert(url, (fav, watched));
+    }
+    Ok(map)
 }
 
 fn status_as_str(s: StreamStatus) -> &'static str {

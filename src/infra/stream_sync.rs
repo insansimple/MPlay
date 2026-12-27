@@ -165,6 +165,7 @@ mod tests {
             stream_url: url.into(),
             is_favorite: false,
             status: StreamStatus::Unknown,
+            last_watched_at: None,
         }
     }
 

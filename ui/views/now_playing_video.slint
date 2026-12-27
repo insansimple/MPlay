@@ -1,5 +1,6 @@
 import { IconSet } from "@lucide";
 import { ActionButton } from "../components/action_button.slint";
+import { ChannelRow, PlayerChannelDrawer } from "../components/player_channel_drawer.slint";
 import { PlayerOsdBottom } from "../components/player_osd_bottom.slint";
 import { PlayerOsdTop } from "../components/player_osd_top.slint";
 import { EmptyState, ErrorState, LoadingState } from "../components/state_views.slint";
@@ -46,6 +47,10 @@ export component NowPlayingVideoView inherits Rectangle {
     in property <int> contrast: 0;
     in property <int> saturation: 0;
     in property <int> gamma: 0;
+    in property <bool> stream-channel-active: false;
+    in-out property <bool> channel-drawer-open: false;
+    in property <int> stream-active-row-index: -1;
+    in property <[ChannelRow]> stream-channels: [];
 
     callback open-media-clicked;
     callback retry-clicked;
@@ -83,6 +88,7 @@ export component NowPlayingVideoView inherits Rectangle {
     callback adjust-visual(string, int);
     callback reset-visual;
     callback screenshot-clicked(string);
+    callback drawer-channel-action(string, int);
 
     background: root.view-state == VideoViewState.active ? transparent : Theme.viewport-bg;
 
@@ -124,17 +130,49 @@ export component NowPlayingVideoView inherits Rectangle {
         double-clicked => { root.toggle-fullscreen-clicked(); }
     }
 
-    if root.view-state == VideoViewState.active && root.is-fullscreen && root.osd-visible: PlayerOsdTop {
+    if (root.view-state == VideoViewState.active || (root.view-state != VideoViewState.empty && root.stream-channel-active)) && root.is-fullscreen && root.osd-visible: PlayerOsdTop {
         y: 0px;
         width: 100%;
         z: 30;
         media-title: root.media-title;
         info-text: root.info-text;
         always-on-top: root.always-on-top;
+        stream-channel-active: root.stream-channel-active;
         quick-subtitle-clicked => { root.quick-subtitle-clicked(); }
         quick-convert-clicked => { root.quick-convert-clicked(); }
         load-subtitle-clicked => { root.load-subtitle-clicked(); }
         toggle-pin-clicked => { root.toggle-pin-clicked(); }
+        toggle-channel-drawer => { root.channel-drawer-open = !root.channel-drawer-open; }
+    }
+
+    if root.view-state != VideoViewState.empty && root.stream-channel-active && !root.is-fullscreen && !root.channel-drawer-open: Rectangle {
+        x: parent.width - self.width - Theme.space-s;
+        y: Theme.space-s;
+        z: 26;
+        width: drawer-btn.preferred-width;
+        height: drawer-btn.preferred-height;
+        border-radius: Theme.radius-control;
+        background: Theme.osd-bg;
+        drawer-btn := ActionButton {
+            label: @tr("Saluran");
+            icon: IconSet.Tv;
+            has-icon: true;
+            quiet: true;
+            on-dark: true;
+            clicked => { root.channel-drawer-open = true; }
+        }
+    }
+
+    PlayerChannelDrawer {
+        open: root.view-state != VideoViewState.empty && root.stream-channel-active && root.channel-drawer-open;
+        active-row-index: root.stream-active-row-index;
+        x: parent.width - self.width - Theme.space-s;
+        y: root.is-fullscreen && root.osd-visible ? Theme.osd-height + Theme.space-s : Theme.space-s;
+        height: parent.height - self.y - (root.is-fullscreen ? Theme.osd-height + Theme.seek-hit-height + Theme.space-s : Theme.space-s);
+        z: 35;
+        channels: root.stream-channels;
+        row-action(a, id) => { root.drawer-channel-action(a, id); }
+        close-clicked => { root.channel-drawer-open = false; }
     }
 
     if root.view-state == VideoViewState.active && root.resume-available: Rectangle {

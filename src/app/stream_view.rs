@@ -14,24 +14,31 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, Vec
 
 use crate::{
     domain::{
-        media_kind::{ActivePage, MediaKind},
+        media_kind::MediaKind,
         playback::PlaybackEngine,
-        stream::{Channel, EpgProgram, StreamKind, StreamStatus, filter::ChannelFilter},
+        storage::ActivePageKind,
+        stream::{Channel, EpgProgram, StreamKind, filter::ChannelFilter},
     },
-    ui::{ChannelRow, EpgRow, MainWindow, StatusTone, StreamDialogMode, VideoViewState},
+    infra::storage::stream_repo::StoredStreamSource,
+    ui::{
+        ChannelRow, EpgRow, MainWindow, StatusTone, StreamGroupRow, StreamSourceRow, VideoViewState,
+    },
 };
 
-use super::{AppState, input, shell, stream_list, stream_ops};
+use super::{AppState, shell, stream_list, stream_ops, stream_sources};
 
 const SEARCH_DEBOUNCE_MS: u64 = 120;
 
 pub struct StreamUiState {
     pub all_channels: Vec<Channel>,
+    pub all_sources: Vec<StoredStreamSource>,
     pub epg_by_tvg_id: HashMap<String, Vec<EpgProgram>>,
     pub filter: ChannelFilter,
     pub filtered_ids: Vec<i64>,
     pub channels_model: Rc<VecModel<ChannelRow>>,
+    pub sources_model: Rc<VecModel<StreamSourceRow>>,
     pub groups_model: Rc<VecModel<SharedString>>,
+    pub group_rows_model: Rc<VecModel<StreamGroupRow>>,
     pub epg_model: Rc<VecModel<EpgRow>>,
     pub active_channel_id: Option<i64>,
     pub health_cancel: Arc<AtomicBool>,
@@ -46,13 +53,16 @@ impl Default for StreamUiState {
     fn default() -> Self {
         Self {
             all_channels: Vec::new(),
+            all_sources: Vec::new(),
             epg_by_tvg_id: HashMap::new(),
             filter: ChannelFilter::default(),
             filtered_ids: Vec::new(),
             channels_model: Rc::new(VecModel::default()),
+            sources_model: Rc::new(VecModel::default()),
             groups_model: Rc::new(VecModel::from(vec![SharedString::from(
                 stream_ops::ALL_GROUPS_LABEL,
             )])),
+            group_rows_model: Rc::new(VecModel::default()),
             epg_model: Rc::new(VecModel::default()),
             active_channel_id: None,
             health_cancel: Arc::new(AtomicBool::new(false)),
@@ -73,11 +83,17 @@ pub fn wire_stream_view(
     {
         let s = stream.borrow();
         ui.set_stream_channels(ModelRc::from(Rc::clone(&s.channels_model)));
+        ui.set_stream_sources(ModelRc::from(Rc::clone(&s.sources_model)));
         ui.set_stream_groups(ModelRc::from(Rc::clone(&s.groups_model)));
+        ui.set_stream_group_rows(ModelRc::from(Rc::clone(&s.group_rows_model)));
         ui.set_epg_entries(ModelRc::from(Rc::clone(&s.epg_model)));
         let mut data = ui.get_radio_tv();
         data.selected_group = stream_ops::ALL_GROUPS_LABEL.into();
         data.selected_status = "Semua status".into();
+        data.active_source_id = -1;
+        data.selected_row_index = -1;
+        data.active_row_index = -1;
+        data.preview_open = true;
         data.dialog_kind = "TV".into();
         data.view_state = VideoViewState::Loading;
         ui.set_radio_tv(data);
@@ -89,7 +105,7 @@ pub fn wire_stream_view(
 }
 
 pub fn import_local_m3u(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: &Path) {
-    shell::apply_page(ui, ActivePage::RadioTv);
+    shell::apply_page(ui, ActivePageKind::RadioTv);
     let name = path
         .file_stem()
         .and_then(|s| s.to_str())
@@ -129,8 +145,9 @@ pub fn play_adjacent_channel(ui: &MainWindow, state: &Rc<RefCell<AppState>>, del
     };
     if let Some(id) = target_id {
         play_channel(ui, state, &stream, id);
+        return true;
     }
-    true
+    false
 }
 
 pub fn drain_stream_updates(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
@@ -153,7 +170,11 @@ pub fn drain_stream_updates(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     if let Some(res) = loaded {
         match res {
             Ok(data) => {
-                stream.borrow_mut().all_channels = data.channels;
+                {
+                    let mut s = stream.borrow_mut();
+                    s.all_channels = data.channels;
+                    s.all_sources = data.sources;
+                }
                 stream_list::rebuild_groups(&stream);
                 stream_list::apply_filter_to_ui(ui, &stream);
                 if let Some((msg, tone)) = data.notice {
@@ -212,6 +233,7 @@ fn wire_toolbar_actions(
                 _ => None,
             };
             s.filter.favorites_only = tab == 3;
+            s.filter.recent_only = tab == 4;
         }
         let mut d = win.get_radio_tv();
         d.filter_tab = tab;
@@ -257,7 +279,37 @@ fn wire_toolbar_actions(
         let mut d = win.get_radio_tv();
         d.selected_group = group;
         win.set_radio_tv(d);
+        stream_list::rebuild_groups(&sref);
         stream_list::apply_filter_to_ui(&win, &sref);
+    });
+
+    wire_source_actions(ui, state, stream);
+}
+
+fn wire_source_actions(
+    ui: &MainWindow,
+    state: &Rc<RefCell<AppState>>,
+    stream: &Rc<RefCell<StreamUiState>>,
+) {
+    let weak = ui.as_weak();
+    let st = Rc::clone(state);
+    let sref = Rc::clone(stream);
+    ui.on_stream_source_action(move |act, raw_id| {
+        let Some(win) = weak.upgrade() else { return };
+        let id = i64::from(raw_id);
+        match act.as_str() {
+            "select" => {
+                sref.borrow_mut().filter.source_id = (id >= 0).then_some(id);
+                let mut d = win.get_radio_tv();
+                d.active_source_id = raw_id;
+                win.set_radio_tv(d);
+                stream_list::rebuild_groups(&sref);
+                stream_list::apply_filter_to_ui(&win, &sref);
+            }
+            "refresh" => stream_sources::refresh_single_source_async(&win, &st, &sref, id),
+            "delete" => stream_sources::delete_single_source_async(&win, &st, &sref, id),
+            _ => {}
+        }
     });
 
     let weak = ui.as_weak();
@@ -265,105 +317,8 @@ fn wire_toolbar_actions(
     let sref = Rc::clone(stream);
     ui.on_stream_action(move |act| {
         let Some(win) = weak.upgrade() else { return };
-        handle_stream_action(&win, &st, &sref, act.as_str());
+        stream_sources::handle_stream_action(&win, &st, &sref, act.as_str());
     });
-}
-
-fn handle_stream_action(
-    ui: &MainWindow,
-    state: &Rc<RefCell<AppState>>,
-    stream: &Rc<RefCell<StreamUiState>>,
-    act: &str,
-) {
-    let mut d = ui.get_radio_tv();
-    match act {
-        "open-add-dialog" => {
-            d.dialog_mode = StreamDialogMode::AddChannel;
-            d.dialog_name = "".into();
-            d.dialog_url = "".into();
-            d.dialog_group = "Umum".into();
-            d.dialog_kind = "TV".into();
-            d.dialog_ua = "".into();
-            d.dialog_error = "".into();
-            ui.set_radio_tv(d);
-        }
-        "open-m3u-dialog" => {
-            d.dialog_mode = StreamDialogMode::ImportM3u;
-            d.dialog_name = "".into();
-            d.dialog_url = "".into();
-            d.dialog_ua = "".into();
-            d.dialog_error = "".into();
-            ui.set_radio_tv(d);
-        }
-        "open-epg-dialog" => {
-            d.dialog_mode = StreamDialogMode::ImportEpg;
-            d.dialog_name = "".into();
-            d.dialog_url = "".into();
-            d.dialog_ua = "".into();
-            d.dialog_error = "".into();
-            ui.set_radio_tv(d);
-        }
-        "close-dialog" => {
-            d.dialog_mode = StreamDialogMode::None;
-            d.dialog_error = "".into();
-            ui.set_radio_tv(d);
-        }
-        "browse-m3u-file" => input::pick_m3u_async(state),
-        "browse-epg-file" => input::pick_epg_async(state),
-        "toggle-epg" => {
-            d.epg_open = !d.epg_open;
-            ui.set_radio_tv(d);
-        }
-        "refresh-sources" => {
-            d.view_state = VideoViewState::Loading;
-            ui.set_radio_tv(d);
-            stream_ops::load_from_db_async(&state.borrow().storage, &stream.borrow().slots);
-        }
-        "check-status" => stream_ops::start_channel_check(ui, stream),
-        "cancel-check" => stream_ops::cancel_channel_check(ui, stream),
-        "toggle-prune-menu" => {
-            d.prune_open = !d.prune_open;
-            ui.set_radio_tv(d);
-        }
-        "delete-failed" => super::stream_prune::delete_channels_by_statuses(
-            ui,
-            state,
-            stream,
-            &[StreamStatus::Error],
-        ),
-        "delete-offline" => super::stream_prune::delete_channels_by_statuses(
-            ui,
-            state,
-            stream,
-            &[StreamStatus::Offline],
-        ),
-        "delete-failed-offline" => super::stream_prune::delete_channels_by_statuses(
-            ui,
-            state,
-            stream,
-            &[StreamStatus::Error, StreamStatus::Offline],
-        ),
-        other => {
-            if let Some(label) = other.strip_prefix("status:") {
-                stream.borrow_mut().filter.status = parse_status_filter(label);
-                d.selected_status = label.into();
-                ui.set_radio_tv(d);
-                stream_list::apply_filter_to_ui(ui, stream);
-            }
-        }
-    }
-}
-
-fn parse_status_filter(label: &str) -> Option<StreamStatus> {
-    match label {
-        "Aktif" => Some(StreamStatus::Live),
-        "Gagal" => Some(StreamStatus::Error),
-        "Offline" => Some(StreamStatus::Offline),
-        "Belum dicek" => Some(StreamStatus::Unknown),
-        "Memeriksa" => Some(StreamStatus::Checking),
-        "Buffering" => Some(StreamStatus::Buffering),
-        _ => None,
-    }
 }
 
 fn wire_row_and_dialog_actions(
@@ -380,6 +335,8 @@ fn wire_row_and_dialog_actions(
         match act.as_str() {
             "fav" => toggle_favorite(&st, &sref, id),
             "play" => play_channel(&win, &st, &sref, id),
+            "edit" => stream_sources::open_edit_channel_dialog(&win, &sref, id),
+            "delete" => stream_sources::delete_single_channel_async(&win, &st, &sref, id),
             _ => {}
         }
     });
@@ -400,7 +357,11 @@ fn wire_row_and_dialog_actions(
     });
 }
 
-fn toggle_favorite(state: &Rc<RefCell<AppState>>, stream: &Rc<RefCell<StreamUiState>>, id: i64) {
+pub(super) fn toggle_favorite(
+    state: &Rc<RefCell<AppState>>,
+    stream: &Rc<RefCell<StreamUiState>>,
+    id: i64,
+) {
     let mut s = stream.borrow_mut();
     let Some(ch) = s.all_channels.iter_mut().find(|c| c.id == id) else {
         return;
@@ -416,38 +377,54 @@ fn toggle_favorite(state: &Rc<RefCell<AppState>>, stream: &Rc<RefCell<StreamUiSt
     stream_ops::persist_favorite_async(&state.borrow().storage, id, new_fav);
 }
 
-fn play_channel(
+pub(super) fn play_channel(
     ui: &MainWindow,
     state: &Rc<RefCell<AppState>>,
     stream: &Rc<RefCell<StreamUiState>>,
     id: i64,
 ) {
-    let (ch, epg_rows) = {
+    let now_ts = stream_ops::now_unix_secs();
+    let (ch, epg_rows, row_pos) = {
         let mut s = stream.borrow_mut();
-        let Some(ch) = s.all_channels.iter().find(|c| c.id == id).cloned() else {
+        let Some(pos) = s.all_channels.iter().position(|c| c.id == id) else {
             return;
         };
+        s.all_channels[pos].last_watched_at = Some(now_ts);
+        let ch = s.all_channels[pos].clone();
         let prev = s.active_channel_id.replace(id);
         stream_list::update_active_row(&s.channels_model, &s.filtered_ids, prev, Some(id));
+        let row_pos = s.filtered_ids.iter().position(|cid| *cid == id);
         let rows: Vec<EpgRow> = ch
             .tvg_id
             .as_deref()
             .and_then(|tid| s.epg_by_tvg_id.get(tid))
             .map(|list| list.iter().map(stream_list::to_epg_row).collect())
             .unwrap_or_default();
-        (ch, rows)
+        (ch, rows, row_pos)
     };
 
     stream.borrow().epg_model.set_vec(epg_rows);
+    let active_row_idx = row_pos.and_then(|rp| i32::try_from(rp).ok()).unwrap_or(-1);
     let mut d = ui.get_radio_tv();
     d.selected_name = ch.name.clone().into();
     d.selected_group_label = ch.group_title.clone().into();
+    d.active_row_index = active_row_idx;
+    if active_row_idx >= 0 {
+        d.selected_row_index = active_row_idx;
+    }
+    if ch.kind != StreamKind::Radio {
+        d.preview_open = true;
+    }
     ui.set_radio_tv(d);
 
     let is_radio = ch.kind == StreamKind::Radio;
+    ui.set_stream_channel_active(true);
+    ui.set_stream_active_row_index(active_row_idx);
     ui.set_has_active_media(true);
     ui.set_has_playback_media(true);
     ui.set_is_audio_mode(is_radio);
+    ui.set_video_surface_active(!is_radio);
+    ui.set_video_view_state(VideoViewState::Loading);
     ui.set_active_media_title(ch.name.clone().into());
     let media_kind = if is_radio {
         MediaKind::Audio
@@ -456,6 +433,7 @@ fn play_channel(
     };
 
     let st = state.borrow();
+    stream_sources::touch_watched_async(&st.storage, id, now_ts);
     if st.playback.borrow().engine.is_available() {
         let res =
             st.playback
@@ -463,10 +441,14 @@ fn play_channel(
                 .load_media(PathBuf::from(&ch.stream_url), media_kind, 0.0);
         match res {
             Ok(()) => {
-                if !is_radio {
-                    shell::apply_page(ui, ActivePage::NowPlaying);
+                let mut label = format!("Memutar: {}", ch.name);
+                if !ch.group_title.is_empty() {
+                    label.push_str(&format!(" ({})", ch.group_title));
                 }
-                shell::set_status(ui, &format!("Memutar: {}", ch.name), StatusTone::Info);
+                if let Ok(mut ctrl) = st.playback.try_borrow_mut() {
+                    ctrl.set_transient_status(label.clone(), StatusTone::Info);
+                }
+                shell::set_status(ui, &label, StatusTone::Info);
             }
             Err(err) => shell::set_status(ui, &err.to_string(), StatusTone::Error),
         }

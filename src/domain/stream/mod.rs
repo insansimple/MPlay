@@ -3,6 +3,7 @@
 pub mod epg;
 pub mod filter;
 pub mod m3u;
+pub mod presets;
 pub mod reconnect;
 
 use thiserror::Error;
@@ -87,6 +88,7 @@ pub struct Channel {
     pub stream_url: String,
     pub is_favorite: bool,
     pub status: StreamStatus,
+    pub last_watched_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
