@@ -2,6 +2,18 @@
 
 Seluruh perubahan penting pada **MPlay** dicatat pada berkas ini.
 
+## [1.2.7] - 2026-12-27
+
+### Ditambahkan
+- **Pemisahan Pengaturan Backend, Transkripsi & Translasi (`Subtitle Studio`):** memisahkan panel menjadi **Pengaturan Backend** (beserta banner status perangkat keras aktif di bagian atas), **Pengaturan Transkripsi** (aktif hanya saat media dipilih, dengan centang `Translasi hasil transkripsi`), dan **Pengaturan Translasi** (aktif saat centang translasi atau menerjemahkan file SRT/VTT) beserta perataan vertikal rapat (`alignment: start`).
+- **Dropdown Model 2 Baris (`ModelSelector`) & Kategori Model:** menampilkan judul singkat, status `Terpasang`/`Belum`, dan deskripsi peran 2 baris tanpa terpotong, plus penanda kategori `Transkripsi` vs `Translasi` di dialog `Kelola model transkripsi & translasi`.
+- **Katalog 99+ Bahasa & Model Baru:** menambahkan `kotoba-whisper-v2.0-q5_0` (khusus Jepang) dan `large-v3-q5_0` (akurasi penuh multi-bahasa), serta daftar 99 bahasa `whisper.cpp` (termasuk Indonesia, Jawa, Sunda, Melayu, Thailand, Vietnam, Tagalog, Kanton) yang otomatis menyesuaikan kemampuan model terpilih dan terhubung ke `Bahasa Sumber` / `Bahasa Translasi`.
+- **Simpan Ganda & Anti-Timpa Berkas:** hasil transkrip asli (`<nama>.srt`) dan hasil translasi (`<nama>.<target>.srt`) otomatis disimpan sebagai 2 berkas terpisah dalam folder tanpa pernah menimpa berkas yang sudah ada (`(1)`, `(2)`, dst.).
+- **Status `Sedang dipasang` & Verifikasi Cepat:** menghitung SHA-256 langsung saat streaming unduhan baru sehingga model multi-GB tidak dibaca ulang dari disk setelah 100%, disertai indikator status `Sedang dipasang`.
+
+### Diperbaiki
+- **Kualitas Transkripsi & Translasi Bahasa Jepang (`SNOS-528`):** memakai `-mc 0 -sns` dan `prompt` UTF-8 pada Whisper bahasa Jepang, penguatan audio *noise-gated* di `SpeechEnvelope` agar jeda hening tidak ikut terangkat, pemangkasan pengulangan frasa STT di dalam satu cue, prioritas model multi-bahasa saat startup, deteksi otomatis aksara Jepang/Korea, konteks antar-batch LLM, serta deteksi & *retry* otomatis untuk bocoran karakter Kanji/Hanzi dan tag `[...]` pada hasil translasi.
+
 ## [1.2.6] - 2026-12-27
 
 ### Ditambahkan
