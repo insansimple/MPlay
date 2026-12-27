@@ -22,8 +22,11 @@ use std::os::windows::process::CommandExt;
 use reqwest::{blocking::Client, header::CONTENT_TYPE};
 
 use crate::domain::subtitle::{
-    DecodingMode, SubtitleCue, SubtitleTask,
-    engine::{BatchEvent, BatchTranscriptionRequest, ChunkInput, EngineError, TranscriptionEngine},
+    ComputeBackend, DecodingMode, SubtitleCue, SubtitleTask,
+    engine::{
+        BatchEvent, BatchTranscriptionRequest, ChunkInput, EngineError, TranscriptionEngine,
+        TranscriptionRequest,
+    },
 };
 
 use super::{
@@ -43,15 +46,9 @@ pub fn locate_whisper_server() -> Option<PathBuf> {
     } else {
         "whisper-server"
     };
-    if let Some(cli) = locate_whisper_cli()
-        && let Some(dir) = cli.parent()
-    {
-        let sibling = dir.join(exe_name);
-        if sibling.is_file() {
-            return Some(sibling);
-        }
-    }
-    None
+    locate_whisper_cli()
+        .and_then(|cli| cli.parent().map(|d| d.join(exe_name)))
+        .filter(|p| p.is_file())
 }
 
 type ChildRegistry = Arc<Mutex<Vec<Arc<Mutex<Option<Child>>>>>>;
@@ -294,10 +291,11 @@ fn run_worker_queue<F>(
     F: FnMut(&Path) -> Result<Vec<SubtitleCue>, EngineError>,
 {
     loop {
-        if cancel.load(Ordering::SeqCst) || has_err(first_err) {
+        let failed = first_err.lock().map(|g| g.is_some()).unwrap_or(false);
+        if cancel.load(Ordering::SeqCst) || failed {
             break;
         }
-        let Some(chunk) = pop_chunk(queue) else {
+        let Some(chunk) = queue.lock().ok().and_then(|mut g| g.pop_front()) else {
             break;
         };
         let cues = if is_pcm_wav_silent(&chunk.wav_16k_path) {
@@ -322,19 +320,20 @@ fn run_worker_queue<F>(
 fn single_request_from_batch(
     req: &BatchTranscriptionRequest,
     wav_16k_path: PathBuf,
-) -> crate::domain::subtitle::engine::TranscriptionRequest {
-    crate::domain::subtitle::engine::TranscriptionRequest {
+) -> TranscriptionRequest {
+    let backend = if req.plan.use_gpu {
+        ComputeBackend::Gpu
+    } else {
+        ComputeBackend::Cpu {
+            threads: req.plan.threads_per_worker,
+        }
+    };
+    TranscriptionRequest {
         wav_16k_path,
         model_path: req.model_path.clone(),
         language: req.language.clone(),
         task: req.task,
-        backend: if req.plan.use_gpu {
-            crate::domain::subtitle::ComputeBackend::Gpu
-        } else {
-            crate::domain::subtitle::ComputeBackend::Cpu {
-                threads: req.plan.threads_per_worker,
-            }
-        },
+        backend,
         decoding_mode: req.decoding_mode,
         vad_model_path: req.vad_model_path.clone(),
         use_gpu: req.plan.use_gpu,
@@ -360,16 +359,10 @@ fn finish_batch_result(
 fn build_server_command(bin: &Path, req: &BatchTranscriptionRequest, port: u16) -> Command {
     let lang = req.language.as_deref().unwrap_or("auto");
     let mut cmd = Command::new(bin);
-    cmd.arg("-m")
-        .arg(&req.model_path)
-        .arg("--host")
-        .arg("127.0.0.1")
-        .arg("--port")
-        .arg(port.to_string())
-        .arg("-t")
-        .arg(req.plan.threads_per_worker.max(1).to_string())
-        .arg("-l")
-        .arg(lang);
+    let threads = req.plan.threads_per_worker.max(1).to_string();
+    cmd.arg("-m").arg(&req.model_path);
+    cmd.args(["--host", "127.0.0.1", "--port", &port.to_string()]);
+    cmd.args(["-t", &threads, "-l", lang]);
     match req.decoding_mode {
         DecodingMode::Fast => {
             cmd.args(["-bs", "3", "-bo", "3", "-et", "2.2", "-nth", "0.55"]);
@@ -380,6 +373,9 @@ fn build_server_command(bin: &Path, req: &BatchTranscriptionRequest, port: u16) 
     }
     if req.task == SubtitleTask::TranslateToEnglish {
         cmd.arg("-tr");
+    }
+    if lang == "ja" {
+        cmd.args(["-mc", "0", "-sns"]);
     }
     if !req.plan.use_gpu {
         cmd.arg("-ng");
@@ -407,6 +403,14 @@ pub fn build_multipart_body(
     }
     if let Some(lang) = req.language.as_deref() {
         push_text_field(&mut body, boundary, "language", lang);
+        if lang == "ja" {
+            push_text_field(
+                &mut body,
+                boundary,
+                "prompt",
+                "自然な日本語の会話です。句読点を含めて正確に書き起こします。",
+            );
+        }
     }
     body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
     body.extend_from_slice(
@@ -443,10 +447,6 @@ fn kill_child_slot(slot: &Arc<Mutex<Option<Child>>>) {
     }
 }
 
-fn pop_chunk(q: &Mutex<VecDeque<ChunkInput>>) -> Option<ChunkInput> {
-    q.lock().ok().and_then(|mut g| g.pop_front())
-}
-
 fn record_first_err(slot: &Mutex<Option<EngineError>>, err: EngineError) {
     if let Ok(mut g) = slot.lock()
         && g.is_none()
@@ -455,18 +455,14 @@ fn record_first_err(slot: &Mutex<Option<EngineError>>, err: EngineError) {
     }
 }
 
-fn has_err(slot: &Mutex<Option<EngineError>>) -> bool {
-    slot.lock().map(|g| g.is_some()).unwrap_or(false)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::domain::subtitle::planner::ExecutionPlan;
 
     #[test]
-    fn builds_valid_multipart_payload_with_fast_params() {
-        let req = BatchTranscriptionRequest {
+    fn builds_valid_multipart_payload_with_fast_and_ja_params() {
+        let mut req = BatchTranscriptionRequest {
             chunks: Vec::new(),
             model_path: PathBuf::from("m.bin"),
             language: Some("id".into()),
@@ -484,11 +480,15 @@ mod tests {
             },
             cancel: Arc::new(AtomicBool::new(false)),
         };
-        let bytes = build_multipart_body("B123", b"RIFF", &req);
-        let txt = String::from_utf8_lossy(&bytes);
+        let txt =
+            String::from_utf8_lossy(&build_multipart_body("B123", b"RIFF", &req)).into_owned();
         assert!(txt.contains("name=\"response_format\"\r\n\r\nsrt\r\n"));
         assert!(txt.contains("name=\"temperature_inc\"\r\n\r\n0.0\r\n"));
         assert!(txt.contains("name=\"language\"\r\n\r\nid\r\n"));
         assert!(txt.contains("filename=\"chunk.wav\""));
+        req.language = Some("ja".into());
+        let ja_txt =
+            String::from_utf8_lossy(&build_multipart_body("B123", b"RIFF", &req)).into_owned();
+        assert!(ja_txt.contains("name=\"prompt\""));
     }
 }

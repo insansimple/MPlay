@@ -11,7 +11,8 @@ pub fn clean_cues(cues: Vec<SubtitleCue>, max_line_chars: usize) -> Vec<Subtitle
     let mut out: Vec<SubtitleCue> = Vec::new();
     let mut prev_normalized = String::new();
     for mut cue in cues {
-        let trimmed = cue.text.trim();
+        let collapsed = collapse_repeated_phrases_in_cue(cue.text.trim());
+        let trimmed = collapsed.trim();
         if trimmed.is_empty() || is_classic_hallucination(trimmed) {
             continue;
         }
@@ -77,6 +78,39 @@ fn has_excessive_char_repeat(text: &str) -> bool {
         }
     }
     false
+}
+
+/// Memangkas pengulangan frasa/klausa berturut-turut di dalam satu cue (degenerasi konteks Whisper).
+fn collapse_repeated_phrases_in_cue(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() < 12 {
+        return text.to_string();
+    }
+    let max_pat = (chars.len() / 4).min(36);
+    for start in 0..chars.len().saturating_sub(12) {
+        for pat_len in 3..=max_pat {
+            if start + pat_len * 4 > chars.len() {
+                break;
+            }
+            let pat = &chars[start..start + pat_len];
+            if pat.iter().all(|c| c.is_whitespace()) {
+                continue;
+            }
+            let mut reps = 1usize;
+            while start + (reps + 1) * pat_len <= chars.len()
+                && &chars[start + reps * pat_len..start + (reps + 1) * pat_len] == pat
+            {
+                reps += 1;
+            }
+            if reps >= 4 {
+                let mut out: String = chars[..start + pat_len].iter().collect();
+                let tail: String = chars[start + reps * pat_len..].iter().collect();
+                out.push_str(tail.trim_start_matches(['、', ',', ' ']));
+                return out.trim_end_matches(['、', ',', ' ']).to_string();
+            }
+        }
+    }
+    text.to_string()
 }
 
 /// Membungkus teks panjang menjadi beberapa baris agar nyaman dibaca di layar video.
@@ -154,5 +188,24 @@ mod tests {
         assert_eq!(cleaned.len(), 1);
         assert_eq!(cleaned[0].index, 1);
         assert!(cleaned[0].text.contains('\n'));
+    }
+
+    #[test]
+    fn collapses_whisper_phrase_repetition_loop_inside_japanese_cue() {
+        let cues = vec![SubtitleCue {
+            index: 1,
+            start_ms: 0,
+            end_ms: 4_000,
+            text: "お母さんが帰ってくるまで、めいが家に入ってくれるまで、めいが家に入ってくれるまで、めいが家に入ってくれるまで、めいが家に入ってくれるまで、めいが家に入ってくれるまで。".into(),
+        }];
+        let cleaned = clean_cues(cues, 42);
+        assert_eq!(cleaned.len(), 1);
+        assert_eq!(
+            cleaned[0]
+                .text
+                .matches("めいが家に入ってくれるまで")
+                .count(),
+            1
+        );
     }
 }

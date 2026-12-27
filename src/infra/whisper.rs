@@ -268,6 +268,9 @@ fn build_whisper_command(
     if req.task == SubtitleTask::TranslateToEnglish {
         cmd.arg("-tr");
     }
+    if lang == "ja" {
+        cmd.args(["-mc", "0", "-sns"]);
+    }
     if !req.use_gpu {
         cmd.arg("-ng");
     }

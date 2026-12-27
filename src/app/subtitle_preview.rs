@@ -86,6 +86,7 @@ pub fn open_source_media(
     load_into_preview_engine(st, &path, is_audio);
 
     let mut d = win.get_auto_subtitle();
+    d.has_media = true;
     d.input_name = name.clone().into();
     d.input_meta = "Memeriksa media...".into();
     d.source_is_audio = is_audio;
@@ -103,6 +104,59 @@ pub fn open_source_media(
     shell::set_status(win, &format!("Sumber subtitle: {name}"), StatusTone::Ok);
 
     spawn_probe_and_waveform(sref, path, is_audio);
+}
+
+pub fn clear_workspace(
+    win: &MainWindow,
+    st: &Rc<RefCell<AppState>>,
+    sref: &Rc<RefCell<SubtitleUiState>>,
+) {
+    let _ = st
+        .borrow()
+        .subtitle_player
+        .borrow_mut()
+        .send(PlaybackCommand::Stop);
+    {
+        let mut s = sref.borrow_mut();
+        s.preview_cancel.store(true, Ordering::SeqCst);
+        s.input_media_path = None;
+        s.subtitle_path = None;
+        s.cues.clear();
+        s.undo_stack.clear();
+        s.waveform_cache = None;
+        s.media_duration_ms = 0;
+        s.zoom_multiplier = 1.0;
+        s.selected_audio_track = None;
+        s.audio_track_indices.clear();
+        s.audio_tracks_model.set_vec(Vec::new());
+        s.dirty = false;
+    }
+    win.set_sub_preview_surface_active(false);
+    let mut d = win.get_auto_subtitle();
+    d.has_media = false;
+    d.input_name = "".into();
+    d.input_meta = "".into();
+    d.has_thumbnail = false;
+    d.source_is_audio = false;
+    d.preview_surface_active = false;
+    d.audio_track_label = "".into();
+    d.active_cue_text = "".into();
+    d.selected_cue_index = -1;
+    d.has_waveform = false;
+    d.waveform_status = "".into();
+    d.preview_playing = false;
+    d.preview_progress = 0.0;
+    d.preview_current_time = "00:00".into();
+    d.preview_duration_time = "00:00".into();
+    d.error_detail = "".into();
+    d.view_state = VideoViewState::Empty;
+    win.set_auto_subtitle(d);
+    super::subtitle_timeline::sync_timeline_view(win, sref);
+    shell::set_status(
+        win,
+        "Workspace Auto Subtitle dibersihkan",
+        StatusTone::Neutral,
+    );
 }
 
 fn load_into_preview_engine(st: &Rc<RefCell<AppState>>, path: &Path, is_audio: bool) {

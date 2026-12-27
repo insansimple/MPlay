@@ -3,6 +3,7 @@
 import { IconSet } from "@lucide";
 import { ActionButton } from "../components/action_button.slint";
 import { ModelItemRow, ModelManagerDialog } from "../components/model_manager_dialog.slint";
+import { ModelOptionItem } from "../components/model_selector.slint";
 import { ErrorState } from "../components/state_views.slint";
 import { CueRow, SubtitleEditor } from "../components/subtitle_editor.slint";
 import { SubtitlePreview } from "../components/subtitle_preview.slint";
@@ -11,10 +12,11 @@ import { SubtitleTimeline, TickMark } from "../components/subtitle_timeline.slin
 import { Theme } from "../theme.slint";
 import { VideoViewState } from "now_playing_video.slint";
 
-export { CueRow, ModelItemRow, TickMark, VideoViewState }
+export { CueRow, ModelItemRow, ModelOptionItem, TickMark, VideoViewState }
 
 export struct AutoSubtitleData {
     view-state: VideoViewState,
+    has-media: bool,
     input-name: string,
     input-meta: string,
     has-thumbnail: bool,
@@ -22,13 +24,22 @@ export struct AutoSubtitleData {
     source-is-audio: bool,
     preview-surface-active: bool,
     model-label: string,
+    model-title: string,
+    model-desc: string,
+    model-installed: bool,
     language-label: string,
-    task-label: string,
-    style-label: string,
     speed-label: string,
     backend-label: string,
     segment-secs-text: string,
     format-label: string,
+    translate-enabled: bool,
+    translator-model-label: string,
+    translator-model-title: string,
+    translator-model-desc: string,
+    translator-model-installed: bool,
+    translate-source-label: string,
+    translate-target-label: string,
+    style-label: string,
     audio-track-label: string,
     running: bool,
     progress: float,
@@ -62,7 +73,11 @@ export struct AutoSubtitleData {
 
 export component AutoSubtitleView inherits Rectangle {
     in-out property <AutoSubtitleData> data;
-    in property <[string]> model-options: [];
+    in property <[ModelOptionItem]> model-options: [];
+    in property <[ModelOptionItem]> translator-options: [];
+    in property <[string]> stt-language-options: [];
+    in property <[string]> translate-source-options: [];
+    in property <[string]> translate-target-options: [];
     in property <[string]> audio-track-options: [];
     in property <[ModelItemRow]> models: [];
     in property <[CueRow]> cues: [];
@@ -142,6 +157,7 @@ export component AutoSubtitleView inherits Rectangle {
             vertical-stretch: 1;
 
             SubtitleSidebar {
+                has-media: root.data.has-media;
                 input-name: root.data.input-name;
                 input-meta: root.data.input-meta;
                 has-cues: root.cues.length > 0;
@@ -149,15 +165,28 @@ export component AutoSubtitleView inherits Rectangle {
                 thumbnail-image: root.data.thumbnail-image;
                 source-is-audio: root.data.source-is-audio;
                 model-options: root.model-options;
+                translator-options: root.translator-options;
+                stt-language-options: root.stt-language-options;
+                translate-source-options: root.translate-source-options;
+                translate-target-options: root.translate-target-options;
                 audio-track-options: root.audio-track-options;
                 model-label: root.data.model-label;
+                model-title: root.data.model-title;
+                model-desc: root.data.model-desc;
+                model-installed: root.data.model-installed;
                 language-label: root.data.language-label;
-                task-label: root.data.task-label;
-                style-label: root.data.style-label;
                 speed-label: root.data.speed-label;
                 backend-label: root.data.backend-label;
                 segment-secs-text: root.data.segment-secs-text;
                 format-label: root.data.format-label;
+                translate-enabled: root.data.translate-enabled;
+                translator-model-label: root.data.translator-model-label;
+                translator-model-title: root.data.translator-model-title;
+                translator-model-desc: root.data.translator-model-desc;
+                translator-model-installed: root.data.translator-model-installed;
+                translate-source-label: root.data.translate-source-label;
+                translate-target-label: root.data.translate-target-label;
+                style-label: root.data.style-label;
                 audio-track-label: root.data.audio-track-label;
                 hardware-summary: root.data.hardware-summary;
                 warning-text: root.data.warning-text;

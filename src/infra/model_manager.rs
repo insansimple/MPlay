@@ -20,6 +20,13 @@ use crate::domain::subtitle::model_catalog::WhisperModelSpec;
 
 const DOWNLOAD_TIMEOUT_SECS: u64 = 600;
 const CHUNK_BYTES: usize = 64 * 1024;
+const HASH_READ_BYTES: usize = 512 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DownloadEvent {
+    Progress { done: u64, total: u64 },
+    Installing,
+}
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum ModelError {
@@ -38,9 +45,9 @@ pub enum ModelError {
 /// Menghitung digest SHA-256 (hex huruf kecil) dari berkas secara streaming.
 pub fn compute_sha256(path: &Path) -> Result<String, ModelError> {
     let file = File::open(path).map_err(|e| ModelError::Io(e.to_string()))?;
-    let mut reader = BufReader::new(file);
+    let mut reader = BufReader::with_capacity(HASH_READ_BYTES, file);
     let mut hasher = Sha256::new();
-    let mut buf = [0u8; CHUNK_BYTES];
+    let mut buf = vec![0u8; HASH_READ_BYTES];
     loop {
         let n = reader
             .read(&mut buf)
@@ -50,13 +57,22 @@ pub fn compute_sha256(path: &Path) -> Result<String, ModelError> {
         }
         hasher.update(&buf[..n]);
     }
-    let digest = hasher.finalize();
-    Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
+    Ok(format_sha256(hasher))
 }
 
-/// Memverifikasi berkas terhadap checksum SHA-256 yang diharapkan; hapus berkas bila tidak cocok.
-pub fn verify_sha256_or_remove(path: &Path, expected_hex: &str) -> Result<String, ModelError> {
-    let actual = compute_sha256(path)?;
+fn format_sha256(hasher: Sha256) -> String {
+    hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn check_digest_or_remove(
+    path: &Path,
+    actual: String,
+    expected_hex: &str,
+) -> Result<String, ModelError> {
     if !expected_hex.trim().is_empty() && !actual.eq_ignore_ascii_case(expected_hex.trim()) {
         let _ = fs::remove_file(path);
         return Err(ModelError::ChecksumMismatch {
@@ -67,13 +83,19 @@ pub fn verify_sha256_or_remove(path: &Path, expected_hex: &str) -> Result<String
     Ok(actual)
 }
 
+/// Memverifikasi berkas terhadap checksum SHA-256 yang diharapkan; hapus berkas bila tidak cocok.
+pub fn verify_sha256_or_remove(path: &Path, expected_hex: &str) -> Result<String, ModelError> {
+    let actual = compute_sha256(path)?;
+    check_digest_or_remove(path, actual, expected_hex)
+}
+
 /// Mengunduh model Whisper ke `models_dir/<file_name>.part` dengan dukungan `Range` resume
 /// lalu melakukan atomic rename setelah verifikasi SHA-256 berhasil.
 pub fn download_model(
     spec: &WhisperModelSpec,
     models_dir: &Path,
     cancel: Arc<AtomicBool>,
-    mut on_progress: impl FnMut(u64, u64),
+    mut on_event: impl FnMut(DownloadEvent),
 ) -> Result<(PathBuf, String), ModelError> {
     fs::create_dir_all(models_dir).map_err(|e| ModelError::Io(e.to_string()))?;
     let final_path = models_dir.join(spec.file_name);
@@ -109,6 +131,8 @@ pub fn download_model(
     .map_err(|e| ModelError::Io(e.to_string()))?;
 
     let mut done = if resuming { existing } else { 0 };
+    // Hitung SHA-256 langsung saat streaming unduhan baru agar file multi-GB tidak dibaca ulang.
+    let mut live_hasher = (!resuming).then(Sha256::new);
     let mut buf = [0u8; CHUNK_BYTES];
     loop {
         if cancel.load(Ordering::SeqCst) {
@@ -122,12 +146,24 @@ pub fn download_model(
         }
         file.write_all(&buf[..n])
             .map_err(|e| ModelError::Io(e.to_string()))?;
+        if let Some(ref mut hasher) = live_hasher {
+            hasher.update(&buf[..n]);
+        }
         done += u64::try_from(n).unwrap_or(0);
-        on_progress(done, total);
+        on_event(DownloadEvent::Progress { done, total });
     }
     drop(file);
 
-    let sha = verify_sha256_or_remove(&part_path, spec.sha256_hint)?;
+    on_event(DownloadEvent::Installing);
+    let sha = match live_hasher {
+        Some(hasher) => {
+            check_digest_or_remove(&part_path, format_sha256(hasher), spec.sha256_hint)?
+        }
+        None => verify_sha256_or_remove(&part_path, spec.sha256_hint)?,
+    };
+    if final_path.exists() {
+        let _ = fs::remove_file(&final_path);
+    }
     fs::rename(&part_path, &final_path).map_err(|e| ModelError::Io(e.to_string()))?;
     Ok((final_path, sha))
 }

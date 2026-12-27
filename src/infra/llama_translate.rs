@@ -2,7 +2,6 @@
 //! dengan akselerasi GPU Vulkan otomatis atau fallback CPU untuk model `.gguf`.
 
 use std::{
-    fs,
     net::TcpListener,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -22,7 +21,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::subtitle::{
     SubtitleCue, TranslationStyle,
-    model_catalog::{TRANSLATOR_MODEL_ID, find_model, translator_catalog},
     translate::{
         DEFAULT_BATCH_ITEMS, DEFAULT_BATCH_MAX_CHARS, build_translation_prompts, chunk_cue_batches,
         collapse_excessive_word_repeats, needs_cue_retry, parse_translated_batch,
@@ -79,38 +77,6 @@ pub fn locate_llama_server() -> Option<PathBuf> {
         #[cfg(windows)]
         cmd.creation_flags(CREATE_NO_WINDOW);
         cmd.status().is_ok()
-    })
-}
-
-/// Mencari berkas model `.gguf` penerjemah di `models_dir` (prioritas 7B -> Gemma 3 4B -> 3B -> `.gguf` lain).
-#[must_use]
-pub fn locate_translator_model(models_dir: &Path) -> Option<PathBuf> {
-    for id in [
-        "qwen2.5-7b-abliterated",
-        TRANSLATOR_MODEL_ID,
-        "qwen2.5-3b-abliterated",
-    ] {
-        if let Some(spec) = find_model(id) {
-            let p = models_dir.join(spec.file_name);
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-    }
-    for spec in translator_catalog() {
-        let p = models_dir.join(spec.file_name);
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    let Ok(entries) = fs::read_dir(models_dir) else {
-        return None;
-    };
-    entries.filter_map(Result::ok).map(|e| e.path()).find(|p| {
-        p.is_file()
-            && p.extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
     })
 }
 
@@ -270,10 +236,13 @@ impl LlamaServerGuard {
         &self,
         style: TranslationStyle,
         source_lang: Option<&str>,
+        target_lang: &str,
+        prev_context: &[String],
         batch: &[(usize, String)],
         sampling: SamplingConfig,
     ) -> Result<Vec<Option<String>>, String> {
-        let (system, user) = build_translation_prompts(style, source_lang, batch);
+        let (system, user) =
+            build_translation_prompts(style, source_lang, target_lang, prev_context, batch);
         let input_chars: usize = batch.iter().map(|(_, t)| t.chars().count()).sum();
         let max_tokens = ((input_chars * 2 + batch.len() * 28 + 128) as u32).clamp(256, 1_024);
         let body = ChatRequest {
@@ -330,12 +299,13 @@ pub struct TranslateOptions<'a> {
     pub model_path: &'a Path,
     pub style: TranslationStyle,
     pub source_lang: Option<&'a str>,
+    pub target_lang: &'a str,
     pub threads: u16,
     pub prefer_gpu: bool,
 }
 
-/// Menerjemahkan daftar cue subtitle ke Bahasa Indonesia secara lokal menggunakan `llama-server`.
-pub fn translate_cues_to_indonesian(
+/// Menerjemahkan daftar cue subtitle ke bahasa target secara lokal menggunakan `llama-server`.
+pub fn translate_cues(
     cues: Vec<SubtitleCue>,
     opts: &TranslateOptions<'_>,
     cancel: &AtomicBool,
@@ -362,22 +332,36 @@ pub fn translate_cues_to_indonesian(
     let batches = chunk_cue_batches(&cues, DEFAULT_BATCH_ITEMS, DEFAULT_BATCH_MAX_CHARS);
     let total = batches.len().max(1);
     let mut translated = cues;
+    let mut prev_context: Vec<String> = Vec::new();
 
     for (bi, batch) in batches.into_iter().enumerate() {
         if cancel.load(Ordering::SeqCst) {
             return Err("terjemahan dibatalkan oleh pengguna".into());
         }
-        let outputs =
-            translate_batch_with_retry(&server, opts.style, opts.source_lang, &batch, cancel)?;
+        let outputs = translate_batch_with_retry(
+            &server,
+            opts.style,
+            opts.source_lang,
+            opts.target_lang,
+            &prev_context,
+            &batch,
+            cancel,
+        )?;
+        let mut next_context = Vec::new();
         for ((cue_idx, src_text), maybe_text) in batch.into_iter().zip(outputs) {
-            if let Some(id_text) = maybe_text.filter(|s| !s.trim().is_empty())
+            if let Some(out_text) = maybe_text.filter(|s| !s.trim().is_empty())
                 && let Some(slot) = translated.get_mut(cue_idx)
             {
-                let safe_text = collapse_excessive_word_repeats(&src_text, &id_text);
+                let safe_text = collapse_excessive_word_repeats(&src_text, &out_text);
                 if !safe_text.is_empty() {
+                    next_context.push(safe_text.clone());
                     slot.text = safe_text;
                 }
             }
+        }
+        if !next_context.is_empty() {
+            let start = next_context.len().saturating_sub(2);
+            prev_context = next_context[start..].to_vec();
         }
         on_progress(bi + 1, total, &translated);
     }
@@ -389,10 +373,19 @@ fn translate_batch_with_retry(
     server: &LlamaServerGuard,
     style: TranslationStyle,
     source_lang: Option<&str>,
+    target_lang: &str,
+    prev_context: &[String],
     batch: &[(usize, String)],
     cancel: &AtomicBool,
 ) -> Result<Vec<Option<String>>, String> {
-    let mut outputs = server.translate_batch(style, source_lang, batch, SamplingConfig::NORMAL)?;
+    let mut outputs = server.translate_batch(
+        style,
+        source_lang,
+        target_lang,
+        prev_context,
+        batch,
+        SamplingConfig::NORMAL,
+    )?;
     if outputs.len() < batch.len() {
         outputs.resize(batch.len(), None);
     }
@@ -400,20 +393,25 @@ fn translate_batch_with_retry(
         if cancel.load(Ordering::SeqCst) {
             return Err("terjemahan dibatalkan oleh pengguna".into());
         }
-        if !needs_cue_retry(src_text, outputs[local_idx].as_deref()) {
+        if !needs_cue_retry(src_text, outputs[local_idx].as_deref(), target_lang) {
             continue;
         }
         let single = [(*cue_idx, src_text.clone())];
-        if let Ok(mut retried) =
-            server.translate_batch(style, source_lang, &single, SamplingConfig::RETRY)
-            && let Some(candidate) = retried.pop().flatten()
+        if let Ok(mut retried) = server.translate_batch(
+            style,
+            source_lang,
+            target_lang,
+            prev_context,
+            &single,
+            SamplingConfig::RETRY,
+        ) && let Some(candidate) = retried.pop().flatten()
             && !candidate.trim().is_empty()
-            && !needs_cue_retry(src_text, Some(&candidate))
+            && !needs_cue_retry(src_text, Some(&candidate), target_lang)
         {
             outputs[local_idx] = Some(candidate);
         } else if outputs[local_idx]
             .as_deref()
-            .is_some_and(|t| needs_cue_retry(src_text, Some(t)))
+            .is_some_and(|t| needs_cue_retry(src_text, Some(t), target_lang))
         {
             // Jika retry tetap meloop, pangkas pengulangan agar berkas SRT tidak rusak.
             outputs[local_idx] = outputs[local_idx]

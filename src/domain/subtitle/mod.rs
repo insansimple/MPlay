@@ -4,6 +4,7 @@ pub mod cleanup;
 pub mod editor;
 pub mod engine;
 pub mod format;
+pub mod languages;
 pub mod model_catalog;
 pub mod planner;
 pub mod timeline;

@@ -1,6 +1,6 @@
 //! Kontroler layar Auto Subtitle, Model Manager, Timeline, dan Editor Segmen (Plan 18.a).
 
-use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::atomic::Ordering, time::Instant};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Instant};
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
@@ -36,15 +36,28 @@ pub fn wire_subtitle_view(
         ui.set_subtitle_audio_tracks(ModelRc::from(Rc::clone(&s.audio_tracks_model)));
         ui.set_subtitle_models(ModelRc::from(Rc::clone(&s.models_model)));
         ui.set_subtitle_model_options(ModelRc::from(Rc::clone(&s.model_opts_model)));
+        ui.set_subtitle_translator_options(ModelRc::from(Rc::clone(&s.translator_opts_model)));
+        ui.set_subtitle_stt_languages(ModelRc::from(Rc::clone(&s.stt_langs_model)));
+        ui.set_subtitle_translate_sources(ModelRc::from(Rc::clone(&s.translate_sources_model)));
+        ui.set_subtitle_translate_targets(ModelRc::from(Rc::clone(&s.translate_targets_model)));
 
         let mut d = ui.get_auto_subtitle();
-        let small_installed = PathBuf::from(subtitle_models::MODELS_DIR_NAME)
-            .join("ggml-small.bin")
-            .is_file();
-        d.model_label = subtitle_models::format_model_option("small", small_installed).into();
+        let models_dir = PathBuf::from(subtitle_models::MODELS_DIR_NAME);
+        let init_model_id =
+            crate::domain::subtitle::model_catalog::default_installed_stt_model_id(|f| {
+                models_dir.join(f).is_file()
+            });
+        let init_tr_id =
+            crate::domain::subtitle::model_catalog::default_installed_translator_model_id(|f| {
+                models_dir.join(f).is_file()
+            });
         d.language_label = "Otomatis".into();
-        d.task_label = "Transkrip asli".into();
+        d.translate_enabled = false;
+        d.translate_source_label = "Otomatis".into();
+        d.translate_target_label = "Indonesia".into();
         d.style_label = TranslationStyle::default().label().into();
+        subtitle_state::apply_selected_stt_model(&mut d, sub, init_model_id, &models_dir);
+        subtitle_state::apply_selected_translator_model(&mut d, sub, init_tr_id, &models_dir);
         let seg_secs = state.borrow().settings.subtitle_segment_secs;
         d.speed_label = "Cepat (VAD)".into();
         d.backend_label = "Otomatis".into();
@@ -160,9 +173,28 @@ fn apply_config_change(
 ) {
     let mut d = win.get_auto_subtitle();
     match key {
-        "model" => d.model_label = val,
-        "language" => d.language_label = val,
-        "task" => d.task_label = val,
+        "model" => {
+            let dir = PathBuf::from(subtitle_models::MODELS_DIR_NAME);
+            subtitle_state::apply_selected_stt_model(&mut d, sref, val.as_str(), &dir);
+        }
+        "language" => {
+            d.language_label = val;
+            if d.has_media {
+                subtitle_state::sync_translate_source_from_stt(&mut d);
+            }
+        }
+        "translate-enabled" => {
+            d.translate_enabled = val.as_str() == "true";
+            if d.translate_enabled && d.has_media {
+                subtitle_state::sync_translate_source_from_stt(&mut d);
+            }
+        }
+        "translator-model" => {
+            let dir = PathBuf::from(subtitle_models::MODELS_DIR_NAME);
+            subtitle_state::apply_selected_translator_model(&mut d, sref, val.as_str(), &dir);
+        }
+        "translate-source" => d.translate_source_label = val,
+        "translate-target" => d.translate_target_label = val,
         "style" => d.style_label = val,
         "speed" => d.speed_label = val,
         "backend" => {
@@ -280,7 +312,7 @@ fn handle_preview_action(
     act: &str,
 ) {
     match act {
-        "clear-media" => clear_workspace(win, st, sref),
+        "clear-media" => subtitle_preview::clear_workspace(win, st, sref),
         "toggle-cc" => {
             let mut d = win.get_auto_subtitle();
             d.cc_enabled = !d.cc_enabled;
@@ -306,53 +338,6 @@ fn handle_preview_action(
         }
         _ => {}
     }
-}
-
-fn clear_workspace(
-    win: &MainWindow,
-    st: &Rc<RefCell<AppState>>,
-    sref: &Rc<RefCell<SubtitleUiState>>,
-) {
-    let _ = st
-        .borrow()
-        .subtitle_player
-        .borrow_mut()
-        .send(PlaybackCommand::Stop);
-    {
-        let mut s = sref.borrow_mut();
-        s.preview_cancel.store(true, Ordering::SeqCst);
-        s.input_media_path = None;
-        s.subtitle_path = None;
-        s.cues.clear();
-        s.undo_stack.clear();
-        s.waveform_cache = None;
-        s.media_duration_ms = 0;
-        s.zoom_multiplier = 1.0;
-        s.selected_audio_track = None;
-        s.audio_track_indices.clear();
-        s.audio_tracks_model.set_vec(Vec::new());
-        s.dirty = false;
-    }
-    win.set_sub_preview_surface_active(false);
-    let mut d = win.get_auto_subtitle();
-    d.input_name = "".into();
-    d.input_meta = "".into();
-    d.has_thumbnail = false;
-    d.source_is_audio = false;
-    d.preview_surface_active = false;
-    d.audio_track_label = "".into();
-    d.active_cue_text = "".into();
-    d.selected_cue_index = -1;
-    d.has_waveform = false;
-    d.waveform_status = "".into();
-    d.preview_playing = false;
-    d.preview_progress = 0.0;
-    d.preview_current_time = "00:00".into();
-    d.preview_duration_time = "00:00".into();
-    d.error_detail = "".into();
-    d.view_state = crate::ui::VideoViewState::Empty;
-    win.set_auto_subtitle(d);
-    subtitle_timeline::sync_timeline_view(win, sref);
 }
 
 fn wire_editor_and_timeline(

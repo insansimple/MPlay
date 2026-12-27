@@ -12,15 +12,21 @@ use std::{
 use slint::Model;
 
 use crate::{
-    domain::subtitle::model_catalog::{all_models, catalog, find_model},
+    domain::subtitle::model_catalog::{all_models, catalog, find_model, translator_catalog},
     infra::{
-        model_manager::{compute_sha256, download_model, total_models_disk_bytes},
+        model_manager::{DownloadEvent, compute_sha256, download_model, total_models_disk_bytes},
         storage::subtitle_repo::StoredLocalModel,
     },
     ui::{MainWindow, StatusTone},
 };
 
-use super::{AppState, shell, subtitle_view::SubtitleUiState};
+use super::{
+    AppState, shell,
+    subtitle_state::{
+        apply_selected_stt_model, apply_selected_translator_model, build_model_option_items_from,
+    },
+    subtitle_view::SubtitleUiState,
+};
 
 pub const MODELS_DIR_NAME: &str = "models";
 
@@ -30,6 +36,9 @@ pub enum ModelUpdate {
         id: String,
         done: u64,
         total: u64,
+    },
+    Installing {
+        id: String,
     },
     Done {
         id: String,
@@ -125,16 +134,23 @@ fn start_download(
     );
     thread::spawn(move || {
         let mut last_pct = 0u64;
-        let res = download_model(spec, &models_dir, cancel, |done, total| {
-            let pct = (done * 100).checked_div(total).unwrap_or(0);
-            if pct >= last_pct + 2 || pct == 100 {
-                last_pct = pct;
+        let res = download_model(spec, &models_dir, cancel, |ev| match ev {
+            DownloadEvent::Progress { done, total } => {
+                let pct = (done * 100).checked_div(total).unwrap_or(0);
+                if pct >= last_pct + 2 || pct == 100 {
+                    last_pct = pct;
+                    if let Ok(mut g) = slot.lock() {
+                        g.push(ModelUpdate::Progress {
+                            id: mid.clone(),
+                            done,
+                            total,
+                        });
+                    }
+                }
+            }
+            DownloadEvent::Installing => {
                 if let Ok(mut g) = slot.lock() {
-                    g.push(ModelUpdate::Progress {
-                        id: mid.clone(),
-                        done,
-                        total,
-                    });
+                    g.push(ModelUpdate::Installing { id: mid.clone() });
                 }
             }
         });
@@ -191,6 +207,10 @@ fn apply_model_update(
                 false,
                 true,
             );
+        }
+        ModelUpdate::Installing { id } => {
+            set_model_row_status(sref, &id, "Sedang dipasang", StatusTone::Info, false, true);
+            shell::set_status(win, &format!("Memasang model {id}..."), StatusTone::Info);
         }
         ModelUpdate::Done {
             id,
@@ -344,36 +364,25 @@ pub fn import_local_model(
 }
 
 #[must_use]
-pub fn format_model_option(id: &str, installed: bool) -> String {
-    if installed {
-        format!("{id} (Terpasang)")
-    } else {
-        id.to_string()
-    }
-}
-
-#[must_use]
 pub fn parse_model_id(option: &str) -> &str {
     option.split(" (").next().unwrap_or(option).trim()
 }
 
 fn refresh_model_options(win: &MainWindow, sref: &Rc<RefCell<SubtitleUiState>>, models_dir: &Path) {
-    let opts: Vec<slint::SharedString> = catalog()
-        .iter()
-        .map(|m| {
-            let installed = models_dir.join(m.file_name).is_file();
-            slint::SharedString::from(format_model_option(m.id, installed))
-        })
-        .collect();
-    sref.borrow().model_opts_model.set_vec(opts);
+    let stt_opts = build_model_option_items_from(catalog(), models_dir);
+    let tr_opts = build_model_option_items_from(translator_catalog(), models_dir);
+    {
+        let s = sref.borrow();
+        s.model_opts_model.set_vec(stt_opts);
+        s.translator_opts_model.set_vec(tr_opts);
+    }
 
     let mut d = win.get_auto_subtitle();
-    let cur_id = parse_model_id(d.model_label.as_str()).to_string();
-    if let Some(spec) = find_model(&cur_id) {
-        let installed = models_dir.join(spec.file_name).is_file();
-        d.model_label = format_model_option(spec.id, installed).into();
-        win.set_auto_subtitle(d);
-    }
+    let cur_stt = parse_model_id(d.model_label.as_str()).to_string();
+    let cur_tr = parse_model_id(d.translator_model_label.as_str()).to_string();
+    apply_selected_stt_model(&mut d, sref, &cur_stt, models_dir);
+    apply_selected_translator_model(&mut d, sref, &cur_tr, models_dir);
+    win.set_auto_subtitle(d);
 }
 
 fn refresh_disk_summary(win: &MainWindow, models_dir: &Path) {
@@ -388,10 +397,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn formats_and_parses_model_option_labels() {
-        let installed = format_model_option("tiny", true);
-        assert_eq!(installed, "tiny (Terpasang)");
-        assert_eq!(parse_model_id(&installed), "tiny");
-        assert_eq!(parse_model_id("small"), "small");
+    fn builds_two_line_model_options_and_parses_ids() {
+        let items =
+            build_model_option_items_from(catalog(), Path::new("__nonexistent_models_dir__"));
+        assert!(
+            items
+                .iter()
+                .any(|i| i.id.as_str() == "kotoba-whisper-v2.0-q5_0"
+                    && i.description.as_str() == "Khusus Bahasa Jepang")
+        );
+        let tr_items = build_model_option_items_from(
+            translator_catalog(),
+            Path::new("__nonexistent_models_dir__"),
+        );
+        assert!(
+            tr_items
+                .iter()
+                .any(|i| i.id.as_str() == "qwen2.5-7b-abliterated")
+        );
+        assert_eq!(parse_model_id("tiny (Terpasang)"), "tiny");
+        assert_eq!(
+            parse_model_id("kotoba-whisper-v2.0-q5_0"),
+            "kotoba-whisper-v2.0-q5_0"
+        );
     }
 }

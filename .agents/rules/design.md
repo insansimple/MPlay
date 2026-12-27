@@ -131,6 +131,7 @@ export component SaveIcon inherits IconDisplay {
   - Tombol yang sedang di-hover/fokus HARUS menaikkan `z`-nya (mis. `z: (touch.has-hover || focus.has-focus) ? 10 : 0;`) agar tooltip tidak tertutup tombol di sebelahnya.
 - **Jangkar tooltip di tepi jendela:** DILARANG selalu memusatkan tooltip di bawah tombol. Gunakan `TooltipPlacement` eksplisit: tombol kanan atas memakai `bottom-end`, tombol bar bawah memakai `top` / `top-start` / `top-end`, dan tombol rail kiri memakai `right`, agar tidak pernah terpotong tepi jendela.
 - **Konflik `height` dan `min-height`:** DILARANG menulis `height` sekaligus `min-height` pada elemen Slint yang sama (gagal kompilasi).
+- **Jarak vertikal normal (`start`), DILARANG `space-between`:** pada `VerticalLayout` di dalam sidebar, panel pengaturan, form, atau `ScrollView`, DILARANG memakai `alignment: space-between` maupun membiarkan `VerticalLayout` tanpa `alignment: start` sehingga bagian-bagiannya merenggang otomatis mengikuti tinggi jendela. Selalu gunakan `alignment: start` agar jarak vertikal antar-elemen tetap rapat dan konsisten sesuai token `Theme.space-*` (bila perlu menyisakan ruang kosong di bawah atau menempelkan aksi di dasar panel, letakkan `Rectangle { vertical-stretch: 1; }` di akhir atau di luar `ScrollView`).
 
 ## 5. Komponen dan status
 

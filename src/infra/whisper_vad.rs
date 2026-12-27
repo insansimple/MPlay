@@ -92,7 +92,7 @@ impl SpeechEnvelope {
         } else {
             (p20 + 6.5).clamp(-42.0, -24.0)
         };
-        let auto_gain_db = (-15.0 - p85).clamp(0.0, 18.0);
+        let auto_gain_db = (-15.0 - p85).clamp(0.0, 10.0);
         Some(Self {
             bins_db,
             threshold_db,
@@ -100,19 +100,36 @@ impl SpeechEnvelope {
         })
     }
 
-    /// Memperkuat dialog pelan secara linear dengan soft-limiter `tanh` tanpa memompa noise jeda hening.
+    /// Memperkuat dialog pelan hanya pada jendela aktif bicara (noise-gated + soft-limiter)
+    /// agar jeda hening antar-kalimat tidak ikut diperkuat menjadi noise palsu bagi Whisper.
     pub fn apply_gain_to_wav(&self, wav_path: &Path) {
-        if self.auto_gain_db <= 0.5 {
+        if self.auto_gain_db <= 0.5 || self.bins_db.is_empty() {
             return;
         }
-        let gain = 10.0_f64.powf(f64::from(self.auto_gain_db) / 20.0);
+        let target_gain = 10.0_f64.powf(f64::from(self.auto_gain_db) / 20.0);
         let Ok(mut bytes) = std::fs::read(wav_path) else {
             return;
         };
         let Some(data_offset) = find_wav_data_offset(&bytes) else {
             return;
         };
-        for pair in bytes[data_offset..].as_chunks_mut::<2>().0 {
+        let gate_db = self.threshold_db - 2.0;
+        let mut active = vec![false; self.bins_db.len()];
+        for (i, &db) in self.bins_db.iter().enumerate() {
+            if db >= gate_db {
+                for j in i.saturating_sub(2)..=(i + 2).min(active.len() - 1) {
+                    active[j] = true;
+                }
+            }
+        }
+        for (sample_idx, pair) in bytes[data_offset..]
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
+            let bin = (sample_idx / ENVELOPE_SAMPLES_PER_BIN).min(active.len() - 1);
+            let gain = if active[bin] { target_gain } else { 1.0 };
             let s = f64::from(i16::from_le_bytes([pair[0], pair[1]]));
             let mut v = s * gain;
             if v.abs() > SOFT_LIMITER_KNEE {

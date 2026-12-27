@@ -95,10 +95,13 @@ fn pipeline_extracts_cleans_writes_srt_atomically() {
     let req = SubtitlePipelineRequest {
         input_path: src,
         output_path: out_srt.clone(),
+        transcript_output_path: None,
         model_id: "tiny".into(),
         model_path: dir.join("dummy.bin"),
         language: Some("id".into()),
         task: SubtitleTask::Transcribe,
+        translate_source_lang: None,
+        translate_target_lang: "id".into(),
         translation_style: TranslationStyle::default(),
         translator_model_path: None,
         format: SubtitleFormat::Srt,
@@ -184,10 +187,13 @@ fn streaming_chunks_emit_partial_cues_with_two_minute_offsets() {
     let req = SubtitlePipelineRequest {
         input_path: wav.clone(),
         output_path: dir.join("out.srt"),
+        transcript_output_path: None,
         model_id: "tiny".into(),
         model_path: dir.join("dummy.bin"),
         language: None,
         task: SubtitleTask::Transcribe,
+        translate_source_lang: None,
+        translate_target_lang: "id".into(),
         translation_style: TranslationStyle::default(),
         translator_model_path: None,
         format: SubtitleFormat::Srt,
@@ -279,10 +285,13 @@ fn out_of_order_parallel_chunks_assemble_monotonically() {
     let req = SubtitlePipelineRequest {
         input_path: wav.clone(),
         output_path: dir.join("out.srt"),
+        transcript_output_path: None,
         model_id: "tiny".into(),
         model_path: dir.join("dummy.bin"),
         language: Some("id".into()),
         task: SubtitleTask::Transcribe,
+        translate_source_lang: None,
+        translate_target_lang: "id".into(),
         translation_style: TranslationStyle::default(),
         translator_model_path: None,
         format: SubtitleFormat::Srt,
@@ -389,5 +398,39 @@ fn live_whisper_server_batch_smoke() {
     .unwrap();
     assert_eq!(got.len(), 2);
     assert!(got.iter().any(|(_, _, n)| *n > 0));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn unique_output_path_never_overwrites_existing_files() {
+    let dir = std::env::temp_dir().join(format!("mplay_sub_uniq_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let base = dir.join("Film.srt");
+    assert_eq!(resolve_unique_output_path(&base), base);
+    fs::write(&base, "existing original").unwrap();
+
+    let next_1 = resolve_unique_output_path(&base);
+    assert_eq!(next_1, dir.join("Film (1).srt"));
+    let written = write_subtitle_no_overwrite(&base, b"new copy").unwrap();
+    assert_eq!(written, dir.join("Film (1).srt"));
+    assert_eq!(fs::read_to_string(&base).unwrap(), "existing original");
+    assert_eq!(fs::read_to_string(&written).unwrap(), "new copy");
+
+    let tr_base = dir.join("Film.id.srt");
+    fs::write(&tr_base, "existing translated").unwrap();
+    let tr_next = write_subtitle_no_overwrite(&tr_base, b"new id copy").unwrap();
+    assert_eq!(tr_next, dir.join("Film.id (1).srt"));
+    assert_eq!(fs::read_to_string(&tr_base).unwrap(), "existing translated");
+
+    let (out_dual, orig_dual) = super::super::subtitle_translate::resolve_generation_paths(
+        &dir.join("Film.mp4"),
+        SubtitleFormat::Srt,
+        true,
+        "id",
+    );
+    assert_eq!(orig_dual, Some(dir.join("Film (2).srt")));
+    assert_eq!(out_dual, dir.join("Film.id (2).srt"));
     let _ = fs::remove_dir_all(&dir);
 }

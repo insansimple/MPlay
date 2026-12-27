@@ -15,11 +15,17 @@ use crate::{
     domain::subtitle::{
         SubtitleCue, SubtitleFormat,
         format::{parse, serialize},
-        model_catalog::{TRANSLATOR_MODEL_ID, all_models, catalog, recommend_model},
+        model_catalog::{
+            TRANSLATOR_MODEL_ID, WhisperModelSpec, all_models, catalog, find_model,
+            recommend_model, stt_language_options, translator_catalog,
+            translator_source_language_options, translator_target_language_options,
+        },
         timeline::UndoStack,
         waveform::WaveformPeaks,
     },
-    ui::{CueRow, MainWindow, ModelItemRow, StatusTone, TickMark},
+    ui::{
+        AutoSubtitleData, CueRow, MainWindow, ModelItemRow, ModelOptionItem, StatusTone, TickMark,
+    },
 };
 
 use super::{
@@ -35,7 +41,11 @@ pub struct SubtitleUiState {
     pub audio_track_indices: Vec<Option<u32>>,
     pub selected_audio_track: Option<u32>,
     pub models_model: Rc<VecModel<ModelItemRow>>,
-    pub model_opts_model: Rc<VecModel<SharedString>>,
+    pub model_opts_model: Rc<VecModel<ModelOptionItem>>,
+    pub translator_opts_model: Rc<VecModel<ModelOptionItem>>,
+    pub stt_langs_model: Rc<VecModel<SharedString>>,
+    pub translate_sources_model: Rc<VecModel<SharedString>>,
+    pub translate_targets_model: Rc<VecModel<SharedString>>,
     pub subtitle_path: Option<PathBuf>,
     pub input_media_path: Option<PathBuf>,
     pub output_format: SubtitleFormat,
@@ -57,24 +67,35 @@ pub struct SubtitleUiState {
 impl Default for SubtitleUiState {
     fn default() -> Self {
         let rec = recommend_model(4_096, false);
-        let opts: Vec<SharedString> = catalog()
-            .iter()
-            .map(|m| {
-                let installed = PathBuf::from(subtitle_models::MODELS_DIR_NAME)
-                    .join(m.file_name)
-                    .is_file();
-                SharedString::from(subtitle_models::format_model_option(m.id, installed))
-            })
+        let models_dir = PathBuf::from(subtitle_models::MODELS_DIR_NAME);
+        let opts = build_model_option_items_from(catalog(), &models_dir);
+        let tr_opts = build_model_option_items_from(translator_catalog(), &models_dir);
+        let stt_langs: Vec<SharedString> = stt_language_options("small")
+            .into_iter()
+            .map(SharedString::from)
+            .collect();
+        let tr_sources: Vec<SharedString> = translator_source_language_options(TRANSLATOR_MODEL_ID)
+            .into_iter()
+            .map(SharedString::from)
+            .collect();
+        let tr_targets: Vec<SharedString> = translator_target_language_options(TRANSLATOR_MODEL_ID)
+            .into_iter()
+            .map(SharedString::from)
             .collect();
         let rows: Vec<ModelItemRow> = all_models()
             .into_iter()
             .map(|m| {
-                let installed = PathBuf::from(subtitle_models::MODELS_DIR_NAME)
-                    .join(m.file_name)
-                    .is_file();
+                let installed = models_dir.join(m.file_name).is_file();
                 ModelItemRow {
                     id: m.id.into(),
                     name: m.display_name.into(),
+                    category_label: if m.is_translator() {
+                        "Translasi"
+                    } else {
+                        "Transkripsi"
+                    }
+                    .into(),
+                    is_translator: m.is_translator(),
                     size_text: format!("{} MB", m.approx_size_mb).into(),
                     status_label: if installed {
                         "Terpasang"
@@ -102,6 +123,10 @@ impl Default for SubtitleUiState {
             selected_audio_track: None,
             models_model: Rc::new(VecModel::from(rows)),
             model_opts_model: Rc::new(VecModel::from(opts)),
+            translator_opts_model: Rc::new(VecModel::from(tr_opts)),
+            stt_langs_model: Rc::new(VecModel::from(stt_langs)),
+            translate_sources_model: Rc::new(VecModel::from(tr_sources)),
+            translate_targets_model: Rc::new(VecModel::from(tr_targets)),
             subtitle_path: None,
             input_media_path: None,
             output_format: SubtitleFormat::Srt,
@@ -157,6 +182,7 @@ pub fn open_subtitle_file(ui: &MainWindow, sub: &Rc<RefCell<SubtitleUiState>>, p
     }
     subtitle_timeline::sync_timeline_view(ui, sub);
     let mut d = ui.get_auto_subtitle();
+    d.has_media = sub.borrow().input_media_path.is_some();
     if d.input_name.is_empty() {
         d.input_name = path
             .file_name()
@@ -234,4 +260,107 @@ pub fn show_error(win: &MainWindow, msg: &str) {
     d.view_state = crate::ui::VideoViewState::Failed;
     win.set_auto_subtitle(d);
     shell::set_status(win, msg, StatusTone::Error);
+}
+
+#[must_use]
+pub fn build_model_option_items_from(
+    specs: &[WhisperModelSpec],
+    models_dir: &Path,
+) -> Vec<ModelOptionItem> {
+    specs
+        .iter()
+        .map(|m| {
+            let installed = models_dir.join(m.file_name).is_file();
+            let (title, desc) = m.ui_option_meta();
+            ModelOptionItem {
+                id: m.id.into(),
+                title: title.into(),
+                description: desc.into(),
+                size_text: format!("{} MB", m.approx_size_mb).into(),
+                installed,
+            }
+        })
+        .collect()
+}
+
+fn resolve_model_meta(
+    option_or_id: &str,
+    models_dir: &Path,
+) -> (SharedString, SharedString, SharedString, bool) {
+    let model_id = subtitle_models::parse_model_id(option_or_id);
+    if let Some(spec) = find_model(model_id) {
+        let (title, desc) = spec.ui_option_meta();
+        let installed = models_dir.join(spec.file_name).is_file();
+        (spec.id.into(), title.into(), desc.into(), installed)
+    } else {
+        (model_id.into(), model_id.into(), "".into(), false)
+    }
+}
+
+pub fn apply_selected_stt_model(
+    d: &mut AutoSubtitleData,
+    sref: &Rc<RefCell<SubtitleUiState>>,
+    option_or_id: &str,
+    models_dir: &Path,
+) {
+    let (id, title, desc, installed) = resolve_model_meta(option_or_id, models_dir);
+    d.model_label = id;
+    d.model_title = title;
+    d.model_desc = desc;
+    d.model_installed = installed;
+    let langs = stt_language_options(d.model_label.as_str());
+    let vec: Vec<SharedString> = langs.iter().copied().map(SharedString::from).collect();
+    sref.borrow().stt_langs_model.set_vec(vec);
+    if !langs.contains(&d.language_label.as_str()) {
+        d.language_label = "Otomatis".into();
+        sync_translate_source_from_stt(d);
+    }
+}
+
+pub fn apply_selected_translator_model(
+    d: &mut AutoSubtitleData,
+    sref: &Rc<RefCell<SubtitleUiState>>,
+    option_or_id: &str,
+    models_dir: &Path,
+) {
+    let (id, title, desc, installed) = resolve_model_meta(option_or_id, models_dir);
+    d.translator_model_label = id;
+    d.translator_model_title = title;
+    d.translator_model_desc = desc;
+    d.translator_model_installed = installed;
+    let srcs: Vec<SharedString> =
+        translator_source_language_options(d.translator_model_label.as_str())
+            .into_iter()
+            .map(SharedString::from)
+            .collect();
+    let dsts: Vec<SharedString> =
+        translator_target_language_options(d.translator_model_label.as_str())
+            .into_iter()
+            .map(SharedString::from)
+            .collect();
+    let s = sref.borrow();
+    s.translate_sources_model.set_vec(srcs.clone());
+    s.translate_targets_model.set_vec(dsts.clone());
+    if !srcs
+        .iter()
+        .any(|v| v.as_str() == d.translate_source_label.as_str())
+    {
+        d.translate_source_label = "Otomatis".into();
+    }
+    if !dsts
+        .iter()
+        .any(|v| v.as_str() == d.translate_target_label.as_str())
+    {
+        d.translate_target_label = "Indonesia".into();
+    }
+}
+
+pub fn sync_translate_source_from_stt(d: &mut AutoSubtitleData) {
+    let srcs = translator_source_language_options(d.translator_model_label.as_str());
+    let stt = d.language_label.as_str();
+    d.translate_source_label = if srcs.contains(&stt) {
+        stt.into()
+    } else {
+        "Otomatis".into()
+    };
 }

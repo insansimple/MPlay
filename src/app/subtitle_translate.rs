@@ -10,20 +10,67 @@ use std::{
 
 use crate::{
     domain::subtitle::{
-        ComputeBackend, SubtitleCue, SubtitleFormat, SubtitleTask, TranslationStyle,
+        ComputeBackend, DecodingMode, SubtitleCue, SubtitleFormat, SubtitleTask, TranslationStyle,
         cleanup::{DEFAULT_MAX_LINE_CHARS, clean_cues},
         format::serialize,
+        model_catalog::language_label_to_code,
+        translate::detect_cues_language,
     },
-    infra::llama_translate::{TranslateOptions, translate_cues_to_indonesian},
+    infra::llama_translate::{TranslateOptions, translate_cues},
     ui::{MainWindow, StatusTone, VideoViewState},
 };
 
 use super::{
     AppState, shell,
-    subtitle_gen::{GenUpdate, ensure_translator_ready, parse_generation_config, record_job_start},
-    subtitle_service::write_subtitle_atomic,
+    subtitle_gen::{GenUpdate, ensure_translator_ready, record_job_start},
+    subtitle_service::{resolve_unique_output_path, write_subtitle_no_overwrite},
     subtitle_view::SubtitleUiState,
 };
+
+pub(super) struct ParsedGenConfig {
+    pub stt_language: Option<String>,
+    pub source_lang: Option<String>,
+    pub target_lang: String,
+    pub task: SubtitleTask,
+    pub style: TranslationStyle,
+    pub backend: ComputeBackend,
+    pub decoding_mode: DecodingMode,
+}
+
+pub(super) fn parse_generation_config(d: &crate::ui::AutoSubtitleData) -> ParsedGenConfig {
+    let stt_language = language_label_to_code(d.language_label.as_str()).map(str::to_string);
+    let source_lang = language_label_to_code(d.translate_source_label.as_str()).map(str::to_string);
+    let target_lang = language_label_to_code(d.translate_target_label.as_str())
+        .unwrap_or("id")
+        .to_string();
+    let task = if !d.translate_enabled {
+        SubtitleTask::Transcribe
+    } else if target_lang == "en" {
+        SubtitleTask::TranslateToEnglish
+    } else {
+        SubtitleTask::TranslateToIndonesian
+    };
+    let style = TranslationStyle::from_label(d.style_label.as_str());
+    let backend = match d.backend_label.as_str() {
+        "GPU saja" => ComputeBackend::Gpu,
+        "CPU" => ComputeBackend::Cpu { threads: 0 },
+        _ => ComputeBackend::Auto,
+    };
+    let decoding_mode = if d.speed_label.as_str() == "Akurat" {
+        DecodingMode::Accurate
+    } else {
+        DecodingMode::Fast
+    };
+    ParsedGenConfig {
+        stt_language,
+        source_lang,
+        target_lang,
+        task,
+        style,
+        backend,
+        decoding_mode,
+    }
+}
 
 pub fn start_existing_translation(
     win: &MainWindow,
@@ -54,15 +101,22 @@ pub fn start_existing_translation(
         return;
     }
 
-    let (language, _, style, backend, _) = parse_generation_config(&d);
-    let Some(Some(model_path)) =
-        ensure_translator_ready(win, st, &d, SubtitleTask::TranslateToIndonesian, None)
-    else {
+    let mut cfg = parse_generation_config(&d);
+    cfg.task = if cfg.target_lang == "en" {
+        SubtitleTask::TranslateToEnglish
+    } else {
+        SubtitleTask::TranslateToIndonesian
+    };
+    let Some(Some(model_path)) = ensure_translator_ready(win, st, &d, cfg.task, None) else {
         return;
     };
 
-    let output_path =
-        build_translated_output_path(sub_path.as_deref(), media_path.as_deref(), format);
+    let output_path = resolve_unique_output_path(&build_translated_output_path(
+        sub_path.as_deref(),
+        media_path.as_deref(),
+        format,
+        &cfg.target_lang,
+    ));
     let input_path = sub_path
         .or(media_path)
         .unwrap_or_else(|| output_path.clone());
@@ -71,44 +125,51 @@ pub fn start_existing_translation(
         .and_then(|s| s.to_str())
         .unwrap_or("translator")
         .to_string();
+    let target_upper = cfg.target_lang.to_ascii_uppercase();
+    set_translation_running_ui(win, d, &target_upper);
+
+    let lang_s = cfg.source_lang.clone().unwrap_or_else(|| "auto".into());
+    let job_id = record_job_start(st, &input_path, &output_path, &model_id, &lang_s, cfg.task);
+    let user_threads = st.borrow().settings.worker_threads;
+    let source_lang = cfg
+        .source_lang
+        .filter(|l| l != &cfg.target_lang)
+        .or_else(|| detect_cues_language(&cues).map(str::to_string));
     let cancel = Arc::clone(&sref.borrow().gen_cancel);
     cancel.store(false, Ordering::SeqCst);
     let updates = Arc::clone(&sref.borrow().pending_gen_updates);
-
-    let mut nd = d;
-    nd.running = true;
-    nd.progress = 0.05;
-    nd.stage_text = "Memuat model terjemahan Bahasa Indonesia...".into();
-    nd.error_detail = "".into();
-    nd.view_state = VideoViewState::Active;
-    win.set_auto_subtitle(nd);
-    shell::set_status(win, "Menerjemahkan subtitle ke ID...", StatusTone::Info);
-
-    let lang_s = language.clone().unwrap_or_else(|| "auto".into());
-    let job_id = record_job_start(
-        st,
-        &input_path,
-        &output_path,
-        &model_id,
-        &lang_s,
-        SubtitleTask::TranslateToIndonesian,
-    );
-
-    let user_threads = st.borrow().settings.worker_threads;
-    let source_lang = language.filter(|l| l != "id");
     spawn_translation_thread(TranslationRequest {
         cues,
         model_path,
         output_path,
         format,
-        style,
+        style: cfg.style,
         source_lang,
+        target_lang: cfg.target_lang,
         threads: if user_threads == 0 { 4 } else { user_threads },
-        prefer_gpu: backend != ComputeBackend::Cpu { threads: 0 },
+        prefer_gpu: cfg.backend != ComputeBackend::Cpu { threads: 0 },
         cancel,
         updates,
         job_id,
     });
+}
+
+fn set_translation_running_ui(
+    win: &MainWindow,
+    mut d: crate::ui::AutoSubtitleData,
+    target_upper: &str,
+) {
+    d.running = true;
+    d.progress = 0.05;
+    d.stage_text = format!("Memuat model translasi ke {target_upper}...").into();
+    d.error_detail = "".into();
+    d.view_state = VideoViewState::Active;
+    win.set_auto_subtitle(d);
+    shell::set_status(
+        win,
+        &format!("Menerjemahkan subtitle ke {target_upper}..."),
+        StatusTone::Info,
+    );
 }
 
 struct TranslationRequest {
@@ -118,6 +179,7 @@ struct TranslationRequest {
     format: SubtitleFormat,
     style: TranslationStyle,
     source_lang: Option<String>,
+    target_lang: String,
     threads: u16,
     prefer_gpu: bool,
     cancel: Arc<std::sync::atomic::AtomicBool>,
@@ -126,13 +188,15 @@ struct TranslationRequest {
 }
 
 fn spawn_translation_thread(req: TranslationRequest) {
+    let target_upper = req.target_lang.to_ascii_uppercase();
     thread::spawn(move || {
-        let res = translate_cues_to_indonesian(
+        let res = translate_cues(
             req.cues,
             &TranslateOptions {
                 model_path: &req.model_path,
                 style: req.style,
                 source_lang: req.source_lang.as_deref(),
+                target_lang: &req.target_lang,
                 threads: req.threads,
                 prefer_gpu: req.prefer_gpu,
             },
@@ -142,7 +206,7 @@ fn spawn_translation_thread(req: TranslationRequest) {
                 if let Ok(mut g) = req.updates.lock() {
                     g.push(GenUpdate::Progress {
                         progress: 0.08 + frac * 0.84,
-                        stage: format!("Menerjemahkan ke ID ({done}/{total} batch)..."),
+                        stage: format!("Menerjemahkan ke {target_upper} ({done}/{total} batch)..."),
                     });
                     g.push(GenUpdate::PartialCues {
                         cues: clean_cues(partial.to_vec(), DEFAULT_MAX_LINE_CHARS),
@@ -153,7 +217,7 @@ fn spawn_translation_thread(req: TranslationRequest) {
         .and_then(|cues| {
             let cleaned = clean_cues(cues, DEFAULT_MAX_LINE_CHARS);
             let content = serialize(&cleaned, req.format);
-            write_subtitle_atomic(&req.output_path, content.as_bytes())?;
+            write_subtitle_no_overwrite(&req.output_path, content.as_bytes())?;
             Ok(cleaned)
         });
 
@@ -176,24 +240,44 @@ fn spawn_translation_thread(req: TranslationRequest) {
 }
 
 #[must_use]
+pub fn resolve_generation_paths(
+    input_path: &Path,
+    format: SubtitleFormat,
+    will_translate: bool,
+    target_lang: &str,
+) -> (PathBuf, Option<PathBuf>) {
+    let base_raw = input_path.with_extension(format.extension());
+    let transcript_path = resolve_unique_output_path(&base_raw);
+    if !will_translate {
+        return (transcript_path, None);
+    }
+    let tr_base =
+        build_translated_output_path(Some(&base_raw), Some(input_path), format, target_lang);
+    let tr_path = resolve_unique_output_path(&tr_base);
+    (tr_path, Some(transcript_path))
+}
+
+#[must_use]
 pub fn build_translated_output_path(
     sub_path: Option<&Path>,
     media_path: Option<&Path>,
     format: SubtitleFormat,
+    target_lang: &str,
 ) -> PathBuf {
     let ext = format.extension();
+    let suffix = format!(".{}", target_lang.trim().to_ascii_lowercase());
     let Some(base) = sub_path.or(media_path) else {
-        return PathBuf::from(format!("subtitle.id.{ext}"));
+        return PathBuf::from(format!("subtitle{suffix}.{ext}"));
     };
     let stem = base
         .file_stem()
         .and_then(|s| s.to_str())
         .filter(|s| !s.is_empty())
         .unwrap_or("subtitle");
-    let file_name = if stem.to_ascii_lowercase().ends_with(".id") {
+    let file_name = if stem.to_ascii_lowercase().ends_with(&suffix) {
         format!("{stem}.{ext}")
     } else {
-        format!("{stem}.id.{ext}")
+        format!("{stem}{suffix}.{ext}")
     };
     base.with_file_name(file_name)
 }
@@ -208,6 +292,7 @@ mod tests {
             Some(Path::new("/tmp/Film Bagus.srt")),
             None,
             SubtitleFormat::Srt,
+            "id",
         );
         assert_eq!(p, PathBuf::from("/tmp/Film Bagus.id.srt"));
 
@@ -215,6 +300,7 @@ mod tests {
             Some(Path::new("/tmp/Film Bagus.id.srt")),
             None,
             SubtitleFormat::Vtt,
+            "id",
         );
         assert_eq!(already_id, PathBuf::from("/tmp/Film Bagus.id.vtt"));
     }

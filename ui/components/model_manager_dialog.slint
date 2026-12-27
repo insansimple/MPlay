@@ -9,6 +9,8 @@ import { Theme } from "../theme.slint";
 export struct ModelItemRow {
     id: string,
     name: string,
+    category-label: string,
+    is-translator: bool,
     size-text: string,
     status-label: string,
     status-tone: StatusTone,
@@ -50,7 +52,7 @@ export component ModelManagerDialog inherits Rectangle {
             HorizontalLayout {
                 alignment: space-between;
                 Text {
-                    text: @tr("Kelola model Whisper lokal");
+                    text: @tr("Kelola model transkripsi & translasi");
                     color: Theme.text;
                     font-family: Theme.font-sans;
                     font-size: Theme.font-section;
@@ -130,16 +132,27 @@ export component ModelManagerDialog inherits Rectangle {
                                         font-size: Theme.font-caption;
                                     }
                                 }
-                                Text {
-                                    text: m.size-text;
-                                    color: Theme.text-muted;
-                                    font-family: Theme.font-mono;
-                                    font-size: Theme.font-caption;
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: Theme.space-s;
+                                    Text {
+                                        text: m.category-label;
+                                        color: m.is-translator ? Theme.secondary : Theme.accent;
+                                        font-family: Theme.font-sans;
+                                        font-size: Theme.font-caption;
+                                        font-weight: Theme.weight-semibold;
+                                    }
+                                    Text {
+                                        text: m.size-text;
+                                        color: Theme.text-muted;
+                                        font-family: Theme.font-mono;
+                                        font-size: Theme.font-caption;
+                                    }
                                 }
                             }
 
                             Rectangle {
-                                width: 88px;
+                                width: 112px;
                                 StatusBadge {
                                     x: parent.width - self.width;
                                     y: (parent.height - self.height) / 2;

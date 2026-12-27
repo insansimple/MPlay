@@ -1,15 +1,16 @@
-// Panel kiri Auto Subtitle (280px): sumber media + thumbnail, pengaturan transkripsi, status CPU/GPU, & progres.
-import { ComboBox, LineEdit } from "std-widgets.slint";
+// Panel kiri Auto Subtitle (312px): sumber media, pengaturan Backend / Transkripsi / Translasi, & progres.
+import { CheckBox, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
 import { IconDisplay, IconSet } from "@lucide";
 import { ActionButton } from "action_button.slint";
 import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { ModelOptionItem, ModelSelector } from "model_selector.slint";
 import { Theme } from "../theme.slint";
 
 component ConfigRow inherits HorizontalLayout {
     in property <string> label;
     spacing: Theme.space-s;
     Text {
-        width: 64px;
+        width: 88px;
         text: root.label;
         color: Theme.text-muted;
         font-family: Theme.font-sans;
@@ -20,21 +21,35 @@ component ConfigRow inherits HorizontalLayout {
 }
 
 export component SubtitleSidebar inherits Rectangle {
+    in property <bool> has-media: false;
     in property <string> input-name;
     in property <string> input-meta;
     in property <bool> has-thumbnail;
     in property <image> thumbnail-image;
     in property <bool> source-is-audio;
-    in property <[string]> model-options: [];
+    in property <[ModelOptionItem]> model-options: [];
+    in property <[ModelOptionItem]> translator-options: [];
+    in property <[string]> stt-language-options: [];
+    in property <[string]> translate-source-options: [];
+    in property <[string]> translate-target-options: [];
     in property <[string]> audio-track-options: [];
     in property <string> model-label;
+    in property <string> model-title;
+    in property <string> model-desc;
+    in property <bool> model-installed;
     in property <string> language-label;
-    in property <string> task-label;
-    in property <string> style-label;
     in property <string> speed-label;
     in property <string> backend-label;
     in property <string> segment-secs-text;
     in property <string> format-label;
+    in property <bool> translate-enabled: false;
+    in property <string> translator-model-label;
+    in property <string> translator-model-title;
+    in property <string> translator-model-desc;
+    in property <bool> translator-model-installed;
+    in property <string> translate-source-label;
+    in property <string> translate-target-label;
+    in property <string> style-label;
     in property <string> audio-track-label;
     in property <string> hardware-summary;
     in property <string> warning-text;
@@ -45,7 +60,11 @@ export component SubtitleSidebar inherits Rectangle {
     callback action(string);
     callback config-changed(string, string);
 
-    width: Theme.audio-sidebar-width;
+    property <bool> stt-active: root.has-media && !root.running;
+    property <bool> tr-section-enabled: (!root.has-media && root.has-cues) || (root.has-media && root.translate-enabled);
+    property <bool> tr-active: root.tr-section-enabled && !root.running;
+
+    width: Theme.subtitle-sidebar-width;
     background: Theme.surface;
 
     VerticalLayout {
@@ -91,9 +110,9 @@ export component SubtitleSidebar inherits Rectangle {
 
                         if !root.has-thumbnail: IconDisplay {
                             icon: root.source-is-audio ? IconSet.Music
-                                : root.input-name != "" ? IconSet.Film : IconSet.FolderOpen;
+                                : root.has-media ? IconSet.Film : IconSet.FolderOpen;
                             size: Theme.icon-s;
-                            stroke: root.input-name != "" ? Theme.accent : Theme.text-muted;
+                            stroke: root.has-media ? Theme.accent : Theme.text-muted;
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
                         }
@@ -104,8 +123,8 @@ export component SubtitleSidebar inherits Rectangle {
                         alignment: center;
                         spacing: 2px;
                         Text {
-                            text: root.input-name != "" ? root.input-name : @tr("Belum dipilih");
-                            color: root.input-name != "" ? Theme.text : Theme.text-muted;
+                            text: root.has-media ? root.input-name : @tr("Belum dipilih");
+                            color: root.has-media ? Theme.text : Theme.text-muted;
                             font-family: Theme.font-mono;
                             font-size: Theme.font-caption;
                             overflow: elide;
@@ -119,7 +138,7 @@ export component SubtitleSidebar inherits Rectangle {
                         }
                     }
 
-                    if root.input-name != "": IconButton {
+                    if root.has-media: IconButton {
                         icon: IconSet.X;
                         label: @tr("Hapus sumber media");
                         tooltip-placement: TooltipPlacement.bottom-end;
@@ -132,168 +151,263 @@ export component SubtitleSidebar inherits Rectangle {
 
         Rectangle { height: Theme.border-width; background: Theme.line; }
 
-        // Pengaturan transkripsi.
-        VerticalLayout {
-            spacing: Theme.space-xs;
-            Text {
-                text: @tr("Pengaturan transkripsi");
-                color: Theme.text;
-                font-family: Theme.font-sans;
-                font-size: Theme.font-body;
-                font-weight: Theme.weight-semibold;
-            }
-            ConfigRow {
-                label: @tr("Model");
-                ComboBox {
-                    horizontal-stretch: 1;
-                    height: Theme.control-height;
-                    model: root.model-options;
-                    current-value: root.model-label;
-                    selected(v) => { root.config-changed("model", v); }
-                }
-            }
-            ConfigRow {
-                label: @tr("Bahasa");
-                ComboBox {
-                    horizontal-stretch: 1;
-                    height: Theme.control-height;
-                    model: ["Otomatis", "Indonesia", "Inggris", "Jepang", "Korea"];
-                    current-value: root.language-label;
-                    selected(v) => { root.config-changed("language", v); }
-                }
-            }
-            ConfigRow {
-                label: @tr("Mode");
-                ComboBox {
-                    horizontal-stretch: 1;
-                    height: Theme.control-height;
-                    model: ["Transkrip asli", "Terjemahkan ke EN", "Terjemahkan ke ID"];
-                    current-value: root.task-label;
-                    selected(v) => { root.config-changed("task", v); }
-                }
-            }
-            if root.task-label == "Terjemahkan ke ID" || root.has-cues: ConfigRow {
-                label: @tr("Gaya");
-                ComboBox {
-                    horizontal-stretch: 1;
-                    height: Theme.control-height;
-                    model: ["Kasual (aku/kamu)", "Santai (gue/lo)", "Formal (saya/Anda)", "Apa adanya (tanpa filter)"];
-                    current-value: root.style-label;
-                    selected(v) => { root.config-changed("style", v); }
-                }
-            }
-            ConfigRow {
-                label: @tr("Kecepatan");
-                ComboBox {
-                    horizontal-stretch: 1;
-                    height: Theme.control-height;
-                    model: ["Cepat (VAD)", "Akurat"];
-                    current-value: root.speed-label;
-                    selected(v) => { root.config-changed("speed", v); }
-                }
-            }
-            ConfigRow {
-                label: @tr("Backend");
-                ComboBox {
-                    horizontal-stretch: 1;
-                    height: Theme.control-height;
-                    model: ["Otomatis", "GPU saja", "CPU"];
-                    current-value: root.backend-label;
-                    selected(v) => { root.config-changed("backend", v); }
-                }
-            }
-            ConfigRow {
-                label: @tr("Segmen");
-                HorizontalLayout {
-                    horizontal-stretch: 1;
-                    spacing: Theme.space-xs;
-                    LineEdit {
-                        horizontal-stretch: 1;
-                        min-width: 0px;
-                        height: Theme.control-height;
-                        input-type: InputType.number;
-                        placeholder-text: "90";
-                        text: root.segment-secs-text;
-                        edited(v) => { root.config-changed("segment-secs", v); }
-                    }
-                    Text {
-                        text: @tr("dtk");
-                        color: Theme.text-muted;
-                        font-family: Theme.font-sans;
-                        font-size: Theme.font-caption;
-                        vertical-alignment: center;
-                    }
-                }
-            }
-            ConfigRow {
-                label: @tr("Format");
-                ComboBox {
-                    horizontal-stretch: 1;
-                    height: Theme.control-height;
-                    model: ["SRT", "VTT", "ASS", "TXT"];
-                    current-value: root.format-label;
-                    selected(v) => { root.config-changed("format", v); }
-                }
-            }
-            if root.audio-track-options.length > 1: ConfigRow {
-                label: @tr("Audio");
-                ComboBox {
-                    horizontal-stretch: 1;
-                    height: Theme.control-height;
-                    model: root.audio-track-options;
-                    current-value: root.audio-track-label;
-                    selected(v) => { root.config-changed("audio-track", v); }
-                }
-            }
-        }
+        // Area pengaturan yang dapat digulir agar tombol aksi bawah selalu terlihat di jendela 600px.
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: self.width;
 
-        // Banner status akselerasi / fallback CPU.
-        Rectangle {
-            border-radius: Theme.radius-panel;
-            border-width: Theme.border-width;
-            border-color: Theme.line;
-            background: Theme.bg;
-            height: max(56px, accel-col.preferred-height + Theme.space-sm * 2);
-            accel-col := HorizontalLayout {
-                x: Theme.space-s;
-                y: Theme.space-s;
-                width: parent.width - Theme.space-s * 2;
-                height: parent.height - Theme.space-s * 2;
-                spacing: Theme.space-s;
+            VerticalLayout {
+                width: 100%;
                 alignment: start;
-                IconDisplay {
-                    icon: IconSet.Cpu;
-                    size: Theme.icon-s;
-                    stroke: root.warning-text != "" ? Theme.status-warn : Theme.status-ok;
-                    y: (parent.height - self.height) / 2;
-                }
+                spacing: Theme.space-s;
+                padding-right: Theme.space-xs;
+
+                // Pengaturan Backend + info perangkat keras aktif.
                 VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    spacing: 2px;
+                    spacing: Theme.space-xs;
                     Text {
-                        text: root.warning-text != "" ? @tr("Mode CPU aktif") : @tr("Perangkat keras aktif");
+                        text: @tr("Pengaturan Backend");
                         color: Theme.text;
                         font-family: Theme.font-sans;
-                        font-size: Theme.font-caption;
+                        font-size: Theme.font-body;
                         font-weight: Theme.weight-semibold;
                     }
+                    ConfigRow {
+                        label: @tr("Backend");
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            height: Theme.control-height;
+                            enabled: !root.running;
+                            model: ["Otomatis", "GPU saja", "CPU"];
+                            current-value: root.backend-label;
+                            selected(v) => { root.config-changed("backend", v); }
+                        }
+                    }
+                    Rectangle {
+                        border-radius: Theme.radius-panel;
+                        border-width: Theme.border-width;
+                        border-color: Theme.line;
+                        background: Theme.bg;
+                        height: max(48px, accel-col.preferred-height + Theme.space-s * 2);
+                        accel-col := HorizontalLayout {
+                            x: Theme.space-s;
+                            y: Theme.space-s;
+                            width: parent.width - Theme.space-s * 2;
+                            height: parent.height - Theme.space-s * 2;
+                            spacing: Theme.space-s;
+                            alignment: start;
+                            IconDisplay {
+                                icon: IconSet.Cpu;
+                                size: Theme.icon-s;
+                                stroke: root.warning-text != "" ? Theme.status-warn : Theme.status-ok;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: root.warning-text != "" ? @tr("Mode CPU aktif") : @tr("Perangkat keras aktif");
+                                    color: Theme.text;
+                                    font-family: Theme.font-sans;
+                                    font-size: Theme.font-caption;
+                                    font-weight: Theme.weight-semibold;
+                                }
+                                Text {
+                                    text: root.hardware-summary != ""
+                                        ? root.hardware-summary
+                                        : (root.warning-text != ""
+                                            ? root.warning-text
+                                            : @tr("Transkripsi berjalan lokal tanpa internet."));
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-sans;
+                                    font-size: Theme.font-caption;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle { height: Theme.border-width; background: Theme.line; }
+
+                // Pengaturan Transkripsi (aktif saat video/audio dipilih).
+                VerticalLayout {
+                    spacing: Theme.space-xs;
+                    opacity: root.has-media ? 1.0 : 0.48;
+                    HorizontalLayout {
+                        spacing: Theme.space-xs;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: @tr("Pengaturan Transkripsi");
+                            color: Theme.text;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-body;
+                            font-weight: Theme.weight-semibold;
+                        }
+                        if !root.has-media: Text {
+                            text: @tr("Pilih media dulu");
+                            color: Theme.text-muted;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-caption;
+                            vertical-alignment: center;
+                        }
+                    }
+                    ConfigRow {
+                        label: @tr("Model");
+                        ModelSelector {
+                            horizontal-stretch: 1;
+                            options: root.model-options;
+                            selected-id: root.model-label;
+                            selected-title: root.model-title;
+                            selected-description: root.model-desc;
+                            selected-installed: root.model-installed;
+                            enabled: root.stt-active;
+                            selected(v) => { root.config-changed("model", v); }
+                        }
+                    }
+                    ConfigRow {
+                        label: @tr("Bahasa");
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            height: Theme.control-height;
+                            enabled: root.stt-active;
+                            model: root.stt-language-options;
+                            current-value: root.language-label;
+                            selected(v) => { root.config-changed("language", v); }
+                        }
+                    }
+                    ConfigRow {
+                        label: @tr("Kecepatan");
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            height: Theme.control-height;
+                            enabled: root.stt-active;
+                            model: ["Cepat (VAD)", "Akurat"];
+                            current-value: root.speed-label;
+                            selected(v) => { root.config-changed("speed", v); }
+                        }
+                    }
+                    ConfigRow {
+                        label: @tr("Segmen");
+                        HorizontalLayout {
+                            horizontal-stretch: 1;
+                            spacing: Theme.space-xs;
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                height: Theme.control-height;
+                                enabled: root.stt-active;
+                                input-type: InputType.number;
+                                placeholder-text: "90";
+                                text: root.segment-secs-text;
+                                edited(v) => { root.config-changed("segment-secs", v); }
+                            }
+                            Text {
+                                text: @tr("dtk");
+                                color: Theme.text-muted;
+                                font-family: Theme.font-sans;
+                                font-size: Theme.font-caption;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    ConfigRow {
+                        label: @tr("Format");
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            height: Theme.control-height;
+                            enabled: root.stt-active;
+                            model: ["SRT", "VTT", "ASS", "TXT"];
+                            current-value: root.format-label;
+                            selected(v) => { root.config-changed("format", v); }
+                        }
+                    }
+                    if root.audio-track-options.length > 1: ConfigRow {
+                        label: @tr("Audio");
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            height: Theme.control-height;
+                            enabled: root.stt-active;
+                            model: root.audio-track-options;
+                            current-value: root.audio-track-label;
+                            selected(v) => { root.config-changed("audio-track", v); }
+                        }
+                    }
+                    CheckBox {
+                        text: @tr("Translasi hasil transkripsi");
+                        checked: root.translate-enabled;
+                        enabled: root.stt-active;
+                        toggled => {
+                            root.config-changed("translate-enabled", self.checked ? "true" : "false");
+                        }
+                    }
+                }
+
+                Rectangle { height: Theme.border-width; background: Theme.line; }
+
+                // Pengaturan Translasi (aktif jika centang Translasi atau saat menerjemahkan SRT yang dibuka).
+                VerticalLayout {
+                    spacing: Theme.space-xs;
+                    opacity: root.tr-section-enabled ? 1.0 : 0.48;
                     Text {
-                        text: root.hardware-summary != ""
-                            ? root.hardware-summary
-                            : (root.warning-text != ""
-                                ? root.warning-text
-                                : @tr("Transkripsi berjalan lokal tanpa internet."));
-                        color: Theme.text-muted;
+                        text: @tr("Pengaturan Translasi");
+                        color: Theme.text;
                         font-family: Theme.font-sans;
-                        font-size: Theme.font-caption;
-                        wrap: word-wrap;
+                        font-size: Theme.font-body;
+                        font-weight: Theme.weight-semibold;
+                    }
+                    ConfigRow {
+                        label: @tr("Model");
+                        ModelSelector {
+                            horizontal-stretch: 1;
+                            options: root.translator-options;
+                            selected-id: root.translator-model-label;
+                            selected-title: root.translator-model-title;
+                            selected-description: root.translator-model-desc;
+                            selected-installed: root.translator-model-installed;
+                            enabled: root.tr-active;
+                            selected(v) => { root.config-changed("translator-model", v); }
+                        }
+                    }
+                    ConfigRow {
+                        label: @tr("Bahasa Sumber");
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            height: Theme.control-height;
+                            enabled: root.tr-active;
+                            model: root.translate-source-options;
+                            current-value: root.translate-source-label;
+                            selected(v) => { root.config-changed("translate-source", v); }
+                        }
+                    }
+                    ConfigRow {
+                        label: @tr("Bahasa Translasi");
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            height: Theme.control-height;
+                            enabled: root.tr-active;
+                            model: root.translate-target-options;
+                            current-value: root.translate-target-label;
+                            selected(v) => { root.config-changed("translate-target", v); }
+                        }
+                    }
+                    ConfigRow {
+                        label: @tr("Gaya");
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            height: Theme.control-height;
+                            enabled: root.tr-active;
+                            model: ["Kasual (aku/kamu)", "Santai (gue/lo)", "Formal (saya/Anda)", "Apa adanya (tanpa filter)"];
+                            current-value: root.style-label;
+                            selected(v) => { root.config-changed("style", v); }
+                        }
                     }
                 }
             }
         }
 
-        // Panel progres transkripsi saat berjalan.
+        // Panel progres saat berjalan (selalu terlihat di bawah).
         if root.running: Rectangle {
             height: prog-col.preferred-height;
             prog-col := VerticalLayout {
@@ -303,7 +417,7 @@ export component SubtitleSidebar inherits Rectangle {
                     height: 18px;
                     Text {
                         horizontal-stretch: 1;
-                        text: @tr("Proses Transkripsi");
+                        text: @tr("Proses Subtitle");
                         color: Theme.text;
                         font-family: Theme.font-sans;
                         font-size: Theme.font-caption;
@@ -332,7 +446,7 @@ export component SubtitleSidebar inherits Rectangle {
                     }
                 }
                 Text {
-                    text: root.stage-text != "" ? root.stage-text : @tr("Mengolah audio...");
+                    text: root.stage-text != "" ? root.stage-text : @tr("Mengolah...");
                     color: Theme.text-muted;
                     font-family: Theme.font-sans;
                     font-size: Theme.font-caption;
@@ -341,20 +455,20 @@ export component SubtitleSidebar inherits Rectangle {
             }
         }
 
-        // Aksi transkripsi & terjemahan: tombol primer tunggal sesuai konteks media/subtitle aktif.
-        if !root.running: ActionButton {
-            label: @tr("Buat Subtitle");
-            icon: IconSet.Captions;
-            has-icon: true;
-            primary: !root.has-cues;
-            clicked => { root.action("generate"); }
-        }
-        if !root.running && root.has-cues: ActionButton {
-            label: @tr("Terjemahkan ke ID");
+        // Tombol aksi primer kontekstual (selalu terlihat di bawah).
+        if !root.running && !root.has-media && root.has-cues: ActionButton {
+            label: @tr("Terjemahkan Subtitle");
             icon: IconSet.Languages;
             has-icon: true;
             primary: true;
             clicked => { root.action("translate-existing"); }
+        }
+        if !root.running && (root.has-media || !root.has-cues): ActionButton {
+            label: @tr("Buat Subtitle");
+            icon: IconSet.Captions;
+            has-icon: true;
+            primary: true;
+            clicked => { root.action("generate"); }
         }
         if root.running: ActionButton {
             label: @tr("Hentikan");
@@ -362,7 +476,5 @@ export component SubtitleSidebar inherits Rectangle {
             has-icon: true;
             clicked => { root.action("cancel"); }
         }
-
-        Rectangle { vertical-stretch: 1; }
     }
 }

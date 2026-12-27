@@ -75,6 +75,26 @@ const MODELS: &[WhisperModelSpec] = &[
         download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
         quantized: true,
     },
+    WhisperModelSpec {
+        id: "large-v3-q5_0",
+        display_name: "Large v3 Q5 (Akurasi penuh multi-bahasa)",
+        file_name: "ggml-large-v3-q5_0.bin",
+        approx_size_mb: 1_031,
+        min_ram_mb: 8_192,
+        sha256_hint: "d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1",
+        download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin",
+        quantized: true,
+    },
+    WhisperModelSpec {
+        id: "kotoba-whisper-v2.0-q5_0",
+        display_name: "Kotoba Whisper v2.0 Q5 (Khusus Bahasa Jepang)",
+        file_name: "ggml-kotoba-whisper-v2.0-q5_0.bin",
+        approx_size_mb: 513,
+        min_ram_mb: 6_144,
+        sha256_hint: "4a3b92192b5d3578ff854a5876213e2e27af0c2d357492c2d14271e82c303658",
+        download_url: "https://huggingface.co/kotoba-tech/kotoba-whisper-v2.0-ggml/resolve/main/ggml-kotoba-whisper-v2.0-q5_0.bin",
+        quantized: true,
+    },
 ];
 
 pub const TRANSLATOR_MODEL_ID: &str = "gemma-3-4b-abliterated";
@@ -111,6 +131,37 @@ const TRANSLATOR_MODELS: &[WhisperModelSpec] = &[
         quantized: true,
     },
 ];
+
+impl WhisperModelSpec {
+    /// Mengembalikan judul ringkas dan deskripsi peran 1 baris untuk dropdown Model 2 baris.
+    #[must_use]
+    pub fn ui_option_meta(&self) -> (&'static str, &'static str) {
+        match self.id {
+            "tiny" => ("Tiny", "Sangat cepat, akurasi dasar"),
+            "base" => ("Base", "Cepat, dialog ringan"),
+            "small" => ("Small", "Akurasi baik, standar"),
+            "small-q5_1" => ("Small Q5", "Hemat RAM dan disk"),
+            "medium-q5_0" => ("Medium Q5", "Akurasi tinggi, hemat VRAM"),
+            "large-v3-turbo-q5_0" => ("Large v3 Turbo Q5", "Cepat di GPU, multi-bahasa"),
+            "large-v3-q5_0" => ("Large v3 Q5", "Akurasi penuh, multi-bahasa"),
+            "kotoba-whisper-v2.0-q5_0" => ("Kotoba v2.0 Q5", "Khusus Bahasa Jepang"),
+            "gemma-3-4b-abliterated" => ("Gemma 3 4B Q4", "Translasi cepat EN dan umum"),
+            "qwen2.5-7b-abliterated" => ("Qwen 2.5 7B Q4", "Akurasi tinggi EN/JA/KO"),
+            "qwen2.5-3b-abliterated" => ("Qwen 2.5 3B Q4", "Translasi ringan, dasar"),
+            _ => (self.display_name, ""),
+        }
+    }
+
+    #[must_use]
+    pub fn is_translator(&self) -> bool {
+        TRANSLATOR_MODELS.iter().any(|m| m.id == self.id)
+    }
+}
+
+pub use super::languages::{
+    language_label_to_code, stt_language_options, translator_source_language_options,
+    translator_target_language_options,
+};
 
 #[must_use]
 pub const fn catalog() -> &'static [WhisperModelSpec] {
@@ -152,6 +203,48 @@ pub fn recommend_model(available_ram_mb: u32, has_gpu: bool) -> &'static Whisper
     find_model(target_id).unwrap_or(&MODELS[0])
 }
 
+/// Memilih ID model transkripsi awal terbaik yang sudah terpasang (mendahulukan model multi-bahasa
+/// sebelum model khusus satu bahasa seperti `kotoba-whisper-v2.0-q5_0`).
+#[must_use]
+pub fn default_installed_stt_model_id<F>(mut is_installed: F) -> &'static str
+where
+    F: FnMut(&str) -> bool,
+{
+    const PRIORITY: &[&str] = &[
+        "small",
+        "large-v3-q5_0",
+        "large-v3-turbo-q5_0",
+        "medium-q5_0",
+        "small-q5_1",
+        "base",
+        "tiny",
+        "kotoba-whisper-v2.0-q5_0",
+    ];
+    PRIORITY
+        .iter()
+        .copied()
+        .find(|id| find_model(id).is_some_and(|m| is_installed(m.file_name)))
+        .unwrap_or("small")
+}
+
+/// Memilih ID model translasi awal terbaik yang sudah terpasang (7B -> Gemma 4B -> 3B).
+#[must_use]
+pub fn default_installed_translator_model_id<F>(mut is_installed: F) -> &'static str
+where
+    F: FnMut(&str) -> bool,
+{
+    const PRIORITY: &[&str] = &[
+        "qwen2.5-7b-abliterated",
+        "gemma-3-4b-abliterated",
+        "qwen2.5-3b-abliterated",
+    ];
+    PRIORITY
+        .iter()
+        .copied()
+        .find(|id| find_model(id).is_some_and(|m| is_installed(m.file_name)))
+        .unwrap_or(TRANSLATOR_MODEL_ID)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,8 +258,49 @@ mod tests {
         assert_eq!(recommend_model(12_288, true).id, "large-v3-turbo-q5_0");
         assert!(find_model("small-q5_1").unwrap().quantized);
         assert_eq!(
+            find_model("kotoba-whisper-v2.0-q5_0")
+                .unwrap()
+                .ui_option_meta(),
+            ("Kotoba v2.0 Q5", "Khusus Bahasa Jepang")
+        );
+        assert_eq!(
+            stt_language_options("kotoba-whisper-v2.0-q5_0"),
+            &["Otomatis", "Jepang"]
+        );
+        assert!(stt_language_options("small").contains(&"Inggris"));
+        assert_eq!(
+            translator_target_language_options("qwen2.5-7b-abliterated")[0],
+            "Indonesia"
+        );
+        assert_eq!(language_label_to_code("Jepang"), Some("ja"));
+        assert_eq!(language_label_to_code("Otomatis"), None);
+        assert!(
+            find_model("gemma-3-4b-abliterated")
+                .unwrap()
+                .is_translator()
+        );
+        assert!(!find_model("small").unwrap().is_translator());
+        assert!(find_model("large-v3-q5_0").is_some());
+        assert_eq!(
             find_model(TRANSLATOR_MODEL_ID).unwrap().file_name,
             "mlabonne_gemma-3-4b-it-abliterated-Q4_K_M.gguf"
+        );
+        assert_eq!(
+            default_installed_stt_model_id(|f| {
+                f == "ggml-kotoba-whisper-v2.0-q5_0.bin" || f == "ggml-large-v3-turbo-q5_0.bin"
+            }),
+            "large-v3-turbo-q5_0"
+        );
+        assert_eq!(
+            default_installed_stt_model_id(|f| f == "ggml-kotoba-whisper-v2.0-q5_0.bin"),
+            "kotoba-whisper-v2.0-q5_0"
+        );
+        assert_eq!(
+            default_installed_translator_model_id(|f| {
+                f == "mlabonne_gemma-3-4b-it-abliterated-Q4_K_M.gguf"
+                    || f == "Qwen2.5-7B-Instruct-abliterated-v2.Q4_K_M.gguf"
+            }),
+            "qwen2.5-7b-abliterated"
         );
         assert_eq!(all_models().len(), MODELS.len() + TRANSLATOR_MODELS.len());
     }

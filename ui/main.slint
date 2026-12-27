@@ -12,7 +12,7 @@ import { FilmstripItem, ImageMetaUi, ImageViewerView } from "views/image_viewer.
 import { HistoryItemRow, LibraryData, LibraryView, PlaylistSummaryRow } from "views/library.slint";
 import { EqBandUi, NowPlayingAudioView, QueueRow } from "views/now_playing_audio.slint";
 import { NowPlayingVideoView, VideoViewState } from "views/now_playing_video.slint";
-import { AutoSubtitleData, AutoSubtitleView, CueRow, ModelItemRow, TickMark } from "views/auto_subtitle.slint";
+import { AutoSubtitleData, AutoSubtitleView, CueRow, ModelItemRow, ModelOptionItem, TickMark } from "views/auto_subtitle.slint";
 import { ConverterData, ConverterView, ConvertAdvancedData, ConvertJobRow } from "views/converter.slint";
 import { RadioTvData, RadioTvView, ChannelRow, EpgRow, StreamDialogMode } from "views/radio_tv.slint";
 import { DocumentData, DocumentViewerView, PdfNavRow, PdfPageRow, PdfTabRow } from "views/document_viewer.slint";
@@ -20,7 +20,7 @@ import { MarkdownData, MarkdownViewerView, MdBlockRow, MdOutlineRow } from "view
 import { YoutubeChannelRow, YoutubeData, YoutubeDownloadRow, YoutubeVideoRow, YoutubeView } from "views/youtube.slint";
 import { SettingsData, SettingsView, ShortcutDocRow } from "views/settings.slint";
 
-export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, DocumentData, EngineRow, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, MarkdownData, MdBlockRow, MdOutlineRow, ModelItemRow, PdfNavRow, PdfPageRow, PdfTabRow, PlaylistSummaryRow, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, Theme, ThemeMode, TickMark, VideoViewState, YoutubeChannelRow, YoutubeData, YoutubeDownloadRow, YoutubeVideoRow }
+export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, DocumentData, EngineRow, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, MarkdownData, MdBlockRow, MdOutlineRow, ModelItemRow, ModelOptionItem, PdfNavRow, PdfPageRow, PdfTabRow, PlaylistSummaryRow, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, Theme, ThemeMode, TickMark, VideoViewState, YoutubeChannelRow, YoutubeData, YoutubeDownloadRow, YoutubeVideoRow }
 
 export component MainWindow inherits Window {
     title: @tr("MPlay");
@@ -125,7 +125,11 @@ export component MainWindow inherits Window {
     in-out property <YoutubeData> youtube; in-out property <[YoutubeVideoRow]> yt-videos: [];
     in-out property <[YoutubeChannelRow]> yt-channels: []; in-out property <[YoutubeDownloadRow]> yt-downloads: [];
     in-out property <ConverterData> converter; in-out property <[ConvertJobRow]> convert-jobs: []; in-out property <[string]> convert-presets: [];
-    in-out property <AutoSubtitleData> auto-subtitle; in-out property <[string]> subtitle-model-options: [];
+    in-out property <AutoSubtitleData> auto-subtitle; in-out property <[ModelOptionItem]> subtitle-model-options: [];
+    in-out property <[ModelOptionItem]> subtitle-translator-options: [];
+    in-out property <[string]> subtitle-stt-languages: [];
+    in-out property <[string]> subtitle-translate-sources: [];
+    in-out property <[string]> subtitle-translate-targets: [];
     in-out property <[string]> subtitle-audio-tracks: []; in-out property <[TickMark]> subtitle-ticks: [];
     in-out property <[ModelItemRow]> subtitle-models: []; in-out property <[CueRow]> subtitle-cues: [];
     in-out property <bool> sub-preview-surface-active: false;
@@ -389,6 +393,10 @@ export component MainWindow inherits Window {
                     }
                     if root.active-page == AppPage.auto-subtitle: AutoSubtitleView {
                         data <=> root.auto-subtitle; model-options: root.subtitle-model-options;
+                        translator-options: root.subtitle-translator-options;
+                        stt-language-options: root.subtitle-stt-languages;
+                        translate-source-options: root.subtitle-translate-sources;
+                        translate-target-options: root.subtitle-translate-targets;
                         audio-track-options: root.subtitle-audio-tracks; timeline-ticks: root.subtitle-ticks;
                         models: root.subtitle-models; cues: root.subtitle-cues;
                         preview-x <=> root.sub-video-x; preview-y <=> root.sub-video-y;

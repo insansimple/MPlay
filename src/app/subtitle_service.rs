@@ -20,6 +20,7 @@ use crate::{
             },
             format::serialize,
             planner::{ExecutionPlan, apply_segment_override, plan_execution},
+            translate::detect_cues_language,
         },
     },
     infra::{
@@ -27,7 +28,7 @@ use crate::{
             WAV_16K_MONO_BYTES_PER_SEC, extract_wav_16k_mono, split_wav_16k_mono_chunks_smart,
         },
         hardware_probe::detect_hardware_profile,
-        llama_translate::{TranslateOptions, translate_cues_to_indonesian},
+        llama_translate::{TranslateOptions, translate_cues},
         storage::{StorageWorker, subtitle_repo::NewSubtitleJob},
         whisper::locate_whisper_cli,
         whisper_vad::{SpeechEnvelope, is_pcm_wav_silent},
@@ -37,10 +38,13 @@ use crate::{
 pub struct SubtitlePipelineRequest {
     pub input_path: PathBuf,
     pub output_path: PathBuf,
+    pub transcript_output_path: Option<PathBuf>,
     pub model_id: String,
     pub model_path: PathBuf,
     pub language: Option<String>,
     pub task: SubtitleTask,
+    pub translate_source_lang: Option<String>,
+    pub translate_target_lang: String,
     pub translation_style: TranslationStyle,
     pub translator_model_path: Option<PathBuf>,
     pub format: SubtitleFormat,
@@ -82,8 +86,9 @@ pub fn run_subtitle_pipeline_streaming(
         .execution_plan
         .clone()
         .unwrap_or_else(|| resolve_dynamic_plan(req, temp_wav.path()));
-    let needs_id_translate =
-        req.task == SubtitleTask::TranslateToIndonesian && req.language.as_deref() != Some("id");
+    let needs_translate = req.task != SubtitleTask::Transcribe
+        && req.translator_model_path.is_some()
+        && req.language.as_deref() != Some(req.translate_target_lang.as_str());
     let mut raw_cues = transcribe_wav_with_envelope(
         req,
         engine,
@@ -92,7 +97,7 @@ pub fn run_subtitle_pipeline_streaming(
         None,
         envelope.as_ref(),
         &mut |p, stage| {
-            let scaled = if needs_id_translate {
+            let scaled = if needs_translate {
                 0.18 + ((p - 0.18).max(0.0) / 0.74) * 0.52
             } else {
                 p
@@ -102,42 +107,74 @@ pub fn run_subtitle_pipeline_streaming(
         &mut on_partial_cues,
     )?;
 
-    if needs_id_translate && !raw_cues.is_empty() {
-        let gguf = req.translator_model_path.as_deref().ok_or_else(|| {
-            "Model terjemahan GGUF belum dipilih untuk mode Terjemahkan ke ID".to_string()
-        })?;
-        on_progress(0.72, "Memuat model terjemahan Bahasa Indonesia...");
-        raw_cues = translate_cues_to_indonesian(
+    if needs_translate && !raw_cues.is_empty() {
+        raw_cues = run_pipeline_translation(
+            req,
             raw_cues,
-            &TranslateOptions {
-                model_path: gguf,
-                style: req.translation_style,
-                source_lang: req.language.as_deref(),
-                threads: plan.threads_per_worker.max(4),
-                prefer_gpu: req.backend != ComputeBackend::Cpu { threads: 0 },
-            },
-            &req.cancel,
-            |done, total, partial| {
-                let frac = (done as f32) / (total.max(1) as f32);
-                on_progress(
-                    0.72 + frac * 0.20,
-                    &format!("Menerjemahkan ke ID ({done}/{total} batch)..."),
-                );
-                let cleaned_partial = clean_cues(partial.to_vec(), DEFAULT_MAX_LINE_CHARS);
-                on_partial_cues(&cleaned_partial);
-            },
+            plan.threads_per_worker.max(4),
+            &mut on_progress,
+            &mut on_partial_cues,
         )?;
     }
 
     on_progress(0.92, "Merapikan & menulis berkas subtitle...");
     let cleaned = clean_cues(raw_cues, DEFAULT_MAX_LINE_CHARS);
     let content = serialize(&cleaned, req.format);
-    write_subtitle_atomic(&req.output_path, content.as_bytes())?;
+    write_subtitle_no_overwrite(&req.output_path, content.as_bytes())?;
     persist_job_if_configured(req, storage);
 
     on_progress(1.0, "Selesai");
     // `temp_wav` otomatis dihapus saat keluar dari scope ini (RAII Drop).
     Ok(cleaned)
+}
+
+fn run_pipeline_translation(
+    req: &SubtitlePipelineRequest,
+    raw_cues: Vec<SubtitleCue>,
+    threads: u16,
+    on_progress: &mut dyn FnMut(f32, &str),
+    on_partial_cues: &mut dyn FnMut(&[SubtitleCue]),
+) -> Result<Vec<SubtitleCue>, String> {
+    let gguf = req
+        .translator_model_path
+        .as_deref()
+        .ok_or_else(|| "Model terjemahan GGUF belum dipilih untuk mode Translasi".to_string())?;
+    let raw_cues = clean_cues(raw_cues, DEFAULT_MAX_LINE_CHARS);
+    if let Some(ref transcript_path) = req.transcript_output_path {
+        let orig_bytes = serialize(&raw_cues, req.format);
+        write_subtitle_no_overwrite(transcript_path, orig_bytes.as_bytes())?;
+    }
+    let detected_lang = req
+        .translate_source_lang
+        .as_deref()
+        .or(req.language.as_deref())
+        .or_else(|| detect_cues_language(&raw_cues));
+    let target_upper = req.translate_target_lang.to_ascii_uppercase();
+    on_progress(
+        0.72,
+        &format!("Memuat model translasi ke {target_upper}..."),
+    );
+    translate_cues(
+        raw_cues,
+        &TranslateOptions {
+            model_path: gguf,
+            style: req.translation_style,
+            source_lang: detected_lang,
+            target_lang: &req.translate_target_lang,
+            threads,
+            prefer_gpu: req.backend != ComputeBackend::Cpu { threads: 0 },
+        },
+        &req.cancel,
+        |done, total, partial| {
+            let frac = (done as f32) / (total.max(1) as f32);
+            on_progress(
+                0.72 + frac * 0.20,
+                &format!("Menerjemahkan ke {target_upper} ({done}/{total} batch)..."),
+            );
+            let cleaned_partial = clean_cues(partial.to_vec(), DEFAULT_MAX_LINE_CHARS);
+            on_partial_cues(&cleaned_partial);
+        },
+    )
 }
 
 fn resolve_dynamic_plan(req: &SubtitlePipelineRequest, wav_path: &Path) -> ExecutionPlan {
@@ -313,7 +350,7 @@ fn build_batch_request(
         chunks: batch_inputs,
         model_path: req.model_path.clone(),
         language: req.language.clone(),
-        task: req.task,
+        task: SubtitleTask::Transcribe,
         decoding_mode: req.decoding_mode,
         vad_model_path: vad_model_path.map(Path::to_path_buf),
         plan: plan.clone(),
@@ -356,7 +393,7 @@ fn build_tx_request(
         wav_16k_path,
         model_path: req.model_path.clone(),
         language: req.language.clone(),
-        task: req.task,
+        task: SubtitleTask::Transcribe,
         backend: if plan.use_gpu {
             ComputeBackend::Gpu
         } else {
@@ -411,6 +448,38 @@ fn persist_job_if_configured(req: &SubtitlePipelineRequest, storage: Option<&Sto
             let _ = db.update_subtitle_job_state(jid, JobStatus::Completed, 1.0, None);
         }
     }));
+}
+
+/// Memastikan path baru tidak menimpa berkas yang sudah ada (`nama.srt` -> `nama (1).srt`, dst.).
+#[must_use]
+pub fn resolve_unique_output_path(candidate: &Path) -> PathBuf {
+    if !candidate.exists() {
+        return candidate.to_path_buf();
+    }
+    let stem = candidate
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("subtitle");
+    let ext = candidate.extension().and_then(|e| e.to_str());
+    for n in 1..10_000 {
+        let name = match ext {
+            Some(e) => format!("{stem} ({n}).{e}"),
+            None => format!("{stem} ({n})"),
+        };
+        let next = candidate.with_file_name(name);
+        if !next.exists() {
+            return next;
+        }
+    }
+    candidate.to_path_buf()
+}
+
+/// Menulis berkas subtitle baru tanpa pernah menimpa berkas yang sudah ada di folder.
+pub fn write_subtitle_no_overwrite(target: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
+    let dest = resolve_unique_output_path(target);
+    write_subtitle_atomic(&dest, bytes)?;
+    Ok(dest)
 }
 
 pub fn write_subtitle_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
