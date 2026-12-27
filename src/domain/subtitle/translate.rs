@@ -228,10 +228,7 @@ pub fn needs_cue_retry(source: &str, candidate: Option<&str>, target_lang: &str)
         return true;
     }
     let src_words = normalized_words(source);
-    if src_words.len() >= 4 && normalized_words(text) == src_words {
-        return true;
-    }
-    false
+    src_words.len() >= 4 && normalized_words(text) == src_words
 }
 
 /// Mendeteksi degenerasi pengulangan kata/frasa oleh LLM yang tidak berasal dari teks sumber.
