@@ -9,25 +9,22 @@ use souvlaki::{MediaControlEvent, SeekDirection};
 use crate::{
     domain::{
         desktop_integration::{BackgroundProgressInputs, aggregate_taskbar_progress},
+        i18n,
         playback::{PlaybackCommand, PlaybackSnapshot, PlaybackState},
         storage::WindowGeometry,
         youtube::YoutubeDownloadStatus,
     },
     infra::{
         win_media_controls::WinMediaControls,
-        win_open_with::{
-            open_windows_default_apps, register_open_with_current_exe, set_context_menu_enabled,
-            unregister_open_with_current_exe,
-        },
         win_power::WinPowerGuard,
         win_single_instance::SingleInstanceHost,
         win_taskbar::{WinTaskbarProgress, restore_and_focus_main_window},
         win_tray::{TrayAction, WinTrayController, send_completion_toast},
     },
-    ui::{MainWindow, StatusTone},
+    ui::MainWindow,
 };
 
-use super::{AppState, launch_handler, playback, settings_view, shell};
+use super::{AppState, launch_handler, playback, shell};
 
 pub struct WinDesktopState {
     pub instance_host: Option<SingleInstanceHost>,
@@ -193,26 +190,38 @@ fn maybe_notify_finished_jobs(
     if notify_allowed && background_win {
         if desk.prev_conv_active && !conv_active {
             send_completion_toast(
-                "Konversi Media Selesai",
-                "Antrean konversi di MPlay telah selesai diproses.",
+                i18n::tr("Konversi Media Selesai", "Media Conversion Complete"),
+                i18n::tr(
+                    "Antrean konversi di MPlay telah selesai diproses.",
+                    "The conversion queue in MPlay has finished.",
+                ),
             );
         }
         if desk.prev_sub_active && !sub_active {
             send_completion_toast(
-                "Subtitle Studio Selesai",
-                "Pembuatan atau penerjemahan subtitle telah selesai.",
+                i18n::tr("Subtitle Studio Selesai", "Subtitle Studio Complete"),
+                i18n::tr(
+                    "Pembuatan atau penerjemahan subtitle telah selesai.",
+                    "Subtitle generation or translation has finished.",
+                ),
             );
         }
         if desk.prev_yt_active && !yt_active {
             send_completion_toast(
-                "Unduhan YouTube Selesai",
-                "Berkas video/audio YouTube selesai diunduh.",
+                i18n::tr("Unduhan YouTube Selesai", "YouTube Download Complete"),
+                i18n::tr(
+                    "Berkas video/audio YouTube selesai diunduh.",
+                    "YouTube video/audio file finished downloading.",
+                ),
             );
         }
         if desk.prev_dl_active && !dl_active {
             send_completion_toast(
-                "Unduhan MPlay Selesai",
-                "Tugas di Download Manager MPlay telah selesai diunduh.",
+                i18n::tr("Unduhan MPlay Selesai", "MPlay Download Complete"),
+                i18n::tr(
+                    "Tugas di Download Manager MPlay telah selesai diunduh.",
+                    "Task in MPlay Download Manager has finished.",
+                ),
             );
         }
     }
@@ -352,137 +361,13 @@ pub fn persist_and_quit(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
     }
 }
 
-/// Menangani aksi Pengaturan khusus integrasi Windows Desktop.
 pub fn handle_desktop_settings_action(
     win: &MainWindow,
     state: &Rc<RefCell<AppState>>,
     act: &str,
     param: &str,
 ) -> bool {
-    let enabled = param == "true";
-    match act {
-        "set-win-single-instance" => {
-            update_desktop_bool(
-                win,
-                state,
-                |d| d.single_instance = enabled,
-                "Single-Instance Explorer",
-            );
-        }
-        "set-win-minimize-tray" => {
-            update_desktop_bool(
-                win,
-                state,
-                |d| d.minimize_to_tray = enabled,
-                "Minimize ke System Tray",
-            );
-        }
-        "set-win-smtc" => {
-            update_desktop_bool(
-                win,
-                state,
-                |d| d.enable_smtc = enabled,
-                "Kontrol Media Windows (SMTC)",
-            );
-        }
-        "set-win-taskbar-progress" => {
-            update_desktop_bool(
-                win,
-                state,
-                |d| d.show_taskbar_progress = enabled,
-                "Progres Taskbar Windows",
-            );
-        }
-        "set-win-keep-awake" => {
-            update_desktop_bool(
-                win,
-                state,
-                |d| d.prevent_display_sleep_on_video = enabled,
-                "Penjaga Layar Tetap Menyala saat Video",
-            );
-        }
-        "set-win-notify-toast" => {
-            update_desktop_bool(
-                win,
-                state,
-                |d| d.notify_on_job_complete = enabled,
-                "Notifikasi Tugas Selesai",
-            );
-        }
-        _ => return handle_explorer_action(win, state, act, enabled),
-    }
-    true
-}
-
-fn handle_explorer_action(
-    win: &MainWindow,
-    state: &Rc<RefCell<AppState>>,
-    act: &str,
-    enabled: bool,
-) -> bool {
-    match act {
-        "set-win-context-menu" => match set_context_menu_enabled(enabled) {
-            Ok(msg) => {
-                {
-                    let mut st = state.borrow_mut();
-                    st.settings.desktop.explorer_context_menu = enabled;
-                    st.persist_settings();
-                }
-                settings_view::sync_settings_to_ui(win, state);
-                settings_view::refresh_diagnostics_async(state);
-                shell::set_status(win, &msg, StatusTone::Ok);
-            }
-            Err(err) => shell::set_status(win, &err, StatusTone::Error),
-        },
-        "register-open-with" => {
-            let ctx = state.borrow().settings.desktop.explorer_context_menu;
-            match register_open_with_current_exe(ctx) {
-                Ok(msg) => {
-                    shell::set_status(win, &msg, StatusTone::Ok);
-                    settings_view::refresh_diagnostics_async(state);
-                }
-                Err(err) => shell::set_status(win, &err, StatusTone::Error),
-            }
-        }
-        "unregister-open-with" => match unregister_open_with_current_exe() {
-            Ok(msg) => {
-                {
-                    let mut st = state.borrow_mut();
-                    st.settings.desktop.explorer_context_menu = false;
-                    st.persist_settings();
-                }
-                settings_view::sync_settings_to_ui(win, state);
-                settings_view::refresh_diagnostics_async(state);
-                shell::set_status(win, &msg, StatusTone::Ok);
-            }
-            Err(err) => shell::set_status(win, &err, StatusTone::Error),
-        },
-        "open-default-apps" => match open_windows_default_apps() {
-            Ok(()) => shell::set_status(
-                win,
-                "Membuka Pengaturan Aplikasi Bawaan Windows",
-                StatusTone::Info,
-            ),
-            Err(err) => shell::set_status(win, &err, StatusTone::Error),
-        },
-        _ => return false,
-    }
-    true
-}
-
-fn update_desktop_bool(
-    win: &MainWindow,
-    state: &Rc<RefCell<AppState>>,
-    mutate: impl FnOnce(&mut crate::domain::desktop_integration::DesktopIntegrationSettings),
-    label: &str,
-) {
-    {
-        let mut st = state.borrow_mut();
-        mutate(&mut st.settings.desktop);
-        st.persist_settings();
-    }
-    settings_view::sync_settings_to_ui(win, state);
-    shell::set_status(win, &format!("{label} diperbarui"), StatusTone::Ok);
+    super::win_desktop_settings::handle_desktop_settings_action(win, state, act, param)
 }
 
 fn is_window_minimized_or_unfocused(win: &MainWindow) -> bool {

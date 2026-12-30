@@ -248,7 +248,11 @@ pub fn add_manual_channel_async(
             .map(|(channels, sources)| LoadedStreamState {
                 channels,
                 sources,
-                notice: Some(("Saluran manual ditambahkan".into(), StatusTone::Ok)),
+                notice: Some((
+                    crate::domain::i18n::tr("Saluran manual ditambahkan", "Manual channel added")
+                        .into(),
+                    StatusTone::Ok,
+                )),
             })
             .map_err(|e| e.to_string());
         if let Ok(mut g) = slot.lock() {
@@ -328,7 +332,10 @@ pub fn start_channel_check(ui: &MainWindow, stream: &Rc<RefCell<StreamUiState>>)
         (list, counts)
     };
     let total = channels.len();
-    let label = format!("Diperiksa 0/{total}");
+    let label = format!(
+        "{} 0/{total}",
+        crate::domain::i18n::tr("Diperiksa", "Checked")
+    );
     let mut d = ui.get_radio_tv();
     d.checking = true;
     d.check_progress = 0.0;
@@ -368,7 +375,10 @@ pub fn cancel_channel_check(ui: &MainWindow, stream: &Rc<RefCell<StreamUiState>>
     stream_list::apply_filter_to_ui(ui, stream);
     shell::set_status(
         ui,
-        &format!("Pemeriksaan dibatalkan ({done}/{total})"),
+        &format!(
+            "{} ({done}/{total})",
+            crate::domain::i18n::tr("Pemeriksaan dibatalkan", "Check cancelled")
+        ),
         StatusTone::Neutral,
     );
 }
@@ -419,38 +429,17 @@ pub fn apply_health_results(
     if !persisted.is_empty() {
         persist_health_results_async(&state.borrow().storage, persisted);
     }
-    let mut d = ui.get_radio_tv();
-    d.checking = still_checking;
-    d.live_count = counts.live;
-    d.failed_count = counts.failed;
-    d.offline_count = counts.offline;
-    if finished_canceled.is_some() {
-        d.check_progress = 0.0;
-        d.check_current_name = "".into();
-        d.count_text = format!("{shown} / {all_total} saluran").into();
-        ui.set_radio_tv(d);
-        shell::set_status(
-            ui,
-            &format!("Selesai diperiksa {done}/{total}"),
-            StatusTone::Ok,
-        );
-    } else if still_checking {
-        let label = format!("Diperiksa {done}/{total}");
-        d.check_progress = if total > 0 {
-            done as f32 / total as f32
-        } else {
-            0.0
-        };
-        d.check_status_text = format!("{done} / {total}").into();
-        if let Some(name) = latest_name {
-            d.check_current_name = name.into();
-        }
-        d.count_text = label.clone().into();
-        ui.set_radio_tv(d);
-        shell::set_status(ui, &label, StatusTone::Info);
-    } else {
-        ui.set_radio_tv(d);
-    }
+    stream_prune::sync_health_progress_ui(
+        ui,
+        done,
+        total,
+        shown,
+        all_total,
+        still_checking,
+        finished_canceled.is_some(),
+        latest_name,
+        counts,
+    );
 }
 
 pub fn persist_favorite_async(storage: &Rc<StorageWorker>, id: i64, fav: bool) {

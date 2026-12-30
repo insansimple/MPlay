@@ -408,10 +408,29 @@ fn format_dur_opt(duration_ms: i64) -> String {
     }
 }
 
-fn repeat_label(mode: RepeatMode) -> &'static str {
+pub(super) fn repeat_label(mode: RepeatMode) -> &'static str {
+    let en = crate::domain::i18n::active_language().is_en();
     match mode {
-        RepeatMode::Off => "Ulang: Mati",
-        RepeatMode::Playlist => "Ulang: Daftar",
-        RepeatMode::Single => "Ulang: Satu",
+        RepeatMode::Off => {
+            if en {
+                "Repeat: Off"
+            } else {
+                "Ulang: Mati"
+            }
+        }
+        RepeatMode::Playlist => {
+            if en {
+                "Repeat: All"
+            } else {
+                "Ulang: Daftar"
+            }
+        }
+        RepeatMode::Single => {
+            if en {
+                "Repeat: One"
+            } else {
+                "Ulang: Satu"
+            }
+        }
     }
 }

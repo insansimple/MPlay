@@ -173,7 +173,7 @@ export component DownloaderView inherits Rectangle {
 
             // Sidebar kategori & kontrol kecepatan (alignment: start sesuai design.md).
             Rectangle {
-                width: Theme.sidebar-expanded-width;
+                width: Theme.downloader-sidebar-width;
                 background: Theme.chrome;
 
                 VerticalLayout {
@@ -213,8 +213,8 @@ export component DownloaderView inherits Rectangle {
                     HorizontalLayout {
                         spacing: Theme.space-xs;
                         ActionButton { label: @tr("Penuh"); primary: root.data.speed-limit-kbps == 0; clicked => { root.action("set-speed-limit", 0, "0"); } }
-                        ActionButton { label: "2 MB/d"; primary: root.data.speed-limit-kbps == 2048; clicked => { root.action("set-speed-limit", 0, "2048"); } }
-                        ActionButton { label: "5 MB/d"; primary: root.data.speed-limit-kbps == 5120; clicked => { root.action("set-speed-limit", 0, "5120"); } }
+                        ActionButton { label: @tr("2 MB/d"); primary: root.data.speed-limit-kbps == 2048; clicked => { root.action("set-speed-limit", 0, "2048"); } }
+                        ActionButton { label: @tr("5 MB/d"); primary: root.data.speed-limit-kbps == 5120; clicked => { root.action("set-speed-limit", 0, "5120"); } }
                     }
 
                     Text {

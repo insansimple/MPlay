@@ -11,9 +11,12 @@ use std::{
 use slint::{ComponentHandle, Timer};
 
 use crate::{
-    domain::playback::{
-        HwDecMode, PlaybackCommand, PlaybackEngine, SubtitleStyle, VideoAdjustments,
-        next_rotation_deg,
+    domain::{
+        i18n,
+        playback::{
+            HwDecMode, PlaybackCommand, PlaybackEngine, SubtitleStyle, VideoAdjustments,
+            next_rotation_deg,
+        },
     },
     ui::{MainWindow, StatusTone},
 };
@@ -44,9 +47,9 @@ impl AbLoopState {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::Off => "A-B: Mati",
+            Self::Off => i18n::tr("A-B: Mati", "A-B: Off"),
             Self::PointA(_) => "A-B: Set B",
-            Self::Active { .. } => "A-B: Aktif",
+            Self::Active { .. } => i18n::tr("A-B: Aktif", "A-B: On"),
         }
     }
 }
@@ -90,12 +93,22 @@ impl Default for VideoUiState {
 }
 
 pub fn apply_settings_to_ui(ui: &MainWindow, v: &VideoUiState) {
-    ui.set_hwdec_label(short_hwdec_label(v.hwdec).into());
-    ui.set_aspect_label(ASPECT_OPTIONS[v.aspect_idx].0.into());
+    ui.set_hwdec_label(v.hwdec.label_localized().into());
+    let aspect = if v.aspect_idx == 0 {
+        i18n::tr("Otomatis", "Auto")
+    } else {
+        ASPECT_OPTIONS[v.aspect_idx].0
+    };
+    ui.set_aspect_label(aspect.into());
     ui.set_rotation_deg(v.rotation_deg);
     ui.set_loop_file(v.loop_file);
     ui.set_ab_label(v.ab_loop.label().into());
-    ui.set_sub_color_label(SUB_COLORS[v.sub_color_idx].0.into());
+    let sub_color = match v.sub_color_idx {
+        0 => i18n::tr("Putih", "White"),
+        1 => i18n::tr("Kuning", "Yellow"),
+        _ => i18n::tr("Hijau", "Green"),
+    };
+    ui.set_sub_color_label(sub_color.into());
     ui.set_sub_delay_ms((v.sub_style.delay_secs * 1000.0).round() as i32);
     ui.set_sub_font_size(i32::try_from(v.sub_style.font_size).unwrap_or(48));
     ui.set_sub_pos_percent(i32::from(v.sub_style.pos_percent));
@@ -219,7 +232,8 @@ pub fn add_subtitle_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: P
             ui,
             state,
             format!(
-                "Subtitle dimuat: {}",
+                "{}: {}",
+                i18n::tr("Subtitle dimuat", "Subtitle loaded"),
                 path.file_name().and_then(|n| n.to_str()).unwrap_or("")
             ),
             StatusTone::Ok,

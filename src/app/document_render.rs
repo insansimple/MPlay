@@ -95,9 +95,14 @@ pub(super) fn request_visible_pages_render(
         let (single_hit, desired) = collect_desired_pages(&du, scroll_range, view_w, view_h, dpr);
         let targets = build_render_targets(&du, &desired, view_w, view_h, dpr);
         let label = if targets.len() > 1 {
-            format!("Merender 0 / {} halaman...", targets.len())
+            format!(
+                "{} 0 / {} {}...",
+                crate::domain::i18n::tr("Merender", "Rendering"),
+                targets.len(),
+                crate::domain::i18n::tr("halaman", "pages")
+            )
         } else {
-            "Merender halaman...".to_string()
+            crate::domain::i18n::tr("Merender halaman...", "Rendering page...").to_string()
         };
         (worker, du.active_gen, single_hit, targets, label)
     };

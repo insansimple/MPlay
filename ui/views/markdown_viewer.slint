@@ -1,7 +1,8 @@
 // Layar Penampil Dokumen Markdown & Teks (Plan 22): .md, .markdown, .txt read-only, multi-tab bawah, outline, gambar, chart/SVG, & Ctrl+Scroll zoom.
-import { LineEdit, ListView } from "std-widgets.slint";
+import { ListView } from "std-widgets.slint";
 import { IconSet } from "@lucide";
 import { ActionButton } from "../components/action_button.slint";
+import { DocSearchBar } from "../components/doc_search_bar.slint";
 import { IconButton, TooltipPlacement } from "../components/icon_button.slint";
 import { MdBlockItem, MdBlockRow, MdOutlineRow } from "../components/markdown_blocks.slint";
 import { PdfTabBar, PdfTabRow } from "../components/pdf_tab_bar.slint";
@@ -32,6 +33,7 @@ export struct MarkdownData {
     remote-images-loaded: bool,
     search-open: bool,
     search-query: string,
+    search-case-sensitive: bool,
     search-status: string,
     error-detail: string,
     jump-seq: int,
@@ -69,11 +71,10 @@ export component MarkdownViewerView inherits Rectangle {
                     clicked => { root.action("toggle-outline", ""); }
                 }
 
-                ActionButton {
-                    label: @tr("Buka Dokumen");
+                IconButton {
                     icon: IconSet.FolderOpen;
-                    has-icon: true;
-                    primary: root.data.view-state == VideoViewState.empty;
+                    label: @tr("Buka dokumen");
+                    active: root.data.view-state == VideoViewState.empty;
                     clicked => { root.action("open", ""); }
                 }
 
@@ -117,10 +118,10 @@ export component MarkdownViewerView inherits Rectangle {
                         label: @tr("Perbesar teks (Ctrl + Gulir atas)");
                         clicked => { root.action("zoom-in", ""); }
                     }
-                    if !root.data.is-plain-text && !root.data.raw-source: ActionButton {
-                        label: @tr("Lebar baca");
-                        quiet: !root.data.fit-read-width;
-                        secondary: root.data.fit-read-width;
+                    if !root.data.is-plain-text && !root.data.raw-source: IconButton {
+                        icon: IconSet.MoveHorizontal;
+                        label: @tr("Sesuai lebar baca");
+                        active: root.data.fit-read-width;
                         clicked => { root.action("toggle-fit-width", ""); }
                     }
 
@@ -136,6 +137,11 @@ export component MarkdownViewerView inherits Rectangle {
                 if root.data.view-state == VideoViewState.active: HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: Theme.space-xs;
+                    IconButton {
+                        icon: IconSet.Printer;
+                        label: @tr("Cetak dokumen (Ctrl+P)");
+                        clicked => { root.action("print", ""); }
+                    }
                     IconButton {
                         icon: IconSet.Copy;
                         label: @tr("Salin isi dokumen");
@@ -161,56 +167,18 @@ export component MarkdownViewerView inherits Rectangle {
         Rectangle { height: Theme.border-width; background: Theme.line; }
 
         // Bilah pencarian opsional (Ctrl+F).
-        if root.data.view-state == VideoViewState.active && root.data.search-open: Rectangle {
+        if root.data.view-state == VideoViewState.active && root.data.search-open: DocSearchBar {
             z: 18;
-            height: Theme.control-height + Theme.space-s * 2;
-            background: Theme.surface;
-            property <int> focus-seq: root.data.focus-search-seq;
-            changed focus-seq => {
-                search-edit.focus();
-                search-edit.select-all();
-            }
-
-            HorizontalLayout {
-                padding-left: Theme.space-sm;
-                padding-right: Theme.space-sm;
-                padding-top: Theme.space-s;
-                padding-bottom: Theme.space-s;
-                spacing: Theme.space-s;
-
-                search-edit := LineEdit {
-                    width: 260px;
-                    height: Theme.control-height;
-                    placeholder-text: @tr("Cari kata di dokumen...");
-                    text: root.data.search-query;
-                    edited(txt) => { root.action("search", txt); }
-                    accepted(_) => { root.action("next-match", ""); }
-                }
-                Text {
-                    text: root.data.search-status;
-                    color: Theme.text-muted;
-                    font-family: Theme.font-mono;
-                    font-size: Theme.font-caption;
-                    vertical-alignment: center;
-                }
-                IconButton {
-                    icon: IconSet.ChevronUp;
-                    label: @tr("Hasil sebelumnya");
-                    clicked => { root.action("prev-match", ""); }
-                }
-                IconButton {
-                    icon: IconSet.ChevronDown;
-                    label: @tr("Hasil berikutnya");
-                    clicked => { root.action("next-match", ""); }
-                }
-                Rectangle { horizontal-stretch: 1; }
-                IconButton {
-                    icon: IconSet.X;
-                    label: @tr("Tutup pencarian");
-                    tooltip-placement: TooltipPlacement.bottom-end;
-                    clicked => { root.action("close-search", ""); }
-                }
-            }
+            query: root.data.search-query;
+            status-text: root.data.search-status;
+            case-sensitive: root.data.search-case-sensitive;
+            focus-seq: root.data.focus-search-seq;
+            placeholder: @tr("Cari kata di dokumen...");
+            query-edited(txt) => { root.action("search", txt); }
+            prev-clicked => { root.action("prev-match", ""); }
+            next-clicked => { root.action("next-match", ""); }
+            toggle-case-clicked => { root.action("toggle-case", ""); }
+            close-clicked => { root.action("close-search", ""); }
         }
         if root.data.view-state == VideoViewState.active && root.data.search-open: Rectangle {
             height: Theme.border-width;
@@ -323,6 +291,7 @@ export component MarkdownViewerView inherits Rectangle {
                     property <int> jump-seq: root.data.jump-seq;
                     changed jump-seq => {
                         if root.data.jump-row >= 0 && root.data.jump-row < root.block-items.length {
+                            self.ensure-row-visible(min(root.block-items.length - 1, root.data.jump-row + 2), ScrollBehavior.instant);
                             self.ensure-row-visible(root.data.jump-row, ScrollBehavior.instant);
                         }
                     }

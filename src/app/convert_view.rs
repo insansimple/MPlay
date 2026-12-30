@@ -103,14 +103,15 @@ pub fn wire_convert_view(
             .map(|p| p.name.as_str())
             .unwrap_or("MP4 (H.264 + AAC)")
             .into();
-        d.conflict_label = "Tambah akhiran".into();
-        d.advanced.conflict_label = "Tambah akhiran".into();
+        let conflict = crate::domain::i18n::tr("Tambah akhiran", "Add suffix");
+        d.conflict_label = conflict.into();
+        d.advanced.conflict_label = conflict.into();
         d.advanced.mode_label = "Transcode".into();
         d.advanced.encoder_label = "Software (CPU)".into();
-        d.advanced.scale_label = "Asli".into();
-        d.advanced.subtitle_label = "Tidak ada".into();
+        d.advanced.scale_label = crate::domain::i18n::tr("Asli", "Original").into();
+        d.advanced.subtitle_label = crate::domain::i18n::tr("Tidak ada", "None").into();
         d.view_state = VideoViewState::Empty;
-        d.count_text = "0 pekerjaan".into();
+        d.count_text = format!("0 {}", crate::domain::i18n::tr("pekerjaan", "jobs")).into();
         ui.set_converter(d);
     }
 
@@ -139,7 +140,11 @@ pub fn set_output_dir(ui: &MainWindow, state: &Rc<RefCell<AppState>>, dir: PathB
     ui.set_converter(d);
     shell::set_status(
         ui,
-        &format!("Folder hasil: {}", dir.display()),
+        &format!(
+            "{}: {}",
+            crate::domain::i18n::tr("Folder hasil", "Output folder"),
+            dir.display()
+        ),
         StatusTone::Info,
     );
 }
@@ -215,8 +220,8 @@ fn wire_toolbar_callbacks(
     let weak = ui.as_weak();
     ui.on_convert_conflict_selected(move |label| {
         cref.borrow_mut().conflict = match label.as_str() {
-            "Lewati" => ConflictPolicy::Skip,
-            "Timpa" => ConflictPolicy::Overwrite,
+            "Lewati" | "Skip" => ConflictPolicy::Skip,
+            "Timpa" | "Overwrite" => ConflictPolicy::Overwrite,
             _ => ConflictPolicy::AutoSuffix,
         };
         if let Some(win) = weak.upgrade() {
@@ -414,8 +419,8 @@ fn wire_advanced_callbacks(ui: &MainWindow, conv: &Rc<RefCell<ConvertUiState>>) 
         match key.as_str() {
             "conflict" => {
                 c.conflict = match val.as_str() {
-                    "Lewati" => ConflictPolicy::Skip,
-                    "Timpa" => ConflictPolicy::Overwrite,
+                    "Lewati" | "Skip" => ConflictPolicy::Skip,
+                    "Timpa" | "Overwrite" => ConflictPolicy::Overwrite,
                     _ => ConflictPolicy::AutoSuffix,
                 };
             }
@@ -438,7 +443,7 @@ fn wire_advanced_callbacks(ui: &MainWindow, conv: &Rc<RefCell<ConvertUiState>>) 
                 };
             }
             "subtitle" => {
-                c.subtitle_mode = if val == "Salin" {
+                c.subtitle_mode = if matches!(val.as_str(), "Salin" | "Copy") {
                     SubtitleHandling::Copy
                 } else {
                     SubtitleHandling::None

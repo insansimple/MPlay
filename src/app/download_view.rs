@@ -169,7 +169,14 @@ fn drain_folder_picker(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
             let mut d = win.get_downloader();
             d.default_dir = dir_str.into();
             win.set_downloader(d);
-            shell::set_status(win, "Folder simpan unduhan diperbarui", StatusTone::Ok);
+            shell::set_status(
+                win,
+                crate::domain::i18n::tr(
+                    "Folder simpan unduhan diperbarui",
+                    "Download save folder updated",
+                ),
+                StatusTone::Ok,
+            );
         }
     }
 }
@@ -348,7 +355,12 @@ pub(super) fn sync_tasks_to_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) 
     } else {
         VideoViewState::Active
     };
-    d.count_text = format!("{total_cnt} tugas | {active_cnt} aktif").into();
+    d.count_text = format!(
+        "{total_cnt} {} | {active_cnt} {}",
+        crate::domain::i18n::tr("tugas", "tasks"),
+        crate::domain::i18n::tr("aktif", "active")
+    )
+    .into();
     win.set_downloader(d);
 }
 
@@ -411,7 +423,11 @@ fn to_task_row(t: &DownloadTask, live_ratio: Option<f32>) -> DownloadTaskRow {
         .unwrap_or("")
         .to_string();
     let conn_txt = if t.active_connections > 0 {
-        format!("{} koneksi", t.active_connections)
+        format!(
+            "{} {}",
+            t.active_connections,
+            crate::domain::i18n::tr("koneksi", "conns")
+        )
     } else {
         String::new()
     };
@@ -420,9 +436,9 @@ fn to_task_row(t: &DownloadTask, live_ratio: Option<f32>) -> DownloadTaskRow {
         id: i32::try_from(t.id).unwrap_or(0),
         title: t.title.clone().into(),
         filename: t.filename.clone().into(),
-        category_label: t.category.label_id().into(),
+        category_label: t.category.label_localized().into(),
         source_host: host.into(),
-        status_label: t.status.label_id().into(),
+        status_label: t.status.label_localized().into(),
         status_tone: tone,
         progress: prog,
         percent_text: format!("{}%", (prog * 100.0).round() as i32).into(),

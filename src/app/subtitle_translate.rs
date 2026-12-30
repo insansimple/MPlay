@@ -52,11 +52,11 @@ pub(super) fn parse_generation_config(d: &crate::ui::AutoSubtitleData) -> Parsed
     };
     let style = TranslationStyle::from_label(d.style_label.as_str());
     let backend = match d.backend_label.as_str() {
-        "GPU saja" => ComputeBackend::Gpu,
+        "GPU saja" | "GPU only" => ComputeBackend::Gpu,
         "CPU" => ComputeBackend::Cpu { threads: 0 },
         _ => ComputeBackend::Auto,
     };
-    let decoding_mode = if d.speed_label.as_str() == "Akurat" {
+    let decoding_mode = if matches!(d.speed_label.as_str(), "Akurat" | "Accurate") {
         DecodingMode::Accurate
     } else {
         DecodingMode::Fast
@@ -79,7 +79,14 @@ pub fn start_existing_translation(
 ) {
     let d = win.get_auto_subtitle();
     if d.running {
-        shell::set_status(win, "Proses subtitle masih berjalan", StatusTone::Warn);
+        shell::set_status(
+            win,
+            crate::domain::i18n::tr(
+                "Proses subtitle masih berjalan",
+                "Subtitle process is still running",
+            ),
+            StatusTone::Warn,
+        );
         return;
     }
 
@@ -95,7 +102,10 @@ pub fn start_existing_translation(
     if cues.is_empty() {
         shell::set_status(
             win,
-            "Buka berkas SRT/VTT atau buat subtitle terlebih dahulu",
+            crate::domain::i18n::tr(
+                "Buka berkas SRT/VTT atau buat subtitle terlebih dahulu",
+                "Open an SRT/VTT file or generate subtitles first",
+            ),
             StatusTone::Warn,
         );
         return;
@@ -110,7 +120,24 @@ pub fn start_existing_translation(
     let Some(Some(model_path)) = ensure_translator_ready(win, st, &d, cfg.task, None) else {
         return;
     };
+    launch_translation_job(
+        win, st, sref, d, cues, sub_path, media_path, format, cfg, model_path,
+    );
+}
 
+#[allow(clippy::too_many_arguments)]
+fn launch_translation_job(
+    win: &MainWindow,
+    st: &Rc<RefCell<AppState>>,
+    sref: &Rc<RefCell<SubtitleUiState>>,
+    d: crate::ui::AutoSubtitleData,
+    cues: Vec<SubtitleCue>,
+    sub_path: Option<PathBuf>,
+    media_path: Option<PathBuf>,
+    format: SubtitleFormat,
+    cfg: ParsedGenConfig,
+    model_path: PathBuf,
+) {
     let output_path = resolve_unique_output_path(&build_translated_output_path(
         sub_path.as_deref(),
         media_path.as_deref(),

@@ -133,6 +133,7 @@ pub fn start_ui_sync_timer(ui: &MainWindow, state: &Rc<RefCell<super::AppState>>
             super::input::drain_pending_dialogs(&win, &state_ref);
             super::document_view::drain_document_updates(&win, &state_ref);
             super::markdown_view::drain_markdown_updates(&win, &state_ref);
+            super::print_view::drain_print_updates(&win, &state_ref);
             super::engine_setup_view::drain_engine_updates(&win, &state_ref);
             super::library_view::drain_library_updates(&win, &state_ref);
             super::settings_view::drain_settings_updates(&win, &state_ref);
@@ -254,7 +255,10 @@ fn apply_snapshot_to_ui(
     } else if snap.high_drop_warning {
         shell::set_status(
             win,
-            "Drop frame tinggi — coba mode hwdec Nonaktif (Software)",
+            crate::domain::i18n::tr(
+                "Drop frame tinggi — coba mode hwdec Nonaktif (Software)",
+                "High frame drops — try Disabled (Software) hwdec mode",
+            ),
             StatusTone::Warn,
         );
     } else {
@@ -266,7 +270,7 @@ fn apply_snapshot_to_ui(
                 StatusTone::Neutral
             }
         };
-        shell::set_status(win, snap.state.label_id(), tone);
+        shell::set_status(win, snap.state.label_localized(), tone);
     }
 }
 
@@ -297,7 +301,7 @@ pub fn format_bottom_tech_label(
     if is_audio {
         let trimmed = audio_tech.trim();
         return if trimmed.is_empty() {
-            "Mode Audio".into()
+            crate::domain::i18n::tr("Mode Audio", "Audio Mode").into()
         } else {
             trimmed.to_string()
         };

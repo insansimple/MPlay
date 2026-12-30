@@ -119,12 +119,23 @@ impl DocumentViewState {
 
     pub fn zoom_in(&mut self) {
         self.fit_mode = FitMode::Custom;
-        self.zoom = (self.zoom * 1.25).clamp(MIN_DOC_ZOOM, MAX_DOC_ZOOM);
+        self.zoom = (self.zoom * 1.12).clamp(MIN_DOC_ZOOM, MAX_DOC_ZOOM);
     }
 
     pub fn zoom_out(&mut self) {
         self.fit_mode = FitMode::Custom;
-        self.zoom = (self.zoom / 1.25).clamp(MIN_DOC_ZOOM, MAX_DOC_ZOOM);
+        self.zoom = (self.zoom / 1.12).clamp(MIN_DOC_ZOOM, MAX_DOC_ZOOM);
+    }
+
+    pub fn zoom_from_fit(&mut self, effective_zoom: f64, zoom_in: bool) {
+        if self.fit_mode != FitMode::Custom {
+            self.zoom = effective_zoom.clamp(MIN_DOC_ZOOM, MAX_DOC_ZOOM);
+        }
+        if zoom_in {
+            self.zoom_in();
+        } else {
+            self.zoom_out();
+        }
     }
 
     pub fn set_fit_width(&mut self) {
@@ -213,6 +224,22 @@ pub fn page_display_size(input: &RenderScaleInput) -> (f32, f32) {
         (eff_w * logical_scale) as f32,
         (eff_h * logical_scale) as f32,
     )
+}
+
+#[must_use]
+pub fn effective_custom_zoom(input: &RenderScaleInput) -> f64 {
+    let (eff_w, eff_h) = match input.rotation {
+        Rotation::Deg90 | Rotation::Deg270 => (input.page_pt_h.max(1.0), input.page_pt_w.max(1.0)),
+        Rotation::Deg0 | Rotation::Deg180 => (input.page_pt_w.max(1.0), input.page_pt_h.max(1.0)),
+    };
+    let safe_vw = (input.view_w - 40.0).max(240.0);
+    let safe_vh = (input.view_h - 40.0).max(240.0);
+    let logical_scale = match input.fit_mode {
+        FitMode::FitWidth => safe_vw / eff_w,
+        FitMode::FitPage => (safe_vw / eff_w).min(safe_vh / eff_h),
+        FitMode::Custom => input.zoom.clamp(MIN_DOC_ZOOM, MAX_DOC_ZOOM) * (96.0 / 72.0),
+    };
+    (logical_scale / (96.0 / 72.0)).clamp(MIN_DOC_ZOOM, MAX_DOC_ZOOM)
 }
 
 /// Menentukan halaman aktif (1-indexed) dan rentang halaman terlihat `(first_idx..=last_idx)`

@@ -5,9 +5,12 @@ use std::{cell::RefCell, rc::Rc};
 use slint::VecModel;
 
 use crate::{
-    domain::runtime_setup::{
-        EngineInstallStatus, EnginePackageSpec, all_engine_specs, progress_ratio,
-        spec_for_kind_and_gpu,
+    domain::{
+        i18n,
+        runtime_setup::{
+            EngineInstallStatus, EnginePackageSpec, all_engine_specs, progress_ratio,
+            spec_for_kind_and_gpu,
+        },
     },
     ui::{EngineRow, MainWindow, StatusTone},
 };
@@ -75,7 +78,7 @@ struct StatusUi {
 impl StatusUi {
     fn ready() -> Self {
         Self {
-            text: "Tersedia".into(),
+            text: i18n::tr("Tersedia", "Available").into(),
             tone: StatusTone::Ok,
             busy: false,
             indet: false,
@@ -120,36 +123,60 @@ fn describe_engine_status(
         EngineInstallStatus::NeedsGpuUpgrade(gpu) => {
             *missing += 1;
             StatusUi::missing_or_err(
-                format!("Hanya CPU (unduh Vulkan untuk {gpu})"),
+                format!(
+                    "{} ({} {gpu})",
+                    i18n::tr("Hanya CPU", "CPU only"),
+                    i18n::tr("unduh Vulkan untuk", "download Vulkan for")
+                ),
                 StatusTone::Warn,
                 false,
             )
         }
         EngineInstallStatus::Missing => {
             *missing += 1;
-            StatusUi::missing_or_err("Belum ada".into(), StatusTone::Warn, false)
+            StatusUi::missing_or_err(
+                i18n::tr("Belum ada", "Missing").into(),
+                StatusTone::Warn,
+                false,
+            )
         }
         EngineInstallStatus::Downloading { downloaded, total } => {
             *busy_any = true;
             let r = progress_ratio(*downloaded, *total);
             let txt = if *total > 0 {
-                format!("Mengunduh {}%", (r * 100.0).round() as i32)
+                format!(
+                    "{} {}%",
+                    i18n::tr("Mengunduh", "Downloading"),
+                    (r * 100.0).round() as i32
+                )
             } else {
-                "Menghubungkan...".into()
+                i18n::tr("Menghubungkan...", "Connecting...").into()
             };
             StatusUi::working(txt, *total == 0, r)
         }
         EngineInstallStatus::Verifying => {
             *busy_any = true;
-            StatusUi::working("Verifikasi SHA-256...".into(), true, 0.9)
+            StatusUi::working(
+                i18n::tr("Verifikasi SHA-256...", "Verifying SHA-256...").into(),
+                true,
+                0.9,
+            )
         }
         EngineInstallStatus::Extracting => {
             *busy_any = true;
-            StatusUi::working("Mengekstrak...".into(), true, 0.95)
+            StatusUi::working(
+                i18n::tr("Mengekstrak...", "Extracting...").into(),
+                true,
+                0.95,
+            )
         }
         EngineInstallStatus::Failed(msg) => {
             *missing += 1;
-            StatusUi::missing_or_err(format!("Gagal: {msg}"), StatusTone::Error, true)
+            StatusUi::missing_or_err(
+                format!("{}: {msg}", i18n::tr("Gagal", "Failed")),
+                StatusTone::Error,
+                true,
+            )
         }
     }
 }

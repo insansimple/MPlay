@@ -81,7 +81,7 @@ export component ConvertAdvancedPanel inherits Rectangle {
             }
             ComboBox {
                 height: Theme.control-height;
-                model: ["Tambah akhiran", "Lewati", "Timpa"];
+                model: [@tr("Tambah akhiran"), @tr("Lewati"), @tr("Timpa")];
                 current-value: root.data.conflict-label;
                 selected(v) => { root.changed-field("conflict", v); }
             }
@@ -134,7 +134,7 @@ export component ConvertAdvancedPanel inherits Rectangle {
             }
             ComboBox {
                 height: Theme.control-height;
-                model: ["Asli", "2160p", "1440p", "1080p", "720p", "480p"];
+                model: [@tr("Asli"), "2160p", "1440p", "1080p", "720p", "480p"];
                 current-value: root.data.scale-label;
                 selected(v) => { root.changed-field("scale", v); }
             }
@@ -246,7 +246,7 @@ export component ConvertAdvancedPanel inherits Rectangle {
             }
             ComboBox {
                 height: Theme.control-height;
-                model: ["Tidak ada", "Salin"];
+                model: [@tr("Tidak ada"), @tr("Salin")];
                 current-value: root.data.subtitle-label;
                 selected(v) => { root.changed-field("subtitle", v); }
             }

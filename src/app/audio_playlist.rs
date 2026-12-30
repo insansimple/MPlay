@@ -77,7 +77,11 @@ pub fn save_queue_to_sqlite(
     video_view::notify_status(
         ui,
         state,
-        format!("Playlist disimpan ({count} lagu)"),
+        format!(
+            "{} ({count} {})",
+            crate::domain::i18n::tr("Playlist disimpan", "Playlist saved"),
+            crate::domain::i18n::tr("lagu", "tracks")
+        ),
         StatusTone::Ok,
     );
 }

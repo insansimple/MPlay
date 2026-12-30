@@ -136,7 +136,7 @@ pub fn ensure_dir(path: &Path) -> Result<(), StorageError> {
     })
 }
 
-type StorageJob = Box<dyn FnOnce(&Database) + Send + 'static>;
+pub type StorageJob = Box<dyn FnOnce(&Database) + Send + 'static>;
 
 /// Worker thread tunggal agar seluruh I/O SQLite tidak pernah memblokir thread UI Slint.
 pub struct StorageWorker {
@@ -169,6 +169,11 @@ impl StorageWorker {
         };
         tx.send(job)
             .map_err(|_| StorageError::Database("worker storage sudah berhenti".into()))
+    }
+
+    #[must_use]
+    pub fn sender(&self) -> Option<mpsc::Sender<StorageJob>> {
+        self.tx.clone()
     }
 }
 

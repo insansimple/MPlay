@@ -166,10 +166,24 @@ pub fn apply_download_finished(
             if msg.contains("dibatalkan") || matches!(task.status, YoutubeDownloadStatus::Canceled)
             {
                 task.status = YoutubeDownloadStatus::Canceled;
-                shell::set_status(win, "Unduhan YouTube dibatalkan", StatusTone::Warn);
+                shell::set_status(
+                    win,
+                    crate::domain::i18n::tr(
+                        "Unduhan YouTube dibatalkan",
+                        "YouTube download cancelled",
+                    ),
+                    StatusTone::Warn,
+                );
             } else {
                 task.status = YoutubeDownloadStatus::Failed(msg.clone());
-                shell::set_status(win, &format!("Gagal mengunduh: {msg}"), StatusTone::Error);
+                shell::set_status(
+                    win,
+                    &format!(
+                        "{}: {msg}",
+                        crate::domain::i18n::tr("Gagal mengunduh", "Download failed")
+                    ),
+                    StatusTone::Error,
+                );
             }
         }
     }
@@ -272,12 +286,30 @@ pub fn sync_downloads_to_ui(win: &MainWindow, yt_ui: &Rc<RefCell<YoutubeUiState>
                     };
                     (text, true, false, false)
                 }
-                YoutubeDownloadStatus::Merging => {
-                    ("Menggabungkan AV...".into(), true, false, false)
-                }
-                YoutubeDownloadStatus::Completed => ("Selesai".into(), false, true, false),
-                YoutubeDownloadStatus::Canceled => ("Dibatalkan".into(), false, false, false),
-                YoutubeDownloadStatus::Failed(msg) => (format!("Gagal: {msg}"), false, false, true),
+                YoutubeDownloadStatus::Merging => (
+                    crate::domain::i18n::tr("Menggabungkan AV...", "Merging AV...").into(),
+                    true,
+                    false,
+                    false,
+                ),
+                YoutubeDownloadStatus::Completed => (
+                    crate::domain::i18n::tr("Selesai", "Done").into(),
+                    false,
+                    true,
+                    false,
+                ),
+                YoutubeDownloadStatus::Canceled => (
+                    crate::domain::i18n::tr("Dibatalkan", "Cancelled").into(),
+                    false,
+                    false,
+                    false,
+                ),
+                YoutubeDownloadStatus::Failed(msg) => (
+                    format!("{}: {msg}", crate::domain::i18n::tr("Gagal", "Failed")),
+                    false,
+                    false,
+                    true,
+                ),
             };
             YoutubeDownloadRow {
                 id: d.id.clone().into(),

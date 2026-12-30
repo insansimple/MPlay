@@ -149,7 +149,11 @@ fn reset_generation_ui(
     let mut nd = win.get_auto_subtitle();
     nd.running = true;
     nd.progress = 0.02;
-    nd.stage_text = format!("Menyiapkan: {device_summary}...").into();
+    nd.stage_text = format!(
+        "{}: {device_summary}...",
+        crate::domain::i18n::tr("Menyiapkan", "Preparing")
+    )
+    .into();
     nd.hardware_summary = device_summary.into();
     nd.warning_text = warning.into();
     nd.error_detail = "".into();
@@ -157,7 +161,14 @@ fn reset_generation_ui(
     nd.selected_cue_index = -1;
     nd.view_state = VideoViewState::Loading;
     win.set_auto_subtitle(nd);
-    shell::set_status(win, "Membuat subtitle offline...", StatusTone::Info);
+    shell::set_status(
+        win,
+        crate::domain::i18n::tr(
+            "Membuat subtitle offline...",
+            "Generating offline subtitles...",
+        ),
+        StatusTone::Info,
+    );
 }
 
 fn resolve_installed_model(
@@ -313,7 +324,14 @@ fn spawn_pipeline_thread(
 
 pub fn cancel_generation(win: &MainWindow, sref: &Rc<RefCell<SubtitleUiState>>) {
     sref.borrow().gen_cancel.store(true, Ordering::SeqCst);
-    shell::set_status(win, "Membatalkan proses subtitle...", StatusTone::Info);
+    shell::set_status(
+        win,
+        crate::domain::i18n::tr(
+            "Membatalkan proses subtitle...",
+            "Cancelling subtitle process...",
+        ),
+        StatusTone::Info,
+    );
 }
 
 pub fn drain_gen_updates(
@@ -406,13 +424,17 @@ fn apply_done(
     let mut d = win.get_auto_subtitle();
     d.running = false;
     d.progress = 1.0;
-    d.stage_text = "Selesai".into();
+    d.stage_text = crate::domain::i18n::tr("Selesai", "Done").into();
     d.error_detail = "".into();
     d.view_state = VideoViewState::Active;
     win.set_auto_subtitle(d);
     shell::set_status(
         win,
-        &format!("Subtitle selesai ({count} segmen): {name}"),
+        &format!(
+            "{} ({count} {}): {name}",
+            crate::domain::i18n::tr("Subtitle selesai", "Subtitles complete"),
+            crate::domain::i18n::tr("segmen", "segments")
+        ),
         StatusTone::Ok,
     );
 }

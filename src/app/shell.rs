@@ -10,6 +10,7 @@ use slint::{
 use crate::{
     domain::{
         convert::JobStatus,
+        i18n,
         playback::{PlaybackCommand, PlaybackEngine},
         storage::{ActivePageKind, ThemePreference, clamp_volume},
     },
@@ -151,7 +152,14 @@ fn wire_window_controls(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
 
 pub(super) fn perform_toggle_play(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
     if !win.get_has_active_media() {
-        set_status(win, "Pilih berkas media terlebih dulu", StatusTone::Neutral);
+        set_status(
+            win,
+            i18n::tr(
+                "Pilih berkas media terlebih dulu",
+                "Select a media file first",
+            ),
+            StatusTone::Neutral,
+        );
         return;
     }
     let st = state.borrow();
@@ -185,7 +193,7 @@ pub(super) fn perform_stop(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
     win.set_progress(0.0);
     win.set_time_text("00:00:00 / 00:00:00".into());
     win.set_hwdec_text("".into());
-    set_status(win, "Siap", StatusTone::Neutral);
+    set_status(win, i18n::tr("Siap", "Ready"), StatusTone::Neutral);
 }
 
 pub(super) fn perform_prev(win: &MainWindow, state: &Rc<RefCell<AppState>>) {

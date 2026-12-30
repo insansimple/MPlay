@@ -11,7 +11,7 @@ use thiserror::Error;
 pub const MIN_MD_ZOOM: f64 = 0.5;
 pub const MAX_MD_ZOOM: f64 = 2.5;
 pub const DEFAULT_MD_ZOOM: f64 = 1.0;
-pub const MD_ZOOM_STEP: f64 = 0.1;
+pub const MD_ZOOM_STEP: f64 = 0.05;
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum MarkdownError {
@@ -142,7 +142,9 @@ pub struct MarkdownViewState {
     pub active_heading_idx: usize,
     pub top_block_index: usize,
     pub search_query: String,
+    pub case_sensitive: bool,
     pub search_matches: Vec<usize>,
+    pub total_occurrences: usize,
     pub active_match_idx: usize,
 }
 
@@ -156,7 +158,9 @@ impl Default for MarkdownViewState {
             active_heading_idx: 0,
             top_block_index: 0,
             search_query: String::new(),
+            case_sensitive: false,
             search_matches: Vec::new(),
+            total_occurrences: 0,
             active_match_idx: 0,
         }
     }
@@ -172,16 +176,17 @@ impl MarkdownViewState {
         self.top_block_index = resume_block.unwrap_or(0);
         self.search_query.clear();
         self.search_matches.clear();
+        self.total_occurrences = 0;
         self.active_match_idx = 0;
     }
 
     pub fn zoom_in(&mut self) {
-        self.zoom = ((self.zoom + MD_ZOOM_STEP) * 10.0).round() / 10.0;
+        self.zoom = ((self.zoom + MD_ZOOM_STEP) * 20.0).round() / 20.0;
         self.zoom = self.zoom.clamp(MIN_MD_ZOOM, MAX_MD_ZOOM);
     }
 
     pub fn zoom_out(&mut self) {
-        self.zoom = ((self.zoom - MD_ZOOM_STEP) * 10.0).round() / 10.0;
+        self.zoom = ((self.zoom - MD_ZOOM_STEP) * 20.0).round() / 20.0;
         self.zoom = self.zoom.clamp(MIN_MD_ZOOM, MAX_MD_ZOOM);
     }
 
@@ -209,25 +214,54 @@ impl MarkdownViewState {
         self.wrap_lines
     }
 
-    pub fn update_search(&mut self, query: &str, blocks: &[MdBlock]) {
+    pub fn toggle_case_sensitive(&mut self) -> bool {
+        self.case_sensitive = !self.case_sensitive;
+        self.case_sensitive
+    }
+
+    pub fn update_search_for_mode(
+        &mut self,
+        query: &str,
+        blocks: &[MdBlock],
+        raw_lines: &[String],
+        use_raw_lines: bool,
+    ) {
         self.search_query = query.to_string();
-        let needle = query.trim().to_ascii_lowercase();
-        if needle.is_empty() {
+        let trimmed = query.trim();
+        if trimmed.is_empty() {
             self.search_matches.clear();
+            self.total_occurrences = 0;
             self.active_match_idx = 0;
             return;
         }
-        self.search_matches = blocks
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, block)| {
-                block
-                    .primary_text()
-                    .to_ascii_lowercase()
-                    .contains(&needle)
-                    .then_some(idx)
-            })
-            .collect();
+        let needle = if self.case_sensitive {
+            trimmed.to_string()
+        } else {
+            trimmed.to_lowercase()
+        };
+
+        let mut matches = Vec::new();
+        let mut total_occ = 0usize;
+        if use_raw_lines {
+            for (idx, line) in raw_lines.iter().enumerate() {
+                let count = count_text_occurrences(line, &needle, self.case_sensitive);
+                if count > 0 {
+                    matches.push(idx);
+                    total_occ += count;
+                }
+            }
+        } else {
+            for (idx, block) in blocks.iter().enumerate() {
+                let text = block.primary_text();
+                let count = count_text_occurrences(&text, &needle, self.case_sensitive);
+                if count > 0 {
+                    matches.push(idx);
+                    total_occ += count;
+                }
+            }
+        }
+        self.search_matches = matches;
+        self.total_occurrences = total_occ;
         self.active_match_idx = 0;
     }
 
@@ -251,6 +285,20 @@ impl MarkdownViewState {
     #[must_use]
     pub fn active_match_block(&self) -> Option<usize> {
         self.search_matches.get(self.active_match_idx).copied()
+    }
+}
+
+#[must_use]
+pub fn count_text_occurrences(haystack: &str, needle: &str, case_sensitive: bool) -> usize {
+    if needle.is_empty() {
+        return 0;
+    }
+    if case_sensitive {
+        haystack.matches(needle).count()
+    } else {
+        let lower_hay = haystack.to_lowercase();
+        let lower_needle = needle.to_lowercase();
+        lower_hay.matches(&lower_needle).count()
     }
 }
 
@@ -333,11 +381,17 @@ mod tests {
             },
         ];
         let mut st = MarkdownViewState::default();
-        st.update_search("MPLAY", &blocks);
+        st.update_search_for_mode("MPLAY", &blocks, &[], false);
         assert_eq!(st.search_matches, vec![0, 2]);
+        assert_eq!(st.total_occurrences, 2);
         assert_eq!(st.active_match_block(), Some(0));
         assert_eq!(st.next_match(), Some(2));
         assert_eq!(st.prev_match(), Some(0));
+
+        st.toggle_case_sensitive();
+        st.update_search_for_mode("MPlay", &blocks, &["mplay".into(), "MPlay".into()], true);
+        assert_eq!(st.search_matches, vec![1]);
+        assert_eq!(st.total_occurrences, 1);
     }
 
     #[test]

@@ -361,9 +361,9 @@ fn sync_youtube_to_ui_inner(win: &MainWindow, yt: &YoutubeUiState) {
             channel_id: c.channel_id.clone().into(),
             name: c.channel_name.clone().into(),
             feed_info: if c.last_refreshed_at > 0 {
-                "Feed tersinkron".into()
+                crate::domain::i18n::tr("Feed tersinkron", "Synced feed").into()
             } else {
-                "RSS lokal".into()
+                crate::domain::i18n::tr("RSS lokal", "Local RSS").into()
             },
             active: yt.active_channel_id.as_deref() == Some(c.channel_id.as_str()),
         })

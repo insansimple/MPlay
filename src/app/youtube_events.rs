@@ -314,7 +314,14 @@ fn apply_rss_refreshed(
             yt.videos = payload.merged;
             yt.view_state = list_state(&yt.videos);
             flags.thumbs = !yt.videos.is_empty();
-            shell::set_status(win, "Feed RSS YouTube diperbarui", StatusTone::Ok);
+            shell::set_status(
+                win,
+                crate::domain::i18n::tr(
+                    "Feed RSS YouTube diperbarui",
+                    "YouTube RSS feeds refreshed",
+                ),
+                StatusTone::Ok,
+            );
         }
         Err(msg) => {
             yt.error_detail = msg;

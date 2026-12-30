@@ -1,0 +1,309 @@
+// Modal Pratinjau & Pengaturan Cetak terpadu untuk Gambar, Markdown/Teks, dan PDF (Plan 30).
+import { CheckBox, ComboBox, LineEdit, ProgressIndicator } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+export struct PrintDialogData {
+    open: bool,
+    source-kind: string,      // "image" | "markdown" | "pdf"
+    doc-title: string,
+    total-doc-pages: int,
+    preview-seq-index: int,   // 0-indexed dalam sequence terpilih
+    preview-seq-len: int,
+    preview-real-page: int,   // 1-indexed nomor halaman asli
+    preview-loading: bool,
+    printing: bool,
+    progress: float,
+    status-text: string,
+    error-text: string,
+    printer-index: int,
+    paper-index: int,         // 0=A4, 1=Letter, 2=Legal, 3=F4
+    orientation-index: int,   // 0=Auto, 1=Portrait, 2=Landscape
+    fit-index: int,           // 0=Fit, 1=Fill, 2=Actual
+    margin-index: int,        // 0=None, 1=Narrow, 2=Normal, 3=Wide
+    range-mode: string,       // "all" | "current" | "custom"
+    custom-range: string,
+    copies-text: string,
+    reverse-order: bool,
+    include-header-footer: bool,
+}
+
+export component PrintDialog inherits Rectangle {
+    in-out property <PrintDialogData> data;
+    in property <image> preview-image;
+    in property <[string]> printers: [];
+    callback action(string, string);
+
+    background: Theme.osd-bg;
+    TouchArea { clicked => { if !root.data.printing { root.action("close", ""); } } }
+
+    Rectangle {
+        width: min(parent.width - Theme.space-l, 860px);
+        height: min(parent.height - Theme.space-l, 610px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        clip: true;
+        background: Theme.surface;
+        border-width: Theme.border-width;
+        border-color: Theme.line;
+        border-radius: Theme.radius-panel;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-offset-y;
+        drop-shadow-color: Theme.shadow-color;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: Theme.space-m;
+            spacing: Theme.space-sm;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: root.data.doc-title != "" ? @tr("Cetak: ") + root.data.doc-title : @tr("Pratinjau & Cetak");
+                    color: Theme.text; font-family: Theme.font-sans;
+                    font-size: Theme.font-section; font-weight: Theme.weight-semibold;
+                    vertical-alignment: center; overflow: elide;
+                }
+                IconButton {
+                    icon: IconSet.X; label: @tr("Tutup (Esc)");
+                    enabled: !root.data.printing;
+                    tooltip-placement: TooltipPlacement.bottom-end;
+                    clicked => { root.action("close", ""); }
+                }
+            }
+
+            Rectangle { height: Theme.border-width; background: Theme.line; }
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: Theme.space-m;
+
+                // Panel kiri: pratinjau kertas putih
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: Theme.viewport-bg;
+                    border-width: Theme.border-width;
+                    border-color: Theme.line;
+                    border-radius: Theme.radius-control;
+
+                    VerticalLayout {
+                        padding: Theme.space-s;
+                        spacing: Theme.space-s;
+
+                        Rectangle {
+                            vertical-stretch: 1;
+                            if !root.data.preview-loading: Image {
+                                width: max(60px, parent.width - Theme.space-s * 2);
+                                height: max(60px, parent.height - Theme.space-s * 2);
+                                source: root.preview-image;
+                                image-fit: contain;
+                            }
+                            if root.data.preview-loading: Text {
+                                text: @tr("Menyiapkan pratinjau cetak...");
+                                color: Theme.text-muted; font-family: Theme.font-sans;
+                                font-size: Theme.font-body;
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: Theme.space-s;
+                            IconButton {
+                                icon: IconSet.ChevronLeft; label: @tr("Halaman pratinjau sebelumnya");
+                                enabled: root.data.preview-seq-index > 0 && !root.data.preview-loading;
+                                clicked => { root.action("preview-prev", ""); }
+                            }
+                            Text {
+                                text: root.data.preview-seq-len > 0
+                                    ? @tr("Hal. {} ({}/{})", root.data.preview-real-page, root.data.preview-seq-index + 1, root.data.preview-seq-len)
+                                    : "-";
+                                color: Theme.text; font-family: Theme.font-mono; font-size: Theme.font-caption;
+                                vertical-alignment: center;
+                            }
+                            IconButton {
+                                icon: IconSet.ChevronRight; label: @tr("Halaman pratinjau berikutnya");
+                                enabled: root.data.preview-seq-index + 1 < root.data.preview-seq-len && !root.data.preview-loading;
+                                clicked => { root.action("preview-next", ""); }
+                            }
+                        }
+                    }
+                }
+
+                // Panel kanan: opsi cetak rapat alignment: start
+                Flickable {
+                    width: 340px;
+                    content-height: form-col.preferred-height;
+
+                    form-col := VerticalLayout {
+                        alignment: start;
+                        spacing: Theme.space-s;
+
+                        VerticalLayout {
+                            spacing: Theme.space-xs;
+                            Text { text: @tr("Printer tujuan"); color: Theme.text-muted; font-size: Theme.font-caption; }
+                            ComboBox {
+                                height: Theme.control-height;
+                                model: root.printers.length > 0 ? root.printers : [@tr("Tidak ada printer terdeteksi")];
+                                current-index: root.data.printer-index;
+                                enabled: !root.data.printing && root.printers.length > 0;
+                                selected(val) => { root.action("set-printer", val); }
+                            }
+                        }
+
+                        if root.data.source-kind != "image": VerticalLayout {
+                            spacing: Theme.space-xs;
+                            Text { text: @tr("Rentang halaman (Total: ") + root.data.total-doc-pages + ")"; color: Theme.text-muted; font-size: Theme.font-caption; }
+                            HorizontalLayout {
+                                spacing: Theme.space-xs;
+                                ActionButton {
+                                    label: @tr("Semua"); quiet: root.data.range-mode != "all"; secondary: root.data.range-mode == "all";
+                                    clicked => { root.action("set-range-mode", "all"); }
+                                }
+                                ActionButton {
+                                    label: @tr("Halaman ini"); quiet: root.data.range-mode != "current"; secondary: root.data.range-mode == "current";
+                                    clicked => { root.action("set-range-mode", "current"); }
+                                }
+                                ActionButton {
+                                    label: @tr("Kustom"); quiet: root.data.range-mode != "custom"; secondary: root.data.range-mode == "custom";
+                                    clicked => { root.action("set-range-mode", "custom"); }
+                                }
+                            }
+                            if root.data.range-mode == "custom": LineEdit {
+                                height: Theme.control-height;
+                                placeholder-text: @tr("Contoh: 1-3, 5, 8");
+                                text: root.data.custom-range;
+                                edited(t) => { root.action("set-custom-range", t); }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: Theme.space-s;
+                            VerticalLayout {
+                                horizontal-stretch: 1; spacing: Theme.space-xs;
+                                Text { text: @tr("Ukuran kertas"); color: Theme.text-muted; font-size: Theme.font-caption; }
+                                ComboBox {
+                                    height: Theme.control-height;
+                                    model: ["A4", "Letter", "Legal", "F4 / Folio"];
+                                    current-index: root.data.paper-index;
+                                    selected(_) => { root.action("set-paper", "" + self.current-index); }
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1; spacing: Theme.space-xs;
+                                Text { text: @tr("Orientasi"); color: Theme.text-muted; font-size: Theme.font-caption; }
+                                ComboBox {
+                                    height: Theme.control-height;
+                                    model: [@tr("Otomatis"), @tr("Potret"), @tr("Lanskap")];
+                                    current-index: root.data.orientation-index;
+                                    selected(_) => { root.action("set-orientation", "" + self.current-index); }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: Theme.space-s;
+                            if root.data.source-kind != "markdown": VerticalLayout {
+                                horizontal-stretch: 1; spacing: Theme.space-xs;
+                                Text { text: @tr("Penyesuaian skala"); color: Theme.text-muted; font-size: Theme.font-caption; }
+                                ComboBox {
+                                    height: Theme.control-height;
+                                    model: [@tr("Sesuai kertas"), @tr("Isi penuh"), @tr("Ukuran asli")];
+                                    current-index: root.data.fit-index;
+                                    selected(_) => { root.action("set-fit", "" + self.current-index); }
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1; spacing: Theme.space-xs;
+                                Text { text: @tr("Margin"); color: Theme.text-muted; font-size: Theme.font-caption; }
+                                ComboBox {
+                                    height: Theme.control-height;
+                                    model: [@tr("Tanpa"), @tr("Sempit"), @tr("Normal"), @tr("Lebar")];
+                                    current-index: root.data.margin-index;
+                                    selected(_) => { root.action("set-margin", "" + self.current-index); }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: Theme.space-s;
+                            VerticalLayout {
+                                width: 96px; spacing: Theme.space-xs;
+                                Text { text: @tr("Salinan"); color: Theme.text-muted; font-size: Theme.font-caption; }
+                                LineEdit {
+                                    height: Theme.control-height;
+                                    text: root.data.copies-text;
+                                    edited(t) => { root.action("set-copies", t); }
+                                }
+                            }
+                        }
+
+                        if root.data.total-doc-pages > 1: CheckBox {
+                            text: @tr("Urutan terbalik (halaman akhir lebih dulu)");
+                            checked: root.data.reverse-order;
+                            toggled => { root.action("toggle-reverse", ""); }
+                        }
+
+                        CheckBox {
+                            text: @tr("Sertakan nama berkas & nomor halaman");
+                            checked: root.data.include-header-footer;
+                            toggled => { root.action("toggle-header-footer", ""); }
+                        }
+
+                        if root.data.error-text != "": Text {
+                            text: root.data.error-text;
+                            color: Theme.status-error;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+
+                        if root.data.printing || root.data.status-text != "": VerticalLayout {
+                            spacing: Theme.space-xs;
+                            if root.data.printing: ProgressIndicator {
+                                height: Theme.seek-track-height;
+                                progress: root.data.progress;
+                            }
+                            if root.data.status-text != "": Text {
+                                text: root.data.status-text;
+                                color: Theme.text-muted;
+                                font-size: Theme.font-caption;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: Theme.border-width; background: Theme.line; }
+
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                if root.data.source-kind != "pdf": ActionButton {
+                    label: @tr("Simpan ke PDF...");
+                    icon: IconSet.FileDown;
+                    has-icon: true;
+                    enabled: !root.data.printing && root.data.error-text == "";
+                    clicked => { root.action("export-pdf", ""); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                ActionButton {
+                    label: @tr("Batal");
+                    quiet: true;
+                    enabled: !root.data.printing;
+                    clicked => { root.action("close", ""); }
+                }
+                ActionButton {
+                    label: root.data.printing ? @tr("Mencetak...") : @tr("Cetak");
+                    icon: IconSet.Printer;
+                    has-icon: true;
+                    primary: true;
+                    enabled: !root.data.printing && root.printers.length > 0 && root.data.error-text == "";
+                    clicked => { root.action("print-now", ""); }
+                }
+            }
+        }
+    }
+}

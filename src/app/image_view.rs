@@ -10,19 +10,15 @@ use std::{
     time::Duration,
 };
 
-use slint::{ComponentHandle, Image, ModelRc, SharedPixelBuffer, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 
 use crate::{
-    domain::image::{
-        FolderGallery, ImageMetadata, ImageViewTransform, SlideshowConfig, format_file_size,
-    },
-    infra::image_decoder::{self, DecodedImage},
+    domain::image::{FolderGallery, ImageViewTransform, SlideshowConfig},
+    infra::image_decoder,
     ui::{FilmstripItem, ImageMetaUi, MainWindow, StatusTone, VideoViewState},
 };
 
-use super::{AppState, image_filmstrip, shell};
-
-type RgbaSlot = Arc<std::sync::Mutex<Option<(u32, u32, Vec<u8>)>>>;
+use super::{AppState, image_filmstrip, image_render, print_view, shell};
 
 pub struct ImageUiState {
     pub gallery: FolderGallery,
@@ -30,7 +26,7 @@ pub struct ImageUiState {
     pub slideshow: SlideshowConfig,
     pub slideshow_timer: Timer,
     pub active_path: Option<PathBuf>,
-    pub current_rgba: RgbaSlot,
+    pub current_rgba: image_render::RgbaSlot,
     pub filmstrip_model: Rc<VecModel<FilmstripItem>>,
     pub gallery_dir: Option<PathBuf>,
     pub thumb_gen: Arc<AtomicU64>,
@@ -94,6 +90,20 @@ pub fn wire_image_view(
         win.set_image_pan_x(s.transform.pan_x as f32);
         win.set_image_pan_y(s.transform.pan_y as f32);
     });
+
+    let weak = ui.as_weak();
+    let iu = Rc::clone(img_ui);
+    ui.on_image_zoom_wheel(move |dir, dx, dy| {
+        let Some(win) = weak.upgrade() else {
+            return;
+        };
+        let factor = if dir > 0.0 { 1.12 } else { 1.0 / 1.12 };
+        let mut s = iu.borrow_mut();
+        s.transform
+            .zoom_at_cursor(factor, f64::from(dx), f64::from(dy));
+        apply_transform_to_ui(&win, &s.transform);
+        win.set_image_zoom_text(format!("{:.0}%", s.transform.zoom * 100.0).into());
+    });
 }
 
 pub fn open_image(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: &Path) {
@@ -129,11 +139,24 @@ pub fn open_image(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: &Path) {
     });
     ui.set_image_view_state(VideoViewState::Loading);
     ui.set_image_error_detail("".into());
-    shell::set_status(ui, "Memuat gambar...", StatusTone::Info);
+    shell::set_status(
+        ui,
+        crate::domain::i18n::tr("Memuat gambar...", "Loading image..."),
+        StatusTone::Info,
+    );
 
     let weak = ui.as_weak();
     let rgba_slot = Arc::clone(&iu.borrow().current_rgba);
-    let target = path_buf.clone();
+    let storage_tx = state.borrow().storage.sender();
+    spawn_image_decode_worker(weak, rgba_slot, storage_tx, path_buf);
+}
+
+fn spawn_image_decode_worker(
+    weak: slint::Weak<MainWindow>,
+    rgba_slot: image_render::RgbaSlot,
+    storage_tx: Option<std::sync::mpsc::Sender<crate::infra::storage::StorageJob>>,
+    target: PathBuf,
+) {
     thread::spawn(move || {
         let is_svg = target
             .extension()
@@ -143,7 +166,7 @@ pub fn open_image(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: &Path) {
             if let Ok(mut g) = rgba_slot.lock() {
                 *g = None;
             }
-            load_svg_on_ui(weak, target);
+            image_render::load_svg_on_ui(weak, target, storage_tx);
             return;
         }
         let res = image_decoder::decode_image_file(&target);
@@ -152,7 +175,14 @@ pub fn open_image(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: &Path) {
                 return;
             };
             match res {
-                Ok(decoded) => apply_decoded_to_ui(&win, &rgba_slot, decoded),
+                Ok(decoded) => {
+                    image_render::save_image_history(
+                        storage_tx.as_ref(),
+                        &decoded.metadata.path,
+                        &decoded.metadata.file_name,
+                    );
+                    image_render::apply_decoded_to_ui(&win, &rgba_slot, decoded);
+                }
                 Err(err) => {
                     if let Ok(mut g) = rgba_slot.lock() {
                         *g = None;
@@ -168,41 +198,6 @@ pub fn open_image(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: &Path) {
             tracing::trace!(error = %err, "gagal mengirim hasil decode gambar ke UI");
         }
     });
-}
-
-fn load_svg_on_ui(weak: slint::Weak<MainWindow>, target: PathBuf) {
-    let meta = ImageMetadata {
-        path: target.clone(),
-        file_name: target
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("SVG")
-            .into(),
-        format_label: "SVG".into(),
-        color_space: "Vektor".into(),
-        ..ImageMetadata::default()
-    };
-    let dispatch = slint::invoke_from_event_loop(move || {
-        let Some(win) = weak.upgrade() else {
-            return;
-        };
-        match Image::load_from_path(&target) {
-            Ok(img) => {
-                win.set_image_display(img);
-                win.set_image_meta(to_meta_ui(&meta));
-                win.set_image_view_state(VideoViewState::Active);
-                shell::set_status(&win, "Siap", StatusTone::Ok);
-            }
-            Err(err) => {
-                win.set_image_error_detail(err.to_string().into());
-                win.set_image_view_state(VideoViewState::Failed);
-                shell::set_status(&win, &err.to_string(), StatusTone::Error);
-            }
-        }
-    });
-    if let Err(err) = dispatch {
-        tracing::trace!(error = %err, "gagal mengirim SVG ke UI");
-    }
 }
 
 pub fn stop_slideshow(ui: &MainWindow, img_ui: &Rc<RefCell<ImageUiState>>) {
@@ -239,8 +234,8 @@ fn handle_action(
                 open_image(ui, state, &p);
             }
         }
-        "zoom-in" => zoom_step(ui, iu, 1.25),
-        "zoom-out" => zoom_step(ui, iu, 0.8),
+        "zoom-in" => zoom_step(ui, iu, 1.16),
+        "zoom-out" => zoom_step(ui, iu, 1.0 / 1.16),
         "zoom-fit" | "zoom-actual" => {
             let mut s = iu.borrow_mut();
             s.transform.zoom = 1.0;
@@ -266,7 +261,7 @@ fn handle_action(
             let (fh, fv) = (s.transform.flip_h, s.transform.flip_v);
             let slot = Arc::clone(&s.current_rgba);
             drop(s);
-            reapply_flipped_image(ui, &slot, fh, fv);
+            image_render::reapply_flipped_image(ui, &slot, fh, fv);
         }
         "flip-v" => {
             let mut s = iu.borrow_mut();
@@ -275,10 +270,11 @@ fn handle_action(
             let (fh, fv) = (s.transform.flip_h, s.transform.flip_v);
             let slot = Arc::clone(&s.current_rgba);
             drop(s);
-            reapply_flipped_image(ui, &slot, fh, fv);
+            image_render::reapply_flipped_image(ui, &slot, fh, fv);
         }
         "slideshow" => toggle_slideshow(ui, state, iu),
         "info" => ui.set_image_info_open(!ui.get_image_info_open()),
+        "print" => print_view::open_print_for_image(ui, state),
         _ => {}
     }
 }
@@ -307,63 +303,21 @@ fn toggle_slideshow(
     }
     let secs = u64::from(iu.borrow().slideshow.interval_secs);
     let weak = ui.as_weak();
-    let st = Rc::clone(state);
-    let iu_t = Rc::clone(iu);
+    let st = Rc::downgrade(state);
+    let iu_t = Rc::downgrade(iu);
     iu.borrow()
         .slideshow_timer
         .start(TimerMode::Repeated, Duration::from_secs(secs), move || {
-            let Some(win) = weak.upgrade() else {
+            let (Some(win), Some(st_rc), Some(iu_rc)) =
+                (weak.upgrade(), st.upgrade(), iu_t.upgrade())
+            else {
                 return;
             };
-            let next = iu_t.borrow_mut().gallery.next().cloned();
+            let next = iu_rc.borrow_mut().gallery.next().cloned();
             if let Some(p) = next {
-                open_image(&win, &st, &p);
+                open_image(&win, &st_rc, &p);
             }
         });
-}
-
-fn apply_decoded_to_ui(win: &MainWindow, rgba_slot: &RgbaSlot, decoded: DecodedImage) {
-    let buf =
-        SharedPixelBuffer::clone_from_slice(&decoded.rgba_bytes, decoded.width, decoded.height);
-    if let Ok(mut g) = rgba_slot.lock() {
-        *g = Some((decoded.width, decoded.height, decoded.rgba_bytes));
-    }
-    win.set_image_display(Image::from_rgba8(buf));
-    win.set_image_meta(to_meta_ui(&decoded.metadata));
-    win.set_image_view_state(VideoViewState::Active);
-    shell::set_status(win, "Siap", StatusTone::Ok);
-}
-
-fn reapply_flipped_image(win: &MainWindow, rgba_slot: &RgbaSlot, flip_h: bool, flip_v: bool) {
-    let Ok(guard) = rgba_slot.lock() else {
-        return;
-    };
-    let Some((w, h, src)) = guard.as_ref() else {
-        return;
-    };
-    let flipped = flip_rgba_bytes(*w, *h, src, flip_h, flip_v);
-    let buf = SharedPixelBuffer::clone_from_slice(&flipped, *w, *h);
-    win.set_image_display(Image::from_rgba8(buf));
-}
-
-#[must_use]
-fn flip_rgba_bytes(width: u32, height: u32, src: &[u8], flip_h: bool, flip_v: bool) -> Vec<u8> {
-    if !flip_h && !flip_v {
-        return src.to_vec();
-    }
-    let w = width as usize;
-    let h = height as usize;
-    let mut out = vec![0u8; w * h * 4];
-    for y in 0..h {
-        let dy = if flip_v { h - 1 - y } else { y };
-        for x in 0..w {
-            let dx = if flip_h { w - 1 - x } else { x };
-            let si = (y * w + x) * 4;
-            let di = (dy * w + dx) * 4;
-            out[di..di + 4].copy_from_slice(&src[si..si + 4]);
-        }
-    }
-    out
 }
 
 fn apply_transform_to_ui(ui: &MainWindow, t: &ImageViewTransform) {
@@ -380,58 +334,5 @@ fn update_gallery_label(ui: &MainWindow, gallery: &FolderGallery) {
         ui.set_image_gallery_text(format!("{} / {}", idx + 1, gallery.len()).into());
     } else {
         ui.set_image_gallery_text("".into());
-    }
-}
-
-fn to_meta_ui(meta: &ImageMetadata) -> ImageMetaUi {
-    let exif = meta.exif.as_ref();
-    ImageMetaUi {
-        file_name: meta.file_name.clone().into(),
-        format_label: meta.format_label.clone().into(),
-        resolution: if meta.width > 0 && meta.height > 0 {
-            format!("{}x{}", meta.width, meta.height).into()
-        } else {
-            "".into()
-        },
-        file_size: if meta.file_size_bytes > 0 {
-            format_file_size(meta.file_size_bytes).into()
-        } else {
-            "".into()
-        },
-        color_space: meta.color_space.clone().into(),
-        orientation: exif
-            .filter(|e| e.orientation > 1)
-            .map(|e| format!("EXIF #{}", e.orientation))
-            .unwrap_or_default()
-            .into(),
-        camera: exif.map(|e| e.camera.as_str()).unwrap_or("").into(),
-        lens: exif.map(|e| e.lens.as_str()).unwrap_or("").into(),
-        iso: exif.map(|e| e.iso.as_str()).unwrap_or("").into(),
-        shutter: exif.map(|e| e.shutter.as_str()).unwrap_or("").into(),
-        aperture: exif.map(|e| e.aperture.as_str()).unwrap_or("").into(),
-        taken_at: exif.map(|e| e.taken_at.as_str()).unwrap_or("").into(),
-        gps: exif.map(|e| e.gps.as_str()).unwrap_or("").into(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn flips_rgba_buffer_horizontally_and_vertically() {
-        // 2x2 piksel: [TL=1, TR=2, BL=3, BR=4]
-        let src = vec![
-            1, 0, 0, 255, 2, 0, 0, 255, // baris 0
-            3, 0, 0, 255, 4, 0, 0, 255, // baris 1
-        ];
-        let fh = flip_rgba_bytes(2, 2, &src, true, false);
-        assert_eq!((fh[0], fh[4], fh[8], fh[12]), (2, 1, 4, 3));
-
-        let fv = flip_rgba_bytes(2, 2, &src, false, true);
-        assert_eq!((fv[0], fv[4], fv[8], fv[12]), (3, 4, 1, 2));
-
-        let fhv = flip_rgba_bytes(2, 2, &src, true, true);
-        assert_eq!((fhv[0], fhv[4], fhv[8], fhv[12]), (4, 3, 2, 1));
     }
 }

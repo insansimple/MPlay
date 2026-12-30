@@ -194,7 +194,13 @@ pub fn capture_screenshot(ui: &MainWindow, state: &Rc<RefCell<AppState>>, ext: &
         notify_status(
             ui,
             state,
-            format!("Gagal membuat folder tangkapan layar: {err}"),
+            format!(
+                "{}: {err}",
+                crate::domain::i18n::tr(
+                    "Gagal membuat folder tangkapan layar",
+                    "Failed to create screenshot folder"
+                )
+            ),
             StatusTone::Error,
         );
         return;
@@ -213,7 +219,11 @@ pub fn capture_screenshot(ui: &MainWindow, state: &Rc<RefCell<AppState>>, ext: &
         Ok(()) => notify_status(
             ui,
             state,
-            format!("Tangkapan layar disimpan: {}", target.display()),
+            format!(
+                "{}: {}",
+                crate::domain::i18n::tr("Tangkapan layar disimpan", "Screenshot saved"),
+                target.display()
+            ),
             StatusTone::Ok,
         ),
         Err(err) => notify_status(ui, state, err.to_string(), StatusTone::Warn),

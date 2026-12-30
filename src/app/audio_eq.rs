@@ -20,7 +20,7 @@ const EQ_DEBOUNCE_MS: u64 = 120;
 pub fn init_eq_ui(ui: &MainWindow, eq: &EqualizerState, model: &Rc<VecModel<EqBandUi>>) {
     ui.set_eq_bands(ModelRc::from(model.clone()));
     ui.set_eq_enabled(eq.enabled);
-    ui.set_active_preset(eq.preset.label_id().into());
+    ui.set_active_preset(eq.preset.label_localized().into());
 }
 
 pub fn wire_eq_callbacks(
@@ -55,7 +55,7 @@ pub fn wire_eq_callbacks(
                     return;
                 }
                 a.eq.apply_preset(preset);
-                win.set_active_preset(preset.label_id().into());
+                win.set_active_preset(preset.label_localized().into());
                 sync_eq_model(&a.eq_model, &a.eq);
                 a.eq.build_mpv_af_filter()
             };
@@ -77,7 +77,7 @@ pub fn wire_eq_callbacks(
                 false
             } else {
                 a.eq.set_band(u, next_db);
-                win.set_active_preset(EqualizerPreset::Custom.label_id().into());
+                win.set_active_preset(EqualizerPreset::Custom.label_localized().into());
                 update_eq_row(&a.eq_model, u, a.eq.bands[u]);
                 true
             }
@@ -95,7 +95,7 @@ pub fn wire_eq_callbacks(
             let filter = {
                 let mut a = aud.borrow_mut();
                 a.eq.reset();
-                win.set_active_preset(EqualizerPreset::Flat.label_id().into());
+                win.set_active_preset(EqualizerPreset::Flat.label_localized().into());
                 sync_eq_model(&a.eq_model, &a.eq);
                 a.eq.build_mpv_af_filter()
             };
@@ -121,17 +121,19 @@ fn schedule_eq_filter(
     audio: &Rc<RefCell<AudioUiState>>,
 ) {
     let weak = ui.as_weak();
-    let st = Rc::clone(state);
-    let aud = Rc::clone(audio);
+    let st = Rc::downgrade(state);
+    let aud = Rc::downgrade(audio);
     let timer = &audio.borrow().eq_debounce_timer;
     timer.stop();
     timer.start(
         TimerMode::SingleShot,
         Duration::from_millis(EQ_DEBOUNCE_MS),
         move || {
-            if let Some(win) = weak.upgrade() {
-                let filter = aud.borrow().eq.build_mpv_af_filter();
-                push_eq_filter_now(&win, &st, &aud, filter);
+            if let (Some(win), Some(st_rc), Some(aud_rc)) =
+                (weak.upgrade(), st.upgrade(), aud.upgrade())
+            {
+                let filter = aud_rc.borrow().eq.build_mpv_af_filter();
+                push_eq_filter_now(&win, &st_rc, &aud_rc, filter);
             }
         },
     );
@@ -189,6 +191,6 @@ fn format_db(db: f64) -> String {
 fn preset_from_label(label: &str) -> EqualizerPreset {
     EqualizerPreset::ALL
         .into_iter()
-        .find(|p| p.label_id() == label)
+        .find(|p| p.label_id() == label || p.label_en() == label)
         .unwrap_or(EqualizerPreset::Custom)
 }

@@ -83,6 +83,23 @@ impl DownloadStatus {
             Self::Failed => "Gagal",
         }
     }
+
+    #[must_use]
+    pub fn label_localized(self) -> &'static str {
+        if !crate::domain::i18n::active_language().is_en() {
+            return self.label_id();
+        }
+        match self {
+            Self::Queued => "Queued",
+            Self::Probing => "Probing",
+            Self::Downloading => "Downloading",
+            Self::Merging => "Merging",
+            Self::Paused => "Paused",
+            Self::Completed => "Completed",
+            Self::Canceled => "Cancelled",
+            Self::Failed => "Failed",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,6 +178,21 @@ impl DownloadCategory {
             Self::Document => "Dokumen",
             Self::Archive => "Arsip",
             Self::Other => "Lainnya",
+        }
+    }
+
+    #[must_use]
+    pub fn label_localized(self) -> &'static str {
+        if !crate::domain::i18n::active_language().is_en() {
+            return self.label_id();
+        }
+        match self {
+            Self::Video => "Video",
+            Self::Audio => "Audio",
+            Self::Image => "Image",
+            Self::Document => "Document",
+            Self::Archive => "Archive",
+            Self::Other => "Other",
         }
     }
 }

@@ -2,6 +2,16 @@
 
 Seluruh perubahan penting pada **MPlay** dicatat pada berkas ini.
 
+## [1.5.0] - 2026-12-30
+
+### Ditambahkan
+- **Cetak Terpadu & Pencarian Dokumen (`Plan 30`):** modal pratinjau & cetak (`Ctrl+P`) untuk **Penampil Gambar**, **Markdown/Teks**, dan **PDF** lengkap dengan pemilihan printer Windows, rentang halaman (`Semua`, `Halaman ini`, `Kustom`), `Urutan terbalik (Reverse order)`, orientasi, skala, margin, salinan, ekspor langsung **`Simpan ke PDF...`** pure-Rust, serta bilah pencarian teks (`Ctrl+F`, `F3`/`Shift+F3`, `Aa`, `Esc`) dengan indeksasi non-blocking dan kotak sorot presisi pada **PDF** & mode sumber mentah **Markdown**.
+- **Dukungan Dual Bahasa Indonesia & Inggris (`Plan 31`):** pengaktifan Slint Bundled Translations (`i18n/en/LC_MESSAGES/media_player.po`, 656 entri `@tr(...)`), modul `domain::i18n`, penerjemahan teks dinamis & dialog OS di seluruh tab, dan pergantian bahasa langsung (`Indonesia` <-> `English`) tanpa restart.
+- **Riwayat Gambar:** pencatatan otomatis berkas gambar (raster & SVG) yang berhasil dibuka ke database riwayat `Pustaka` lengkap dengan tampilan baris & filter `Gambar`.
+
+### Diperbaiki
+- **Zoom Halus & Anti-Panic Keluar Aplikasi:** optimasi zoom `Ctrl+Scroll` pada penampil Gambar, PDF, dan Markdown; pemfokusan otomatis bilah pencarian + `Ctrl+F`/`Ctrl+P`; perbaikan siklus referensi `Rc<AppState>` pada Slint `Timer` yang memicu panic saat keluar aplikasi; perbaikan `RefCell` borrow di render PDF; serta penyesuaian lebar khusus sidebar **Downloader** (`260px`) dan tombol ikon ringkas toolbar PDF/Markdown.
+
 ## [1.4.0] - 2026-12-27
 
 ### Ditambahkan

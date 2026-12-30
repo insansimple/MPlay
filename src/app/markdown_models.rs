@@ -56,23 +56,13 @@ pub(super) fn rebuild_content_models(
 
 pub(super) fn refresh_search_highlights(md: &MarkdownUiState, loaded: &LoadedMarkdown) {
     let active_match = md.view.active_match_block();
-    if md.view.raw_source_mode || loaded.metadata.is_plain_text {
-        let needle = md.view.search_query.trim().to_ascii_lowercase();
-        for (i, line) in loaded.raw_lines.iter().enumerate() {
-            if let Some(mut row) = slint::Model::row_data(&*md.block_model, i) {
-                let is_match = !needle.is_empty() && line.to_ascii_lowercase().contains(&needle);
-                let is_cur = Some(i) == active_match;
-                if row.is_match != is_match || row.is_current_match != is_cur {
-                    row.is_match = is_match;
-                    row.is_current_match = is_cur;
-                    slint::Model::set_row_data(&*md.block_model, i, row);
-                }
-            }
-        }
-        return;
-    }
+    let len = if md.view.raw_source_mode || loaded.metadata.is_plain_text {
+        loaded.raw_lines.len()
+    } else {
+        loaded.blocks.len()
+    };
 
-    for i in 0..loaded.blocks.len() {
+    for i in 0..len {
         if let Some(mut row) = slint::Model::row_data(&*md.block_model, i) {
             let is_match = md.view.search_matches.contains(&i);
             let is_cur = Some(i) == active_match;
@@ -85,23 +75,35 @@ pub(super) fn refresh_search_highlights(md: &MarkdownUiState, loaded: &LoadedMar
     }
 }
 
+fn format_md_search_status(view: &crate::domain::markdown::MarkdownViewState) -> String {
+    if view.search_query.trim().is_empty() {
+        String::new()
+    } else if view.search_matches.is_empty() {
+        crate::domain::i18n::tr("0 hasil", "0 results").into()
+    } else if view.total_occurrences > view.search_matches.len() {
+        format!(
+            "{} / {} ({} {})",
+            view.active_match_idx + 1,
+            view.search_matches.len(),
+            view.total_occurrences,
+            crate::domain::i18n::tr("cocok", "matches")
+        )
+    } else {
+        format!(
+            "{} / {}",
+            view.active_match_idx + 1,
+            view.search_matches.len()
+        )
+    }
+}
+
 pub(super) fn sync_data_to_ui(
     ui: &MainWindow,
     md: &MarkdownUiState,
     loaded: Option<&LoadedMarkdown>,
 ) {
     let prev = ui.get_markdown();
-    let search_status = if md.view.search_query.trim().is_empty() {
-        String::new()
-    } else if md.view.search_matches.is_empty() {
-        "0 hasil".into()
-    } else {
-        format!(
-            "{} / {}",
-            md.view.active_match_idx + 1,
-            md.view.search_matches.len()
-        )
-    };
+    let search_status = format_md_search_status(&md.view);
 
     let (meta, has_remote, remote_loaded) = match loaded {
         Some(l) => (
@@ -125,10 +127,30 @@ pub(super) fn sync_data_to_ui(
         },
         title: meta.title.into(),
         file_size_text: settings_view::format_bytes(meta.file_size_bytes).into(),
-        line_count_text: format!("{} baris", meta.line_count).into(),
-        word_count_text: format!("{} kata", meta.word_count).into(),
-        heading_count_text: format!("{} heading", meta.heading_count).into(),
-        reading_time_text: format!("~{} menit", meta.reading_minutes.max(1)).into(),
+        line_count_text: format!(
+            "{} {}",
+            meta.line_count,
+            crate::domain::i18n::tr("baris", "lines")
+        )
+        .into(),
+        word_count_text: format!(
+            "{} {}",
+            meta.word_count,
+            crate::domain::i18n::tr("kata", "words")
+        )
+        .into(),
+        heading_count_text: format!(
+            "{} {}",
+            meta.heading_count,
+            crate::domain::i18n::tr("heading", "headings")
+        )
+        .into(),
+        reading_time_text: format!(
+            "~{} {}",
+            meta.reading_minutes.max(1),
+            crate::domain::i18n::tr("menit", "min")
+        )
+        .into(),
         is_plain_text: meta.is_plain_text,
         raw_source: md.view.raw_source_mode,
         wrap_lines: md.view.wrap_lines,
@@ -141,6 +163,7 @@ pub(super) fn sync_data_to_ui(
         remote_images_loaded: remote_loaded,
         search_open: prev.search_open,
         search_query: md.view.search_query.clone().into(),
+        search_case_sensitive: md.view.case_sensitive,
         search_status: search_status.into(),
         error_detail: prev.error_detail,
         jump_seq: prev.jump_seq,
@@ -164,13 +187,12 @@ fn build_raw_rows(
     view: &MarkdownViewState,
     active_match: Option<usize>,
 ) -> Vec<MdBlockRow> {
-    let needle = view.search_query.trim().to_ascii_lowercase();
     loaded
         .raw_lines
         .iter()
         .enumerate()
         .map(|(i, line)| {
-            let is_match = !needle.is_empty() && line.to_ascii_lowercase().contains(&needle);
+            let is_match = view.search_matches.contains(&i);
             MdBlockRow {
                 index: i32::try_from(i).unwrap_or(0),
                 kind: "txt".into(),

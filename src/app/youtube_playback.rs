@@ -125,7 +125,11 @@ pub fn open_youtube_stream(
     match ctrl.send(cmd) {
         Ok(()) => {
             ui.set_video_surface_active(!is_audio);
-            shell::set_status(ui, "Memuat stream YouTube...", StatusTone::Info);
+            shell::set_status(
+                ui,
+                crate::domain::i18n::tr("Memuat stream YouTube...", "Loading YouTube stream..."),
+                StatusTone::Info,
+            );
         }
         Err(err) => {
             st.youtube_ui.borrow_mut().stream_loading = false;

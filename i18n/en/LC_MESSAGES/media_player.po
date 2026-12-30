@@ -1,0 +1,2633 @@
+# MPlay English Translation Catalog
+msgid ""
+msgstr ""
+"Project-Id-Version: media_player 1.4.0\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: ui/components/bottom_chrome.slint, ui/main.slint
+msgid "Siap"
+msgstr "Ready"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Pengaturan konversi"
+msgstr "Conversion settings"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Folder output"
+msgstr "Output folder"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Sama dengan file sumber"
+msgstr "Same as source file"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Pilih"
+msgstr "Choose"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Jika file sudah ada"
+msgstr "If file exists"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Tambah akhiran"
+msgstr "Add suffix"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Lewati"
+msgstr "Skip"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Timpa"
+msgstr "Overwrite"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Mode"
+msgstr "Mode"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Encoder video"
+msgstr "Video encoder"
+
+#: ui/components/convert_advanced_panel.slint, ui/components/image_info_panel.slint
+msgid "Resolusi"
+msgstr "Resolution"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Asli"
+msgstr "Original"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "FPS"
+msgstr "FPS"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "CRF"
+msgstr "CRF"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Bitrate audio (kbps)"
+msgstr "Audio bitrate (kbps)"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Mulai (detik)"
+msgstr "Start (seconds)"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Selesai (detik)"
+msgstr "End (seconds)"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Akhir"
+msgstr "End"
+
+#: ui/components/convert_advanced_panel.slint, ui/components/subtitle_timeline.slint
+msgid "Subtitle"
+msgstr "Subtitle"
+
+#: ui/components/convert_advanced_panel.slint
+msgid "Tidak ada"
+msgstr "None"
+
+#: ui/components/convert_advanced_panel.slint, ui/components/markdown_blocks.slint
+msgid "Salin"
+msgstr "Copy"
+
+#: ui/components/convert_log_dialog.slint
+msgid "Log konversi FFmpeg"
+msgstr "FFmpeg conversion log"
+
+#: ui/components/convert_log_dialog.slint
+msgid "Tutup log"
+msgstr "Close log"
+
+#: ui/components/convert_log_dialog.slint
+msgid "Tidak ada log tercatat untuk pekerjaan ini."
+msgstr "No logs recorded for this job."
+
+#: ui/components/convert_log_dialog.slint, ui/components/download_extension_dialog.slint, ui/components/engine_setup_dialog.slint, ui/components/model_manager_dialog.slint, ui/components/stream_check_bar.slint, ui/components/top_toolbar.slint
+msgid "Tutup"
+msgstr "Close"
+
+#: ui/components/doc_search_bar.slint, ui/views/markdown_viewer.slint
+msgid "Cari kata di dokumen..."
+msgstr "Find text in document..."
+
+#: ui/components/doc_search_bar.slint
+msgid "Hasil sebelumnya (Shift+F3)"
+msgstr "Previous match (Shift+F3)"
+
+#: ui/components/doc_search_bar.slint
+msgid "Hasil berikutnya (F3)"
+msgstr "Next match (F3)"
+
+#: ui/components/doc_search_bar.slint
+msgid "Tutup pencarian (Esc)"
+msgstr "Close search (Esc)"
+
+#: ui/components/download_add_dialog.slint
+msgid "Tambah Unduhan Baru"
+msgstr "Add New Download"
+
+#: ui/components/download_add_dialog.slint, ui/components/stream_source_dialog.slint
+msgid "Tutup dialog"
+msgstr "Close dialog"
+
+#: ui/components/download_add_dialog.slint
+msgid "URL Berkas / Halaman Video / Stream (.m3u8, .mpd, HTTP/HTTPS)"
+msgstr "File URL / Video Page / Stream (.m3u8, .mpd, HTTP/HTTPS)"
+
+#: ui/components/download_add_dialog.slint
+msgid "https://contoh.com/video.mp4 atau URL halaman video"
+msgstr "https://example.com/video.mp4 or video page URL"
+
+#: ui/components/download_add_dialog.slint
+msgid "Nama / Judul Berkas (opsional, otomatis dari server bila kosong)"
+msgstr "File Name / Title (optional, auto-detected if empty)"
+
+#: ui/components/download_add_dialog.slint
+msgid "Nama berkas keluaran"
+msgstr "Output filename"
+
+#: ui/components/download_add_dialog.slint
+msgid "Mode / Kualitas"
+msgstr "Mode / Quality"
+
+#: ui/components/download_add_dialog.slint
+msgid "Langsung / Otomatis"
+msgstr "Direct / Auto"
+
+#: ui/components/download_add_dialog.slint, ui/views/youtube.slint
+msgid "Audio saja"
+msgstr "Audio only"
+
+#: ui/components/download_add_dialog.slint
+msgid "Koneksi Segmen"
+msgstr "Segment Connections"
+
+#: ui/components/download_add_dialog.slint
+msgid "Referer (opsional)"
+msgstr "Referer (optional)"
+
+#: ui/components/download_add_dialog.slint
+msgid "https://situs-asal.example/"
+msgstr "https://source-site.example/"
+
+#: ui/components/download_add_dialog.slint
+msgid "Folder Unduhan Default"
+msgstr "Default Download Folder"
+
+#: ui/components/download_add_dialog.slint
+msgid "Pilih Folder"
+msgstr "Choose Folder"
+
+#: ui/components/download_add_dialog.slint, ui/components/engine_setup_dialog.slint, ui/components/model_manager_dialog.slint, ui/components/print_dialog.slint, ui/components/settings_about_section.slint, ui/components/stream_source_dialog.slint, ui/components/youtube_sidebar.slint, ui/views/library.slint, ui/views/settings.slint
+msgid "Batal"
+msgstr "Cancel"
+
+#: ui/components/download_add_dialog.slint
+msgid "Mulai Unduh"
+msgstr "Start Download"
+
+#: ui/components/download_extension_dialog.slint
+msgid "Pasang Ekstensi Chrome (MPlay Web Grabber)"
+msgstr "Install Chrome Extension (MPlay Web Grabber)"
+
+#: ui/components/download_extension_dialog.slint
+msgid "Tutup panduan ekstensi"
+msgstr "Close extension guide"
+
+#: ui/components/download_extension_dialog.slint
+msgid "Status:"
+msgstr "Status:"
+
+#: ui/components/download_extension_dialog.slint
+msgid "Ekstensi Terhubung Aktif"
+msgstr "Extension Connected"
+
+#: ui/components/download_extension_dialog.slint
+msgid "Native Host Terdaftar (siap dipakai dari Chrome)"
+msgstr "Native Host Registered (ready to use in Chrome)"
+
+#: ui/components/download_extension_dialog.slint
+msgid "Belum Terpasang / Menunggu Pairing"
+msgstr "Not Installed / Waiting for Pairing"
+
+#: ui/components/download_extension_dialog.slint
+msgid "1. Siapkan folder ekstensi & buka halaman chrome://extensions"
+msgstr "1. Prepare extension folder & open chrome://extensions"
+
+#: ui/components/download_extension_dialog.slint
+msgid "Buka Folder & chrome://extensions"
+msgstr "Open Folder & chrome://extensions"
+
+#: ui/components/download_extension_dialog.slint
+msgid "Salin Path Folder"
+msgstr "Copy Folder Path"
+
+#: ui/components/download_extension_dialog.slint
+msgid "2. Di Chrome: aktifkan Developer mode (kanan atas), klik Load unpacked, lalu pilih folder chrome-extension di atas."
+msgstr "2. In Chrome: enable Developer mode (top right), click Load unpacked, then select the chrome-extension folder above."
+
+#: ui/components/download_extension_dialog.slint
+msgid "Extension ID sudah dikunci tetap (tanpa tempel ID manual) dan Native Host didaftarkan otomatis."
+msgstr "Extension ID is pinned (no manual ID paste needed) and Native Host is registered automatically."
+
+#: ui/components/download_extension_dialog.slint
+msgid "ID Ekstensi Tetap & ID Tambahan (opsional):"
+msgstr "Pinned Extension ID & Additional IDs (optional):"
+
+#: ui/components/download_extension_dialog.slint
+msgid "Daftarkan Ulang"
+msgstr "Re-register"
+
+#: ui/components/download_extension_dialog.slint
+msgid "Cabut"
+msgstr "Revoke"
+
+#: ui/components/download_extension_dialog.slint
+msgid "Token HTTP Lokal: {}"
+msgstr "Local HTTP Token: {}"
+
+#: ui/components/download_extension_dialog.slint, ui/components/stream_manage_bar.slint
+msgid "Periksa Status"
+msgstr "Check Status"
+
+#: ui/components/engine_setup_dialog.slint
+msgid "Unduh Awal & Komponen Engine Runtime"
+msgstr "Initial Download & Runtime Engine Components"
+
+#: ui/components/engine_setup_dialog.slint
+msgid "Komponen berikut tidak dibundel dalam installer agar ukuran ringkas. Unduhan resmi diverifikasi SHA-256 otomatis (file model Whisper dikelola terpisah di Subtitle Studio)."
+msgstr "The following components are not bundled in the installer to keep its size small. Official downloads are automatically SHA-256 verified (Whisper models are managed separately in Subtitle Studio)."
+
+#: ui/components/engine_setup_dialog.slint
+msgid "Perbarui"
+msgstr "Update"
+
+#: ui/components/engine_setup_dialog.slint, ui/components/state_views.slint, ui/views/auto_subtitle.slint, ui/views/converter.slint, ui/views/document_viewer.slint, ui/views/library.slint, ui/views/markdown_viewer.slint, ui/views/radio_tv.slint, ui/views/youtube.slint
+msgid "Coba lagi"
+msgstr "Retry"
+
+#: ui/components/engine_setup_dialog.slint, ui/components/model_manager_dialog.slint
+msgid "Unduh"
+msgstr "Download"
+
+#: ui/components/engine_setup_dialog.slint
+msgid "Pilih Manual"
+msgstr "Select Manually"
+
+#: ui/components/engine_setup_dialog.slint
+msgid "Semua sudah lengkap"
+msgstr "All components ready"
+
+#: ui/components/engine_setup_dialog.slint
+msgid "Direktori engine: "
+msgstr "Engine directory: "
+
+#: ui/components/engine_setup_dialog.slint
+msgid "Nanti saja"
+msgstr "Later"
+
+#: ui/components/engine_setup_dialog.slint
+msgid "Mengunduh..."
+msgstr "Downloading..."
+
+#: ui/components/engine_setup_dialog.slint
+msgid "Unduh Semua yang Hilang"
+msgstr "Download All Missing"
+
+#: ui/components/engine_setup_dialog.slint, ui/views/downloader.slint
+msgid "Selesai"
+msgstr "Done"
+
+#: ui/components/epg_panel.slint
+msgid "Panduan EPG"
+msgstr "EPG Guide"
+
+#: ui/components/epg_panel.slint
+msgid "Belum ada jadwal EPG untuk saluran ini. Import berkas atau URL XMLTV untuk melihat jadwal harian."
+msgstr "No EPG schedule for this channel yet. Import an XMLTV file or URL to view the daily guide."
+
+#: ui/components/equalizer_panel.slint, ui/main.slint, ui/views/now_playing_audio.slint
+msgid "Datar"
+msgstr "Flat"
+
+#: ui/components/equalizer_panel.slint
+msgid "Equalizer 10-band"
+msgstr "10-Band Equalizer"
+
+#: ui/components/equalizer_panel.slint, ui/components/settings_windows_section.slint, ui/views/settings.slint
+msgid "Aktif"
+msgstr "Enabled"
+
+#: ui/components/equalizer_panel.slint, ui/components/settings_windows_section.slint, ui/views/settings.slint
+msgid "Nonaktif"
+msgstr "Disabled"
+
+#: ui/components/equalizer_panel.slint
+msgid "Rock"
+msgstr "Rock"
+
+#: ui/components/equalizer_panel.slint
+msgid "Pop"
+msgstr "Pop"
+
+#: ui/components/equalizer_panel.slint
+msgid "Jazz"
+msgstr "Jazz"
+
+#: ui/components/equalizer_panel.slint
+msgid "Klasik"
+msgstr "Classical"
+
+#: ui/components/equalizer_panel.slint
+msgid "Vokal"
+msgstr "Vocal"
+
+#: ui/components/equalizer_panel.slint
+msgid "Bass Boost"
+msgstr "Bass Boost"
+
+#: ui/components/equalizer_panel.slint, ui/components/print_dialog.slint
+msgid "Kustom"
+msgstr "Custom"
+
+#: ui/components/equalizer_panel.slint
+msgid "Reset"
+msgstr "Reset"
+
+#: ui/components/image_info_panel.slint
+msgid "Info gambar"
+msgstr "Image info"
+
+#: ui/components/image_info_panel.slint
+msgid "Tutup panel info"
+msgstr "Close info panel"
+
+#: ui/components/image_info_panel.slint
+msgid "Berkas"
+msgstr "File"
+
+#: ui/components/image_info_panel.slint, ui/components/subtitle_sidebar.slint
+msgid "Format"
+msgstr "Format"
+
+#: ui/components/image_info_panel.slint
+msgid "Ukuran"
+msgstr "Size"
+
+#: ui/components/image_info_panel.slint
+msgid "Ruang warna"
+msgstr "Color space"
+
+#: ui/components/image_info_panel.slint, ui/components/print_dialog.slint
+msgid "Orientasi"
+msgstr "Orientation"
+
+#: ui/components/image_info_panel.slint
+msgid "Metadata EXIF"
+msgstr "EXIF Metadata"
+
+#: ui/components/image_info_panel.slint
+msgid "Kamera"
+msgstr "Camera"
+
+#: ui/components/image_info_panel.slint
+msgid "Lensa"
+msgstr "Lens"
+
+#: ui/components/image_info_panel.slint
+msgid "ISO"
+msgstr "ISO"
+
+#: ui/components/image_info_panel.slint
+msgid "Shutter"
+msgstr "Shutter"
+
+#: ui/components/image_info_panel.slint
+msgid "Bukaan"
+msgstr "Aperture"
+
+#: ui/components/image_info_panel.slint
+msgid "Diambil"
+msgstr "Taken"
+
+#: ui/components/image_info_panel.slint
+msgid "GPS"
+msgstr "GPS"
+
+#: ui/components/markdown_blocks.slint
+msgid "kode"
+msgstr "code"
+
+#: ui/components/markdown_blocks.slint
+msgid "Media tidak dapat dimuat"
+msgstr "Unable to load media"
+
+#: ui/components/markdown_blocks.slint, ui/views/markdown_viewer.slint
+msgid "Sumber"
+msgstr "Source"
+
+#: ui/components/markdown_blocks.slint
+msgid "Salin sumber"
+msgstr "Copy source"
+
+#: ui/components/mini_player.slint, ui/components/player_osd_bottom.slint
+msgid "Sebelumnya"
+msgstr "Previous"
+
+#: ui/components/mini_player.slint, ui/components/pip_overlay.slint, ui/components/player_osd_bottom.slint, ui/components/stream_preview_pane.slint
+msgid "Jeda"
+msgstr "Pause"
+
+#: ui/components/mini_player.slint, ui/components/pip_overlay.slint, ui/components/player_osd_bottom.slint, ui/components/stream_preview_pane.slint, ui/components/youtube_video_card.slint, ui/views/library.slint
+msgid "Putar"
+msgstr "Play"
+
+#: ui/components/mini_player.slint, ui/components/player_osd_bottom.slint
+msgid "Berhenti"
+msgstr "Stop"
+
+#: ui/components/mini_player.slint, ui/components/player_osd_bottom.slint
+msgid "Berikutnya"
+msgstr "Next"
+
+#: ui/components/mini_player.slint
+msgid "Menyiapkan stream..."
+msgstr "Preparing stream..."
+
+#: ui/components/mini_player.slint
+msgid "Tampilkan video mini (PiP)"
+msgstr "Show mini video (PiP)"
+
+#: ui/components/mini_player.slint
+msgid "Sembunyikan video mini (PiP)"
+msgstr "Hide mini video (PiP)"
+
+#: ui/components/mini_player.slint, ui/views/library.slint
+msgid "Buka pemutar"
+msgstr "Open player"
+
+#: ui/components/mini_player.slint, ui/components/player_osd_bottom.slint, ui/components/player_osd_top.slint, ui/components/video_settings_popup.slint
+msgid "Muat subtitle eksternal"
+msgstr "Load external subtitle"
+
+#: ui/components/mini_player.slint, ui/components/player_osd_bottom.slint, ui/components/video_settings_popup.slint
+msgid "Pengaturan video"
+msgstr "Video settings"
+
+#: ui/components/mini_player.slint, ui/components/player_osd_bottom.slint
+msgid "Layar penuh"
+msgstr "Fullscreen"
+
+#: ui/components/model_manager_dialog.slint
+msgid "Kelola model transkripsi & translasi"
+msgstr "Manage transcription & translation models"
+
+#: ui/components/model_manager_dialog.slint
+msgid "Ruang disk terpakai: "
+msgstr "Disk space used: "
+
+#: ui/components/model_manager_dialog.slint
+msgid "Import model lokal"
+msgstr "Import local model"
+
+#: ui/components/model_manager_dialog.slint
+msgid "Rekomendasi"
+msgstr "Recommended"
+
+#: ui/components/model_manager_dialog.slint, ui/views/converter.slint
+msgid "Hapus"
+msgstr "Delete"
+
+#: ui/components/model_selector.slint
+msgid "Terpasang"
+msgstr "Installed"
+
+#: ui/components/model_selector.slint
+msgid "Belum"
+msgstr "Missing"
+
+#: ui/components/pdf_info_panel.slint, ui/views/markdown_viewer.slint
+msgid "Informasi Dokumen"
+msgstr "Document Information"
+
+#: ui/components/pdf_info_panel.slint, ui/views/markdown_viewer.slint
+msgid "Nama berkas"
+msgstr "Filename"
+
+#: ui/components/pdf_info_panel.slint, ui/views/markdown_viewer.slint
+msgid "Judul"
+msgstr "Title"
+
+#: ui/components/pdf_info_panel.slint
+msgid "Penulis"
+msgstr "Author"
+
+#: ui/components/pdf_info_panel.slint
+msgid "Subjek"
+msgstr "Subject"
+
+#: ui/components/pdf_info_panel.slint
+msgid "Jumlah halaman"
+msgstr "Page count"
+
+#: ui/components/pdf_info_panel.slint, ui/views/markdown_viewer.slint
+msgid "Ukuran berkas"
+msgstr "File size"
+
+#: ui/components/pdf_info_panel.slint
+msgid "Versi PDF"
+msgstr "PDF version"
+
+#: ui/components/pdf_nav_panel.slint
+msgid "Halaman ("
+msgstr "Page ("
+
+#: ui/components/pdf_nav_panel.slint, ui/views/document_viewer.slint
+msgid "Sembunyikan navigasi halaman"
+msgstr "Hide page navigation"
+
+#: ui/components/pdf_tab_bar.slint
+msgid "Buka dokumen PDF lain"
+msgstr "Open another PDF document"
+
+#: ui/components/pdf_tab_bar.slint
+msgid "Tutup tab"
+msgstr "Close tab"
+
+#: ui/components/pip_overlay.slint
+msgid "Video mini"
+msgstr "Mini video"
+
+#: ui/components/pip_overlay.slint
+msgid "Kembali ke Sedang Diputar"
+msgstr "Return to Now Playing"
+
+#: ui/components/pip_overlay.slint
+msgid "Sembunyikan video mini"
+msgstr "Hide mini video"
+
+#: ui/components/pip_overlay.slint
+msgid "Memuat stream video..."
+msgstr "Loading video stream..."
+
+#: ui/components/player_channel_drawer.slint
+msgid "Daftar Saluran"
+msgstr "Channel List"
+
+#: ui/components/player_channel_drawer.slint
+msgid "Tutup daftar saluran"
+msgstr "Close channel list"
+
+#: ui/components/player_channel_drawer.slint
+msgid "Daftar saluran kosong."
+msgstr "Channel list is empty."
+
+#: ui/components/player_channel_drawer.slint, ui/views/radio_tv.slint
+msgid "Hapus favorit"
+msgstr "Remove favorite"
+
+#: ui/components/player_channel_drawer.slint, ui/components/stream_sidebar.slint, ui/views/radio_tv.slint
+msgid "Favorit"
+msgstr "Favorite"
+
+#: ui/components/player_osd_bottom.slint
+msgid "Mundur 10 detik"
+msgstr "Rewind 10s"
+
+#: ui/components/player_osd_bottom.slint
+msgid "Maju 10 detik"
+msgstr "Forward 10s"
+
+#: ui/components/player_osd_bottom.slint
+msgid "Keluar layar penuh"
+msgstr "Exit fullscreen"
+
+#: ui/components/player_osd_top.slint, ui/views/now_playing_video.slint
+msgid "Saluran"
+msgstr "Channels"
+
+#: ui/components/player_osd_top.slint
+msgid "Buat subtitle"
+msgstr "Create subtitle"
+
+#: ui/components/player_osd_top.slint
+msgid "Konversi"
+msgstr "Convert"
+
+#: ui/components/player_osd_top.slint
+msgid "Lepas selalu di atas"
+msgstr "Disable always on top"
+
+#: ui/components/player_osd_top.slint
+msgid "Selalu di atas"
+msgstr "Always on top"
+
+#: ui/components/print_dialog.slint
+msgid "Cetak: "
+msgstr "Print: "
+
+#: ui/components/print_dialog.slint
+msgid "Pratinjau & Cetak"
+msgstr "Print Preview & Settings"
+
+#: ui/components/print_dialog.slint
+msgid "Tutup (Esc)"
+msgstr "Close (Esc)"
+
+#: ui/components/print_dialog.slint
+msgid "Menyiapkan pratinjau cetak..."
+msgstr "Preparing print preview..."
+
+#: ui/components/print_dialog.slint
+msgid "Halaman pratinjau sebelumnya"
+msgstr "Previous preview page"
+
+#: ui/components/print_dialog.slint
+msgid "Hal. {} ({}/{})"
+msgstr "Page {} ({}/{})"
+
+#: ui/components/print_dialog.slint
+msgid "Halaman pratinjau berikutnya"
+msgstr "Next preview page"
+
+#: ui/components/print_dialog.slint
+msgid "Printer tujuan"
+msgstr "Target printer"
+
+#: ui/components/print_dialog.slint
+msgid "Tidak ada printer terdeteksi"
+msgstr "No printers detected"
+
+#: ui/components/print_dialog.slint
+msgid "Rentang halaman (Total: "
+msgstr "Page range (Total: "
+
+#: ui/components/print_dialog.slint, ui/views/library.slint
+msgid "Semua"
+msgstr "All"
+
+#: ui/components/print_dialog.slint
+msgid "Halaman ini"
+msgstr "Current page"
+
+#: ui/components/print_dialog.slint
+msgid "Contoh: 1-3, 5, 8"
+msgstr "Example: 1-3, 5, 8"
+
+#: ui/components/print_dialog.slint
+msgid "Ukuran kertas"
+msgstr "Paper size"
+
+#: ui/components/print_dialog.slint, ui/components/subtitle_sidebar.slint, ui/components/video_settings_popup.slint, ui/main.slint, ui/views/now_playing_video.slint, ui/views/settings.slint
+msgid "Otomatis"
+msgstr "Auto"
+
+#: ui/components/print_dialog.slint
+msgid "Potret"
+msgstr "Portrait"
+
+#: ui/components/print_dialog.slint
+msgid "Lanskap"
+msgstr "Landscape"
+
+#: ui/components/print_dialog.slint
+msgid "Penyesuaian skala"
+msgstr "Scale fit"
+
+#: ui/components/print_dialog.slint
+msgid "Sesuai kertas"
+msgstr "Fit to page"
+
+#: ui/components/print_dialog.slint
+msgid "Isi penuh"
+msgstr "Fill page"
+
+#: ui/components/print_dialog.slint
+msgid "Ukuran asli"
+msgstr "Actual size"
+
+#: ui/components/print_dialog.slint
+msgid "Margin"
+msgstr "Margins"
+
+#: ui/components/print_dialog.slint
+msgid "Tanpa"
+msgstr "None"
+
+#: ui/components/print_dialog.slint
+msgid "Sempit"
+msgstr "Narrow"
+
+#: ui/components/print_dialog.slint
+msgid "Normal"
+msgstr "Normal"
+
+#: ui/components/print_dialog.slint
+msgid "Lebar"
+msgstr "Wide"
+
+#: ui/components/print_dialog.slint
+msgid "Salinan"
+msgstr "Copies"
+
+#: ui/components/print_dialog.slint
+msgid "Urutan terbalik (halaman akhir lebih dulu)"
+msgstr "Reverse order (last page first)"
+
+#: ui/components/print_dialog.slint
+msgid "Sertakan nama berkas & nomor halaman"
+msgstr "Include filename & page numbers"
+
+#: ui/components/print_dialog.slint
+msgid "Simpan ke PDF..."
+msgstr "Save as PDF..."
+
+#: ui/components/print_dialog.slint
+msgid "Mencetak..."
+msgstr "Printing..."
+
+#: ui/components/print_dialog.slint
+msgid "Cetak"
+msgstr "Print"
+
+#: ui/components/queue_panel.slint, ui/components/video_settings_popup.slint, ui/main.slint, ui/views/now_playing_audio.slint
+msgid "Ulang: Mati"
+msgstr "Repeat: Off"
+
+#: ui/components/queue_panel.slint, ui/views/now_playing_audio.slint
+msgid "Antrian"
+msgstr "Queue"
+
+#: ui/components/queue_panel.slint
+msgid "Matikan acak"
+msgstr "Disable shuffle"
+
+#: ui/components/queue_panel.slint
+msgid "Acak urutan"
+msgstr "Shuffle order"
+
+#: ui/components/queue_panel.slint
+msgid "Tambah lagu ke antrian"
+msgstr "Add tracks to queue"
+
+#: ui/components/queue_panel.slint
+msgid "Simpan antrian ke playlist"
+msgstr "Save queue to playlist"
+
+#: ui/components/queue_panel.slint
+msgid "Kosongkan antrian"
+msgstr "Clear queue"
+
+#: ui/components/queue_panel.slint
+msgid "Antrian lagu kosong"
+msgstr "Track queue is empty"
+
+#: ui/components/queue_panel.slint
+msgid "Tambahkan berkas audio untuk mulai memutar daftar putar."
+msgstr "Add audio files to start playing a playlist."
+
+#: ui/components/queue_panel.slint
+msgid "Tambah lagu"
+msgstr "Add tracks"
+
+#: ui/components/queue_panel.slint
+msgid "Pindah ke atas"
+msgstr "Move up"
+
+#: ui/components/queue_panel.slint
+msgid "Pindah ke bawah"
+msgstr "Move down"
+
+#: ui/components/queue_panel.slint
+msgid "Hapus dari antrian"
+msgstr "Remove from queue"
+
+#: ui/components/settings_about_section.slint
+msgid "Tentang & Diagnostik"
+msgstr "About & Diagnostics"
+
+#: ui/components/settings_about_section.slint
+msgid "Pembaruan aplikasi, status deteksi komponen pemutar, konverter, engine transkripsi lokal, dan folder data."
+msgstr "Application updates, detection status of player, converter, local transcription components, and data folder."
+
+#: ui/components/settings_about_section.slint
+msgid "Versi aplikasi"
+msgstr "App version"
+
+#: ui/components/settings_about_section.slint
+msgid "Memeriksa..."
+msgstr "Checking..."
+
+#: ui/components/settings_about_section.slint
+msgid "Periksa Update"
+msgstr "Check for Updates"
+
+#: ui/components/settings_about_section.slint
+msgid "Unduh Update"
+msgstr "Download Update"
+
+#: ui/components/settings_about_section.slint
+msgid "Pasang & Mulai Ulang"
+msgstr "Install & Restart"
+
+#: ui/components/settings_about_section.slint
+msgid "Engine libmpv"
+msgstr "libmpv Engine"
+
+#: ui/components/settings_about_section.slint
+msgid "FFmpeg & FFprobe"
+msgstr "FFmpeg & FFprobe"
+
+#: ui/components/settings_about_section.slint
+msgid "Engine Whisper"
+msgstr "Whisper Engine"
+
+#: ui/components/settings_about_section.slint
+msgid "Engine Terjemahan"
+msgstr "Translation Engine"
+
+#: ui/components/settings_about_section.slint
+msgid "Engine yt-dlp"
+msgstr "yt-dlp Engine"
+
+#: ui/components/settings_about_section.slint
+msgid "Menu Open With"
+msgstr "Open With Menu"
+
+#: ui/components/settings_about_section.slint
+msgid "Folder data & log"
+msgstr "Data & log folder"
+
+#: ui/components/settings_about_section.slint
+msgid "Unduh / Kelola Engine"
+msgstr "Download / Manage Engines"
+
+#: ui/components/settings_about_section.slint
+msgid "Perbarui Open With"
+msgstr "Refresh Open With"
+
+#: ui/components/settings_about_section.slint
+msgid "Daftarkan ke Open With"
+msgstr "Register Open With"
+
+#: ui/components/settings_about_section.slint
+msgid "Buka folder data"
+msgstr "Open data folder"
+
+#: ui/components/settings_about_section.slint
+msgid "Segarkan diagnostik"
+msgstr "Refresh diagnostics"
+
+#: ui/components/settings_windows_section.slint
+msgid "Integrasi Windows Desktop"
+msgstr "Windows Desktop Integration"
+
+#: ui/components/settings_windows_section.slint
+msgid "Atur perilaku jendela tunggal, System Tray, kontrol media Windows (SMTC), progres Taskbar, dan menu klik-kanan Explorer."
+msgstr "Configure single-instance window, System Tray, Windows media controls (SMTC), Taskbar progress, and Explorer context menu."
+
+#: ui/components/settings_windows_section.slint
+msgid "Jendela tunggal (Single-Instance)"
+msgstr "Single-Instance Window"
+
+#: ui/components/settings_windows_section.slint
+msgid "Buka berkas dari Explorer ke jendela MPlay yang sedang aktif."
+msgstr "Open files from Explorer in the currently active MPlay window."
+
+#: ui/components/settings_windows_section.slint
+msgid "Perkecil ke System Tray"
+msgstr "Minimize to System Tray"
+
+#: ui/components/settings_windows_section.slint
+msgid "Menutup jendela menjaga MPlay tetap berjalan di ikon tray kanan bawah."
+msgstr "Closing the window keeps MPlay running in the bottom-right tray icon."
+
+#: ui/components/settings_windows_section.slint
+msgid "Kontrol Media Windows (SMTC)"
+msgstr "Windows Media Controls (SMTC)"
+
+#: ui/components/settings_windows_section.slint
+msgid "Tampilkan judul & tombol media di Quick Settings, Lock Screen, dan tombol keyboard."
+msgstr "Show title & media buttons in Quick Settings, Lock Screen, and media keys."
+
+#: ui/components/settings_windows_section.slint
+msgid "Progres di ikon Taskbar"
+msgstr "Taskbar Icon Progress"
+
+#: ui/components/settings_windows_section.slint
+msgid "Tampilkan bilah progres konversi, unduhan, & Subtitle Studio di Taskbar."
+msgstr "Show conversion, download, & Subtitle Studio progress bar on the Taskbar."
+
+#: ui/components/settings_windows_section.slint
+msgid "Cegah layar tidur saat video"
+msgstr "Keep Display Awake on Video"
+
+#: ui/components/settings_windows_section.slint
+msgid "Menjaga monitor tetap menyala selama pemutaran video aktif (bukan audio)."
+msgstr "Keep the monitor awake during active video playback (not audio-only)."
+
+#: ui/components/settings_windows_section.slint
+msgid "Notifikasi Toast selesai"
+msgstr "Completion Toast Notifications"
+
+#: ui/components/settings_windows_section.slint
+msgid "Kirim notifikasi Windows saat tugas panjang selesai di latar belakang."
+msgstr "Send a Windows notification when a long background task finishes."
+
+#: ui/components/settings_windows_section.slint
+msgid "Menu klik-kanan Explorer"
+msgstr "Explorer Context Menu"
+
+#: ui/components/settings_windows_section.slint
+msgid "Tambahkan 'Putar dengan MPlay' dan 'Tambahkan ke Antrean MPlay' di Explorer (HKCU)."
+msgstr "Add 'Play with MPlay' and 'Add to MPlay Queue' in Explorer (HKCU)."
+
+#: ui/components/settings_windows_section.slint
+msgid "Asosiasi & Aplikasi Bawaan"
+msgstr "Associations & Default Apps"
+
+#: ui/components/settings_windows_section.slint
+msgid "Perbarui Asosiasi"
+msgstr "Refresh Associations"
+
+#: ui/components/settings_windows_section.slint
+msgid "Daftarkan Open With"
+msgstr "Register Open With"
+
+#: ui/components/settings_windows_section.slint
+msgid "Cabut Asosiasi"
+msgstr "Remove Associations"
+
+#: ui/components/settings_windows_section.slint
+msgid "Aplikasi Bawaan Windows"
+msgstr "Windows Default Apps"
+
+#: ui/components/sidebar.slint
+msgid "Ciutkan menu"
+msgstr "Collapse sidebar"
+
+#: ui/components/sidebar.slint
+msgid "Perluas menu"
+msgstr "Expand sidebar"
+
+#: ui/components/sidebar.slint
+msgid "Sedang Diputar"
+msgstr "Now Playing"
+
+#: ui/components/sidebar.slint, ui/main.slint
+msgid "Pustaka"
+msgstr "Library"
+
+#: ui/components/sidebar.slint, ui/main.slint
+msgid "Penampil Gambar"
+msgstr "Image Viewer"
+
+#: ui/components/sidebar.slint, ui/main.slint
+msgid "Radio & TV"
+msgstr "Radio & TV"
+
+#: ui/components/sidebar.slint, ui/main.slint
+msgid "YouTube"
+msgstr "YouTube"
+
+#: ui/components/sidebar.slint, ui/main.slint
+msgid "Downloader"
+msgstr "Downloader"
+
+#: ui/components/sidebar.slint, ui/main.slint
+msgid "Konverter"
+msgstr "Converter"
+
+#: ui/components/sidebar.slint, ui/main.slint
+msgid "Subtitle Studio"
+msgstr "Subtitle Studio"
+
+#: ui/components/sidebar.slint, ui/views/library.slint
+msgid "PDF"
+msgstr "PDF"
+
+#: ui/components/sidebar.slint, ui/views/library.slint
+msgid "Markdown"
+msgstr "Markdown"
+
+#: ui/components/sidebar.slint, ui/main.slint, ui/views/converter.slint
+msgid "Pengaturan"
+msgstr "Settings"
+
+#: ui/components/split_add_button.slint, ui/views/converter.slint
+msgid "Tambah file"
+msgstr "Add file"
+
+#: ui/components/split_add_button.slint
+msgid "Tambah folder"
+msgstr "Add folder"
+
+#: ui/components/state_views.slint
+msgid "Memuat data..."
+msgstr "Loading data..."
+
+#: ui/components/state_views.slint
+msgid "Gagal memuat data"
+msgstr "Failed to load data"
+
+#: ui/components/stream_check_bar.slint
+msgid "Memeriksa status saluran dari atas ke bawah"
+msgstr "Checking channel status from top to bottom"
+
+#: ui/components/stream_check_bar.slint
+msgid "Aktif: "
+msgstr "Active: "
+
+#: ui/components/stream_check_bar.slint
+msgid "Gagal: "
+msgstr "Failed: "
+
+#: ui/components/stream_check_bar.slint
+msgid "Offline: "
+msgstr "Offline: "
+
+#: ui/components/stream_check_bar.slint, ui/components/subtitle_sidebar.slint
+msgid "Hentikan"
+msgstr "Stop"
+
+#: ui/components/stream_check_bar.slint
+msgid "Hapus saluran bermasalah:"
+msgstr "Remove broken channels:"
+
+#: ui/components/stream_check_bar.slint
+msgid "Hapus Gagal"
+msgstr "Remove Failed"
+
+#: ui/components/stream_check_bar.slint
+msgid "Hapus Offline"
+msgstr "Remove Offline"
+
+#: ui/components/stream_check_bar.slint
+msgid "Hapus Gagal & Offline"
+msgstr "Remove Failed & Offline"
+
+#: ui/components/stream_manage_bar.slint
+msgid "Muat Siaran Publik"
+msgstr "Load Public Streams"
+
+#: ui/components/stream_manage_bar.slint
+msgid "TV Indonesia"
+msgstr "Indonesian TV"
+
+#: ui/components/stream_manage_bar.slint
+msgid "Radio Indonesia"
+msgstr "Indonesian Radio"
+
+#: ui/components/stream_manage_bar.slint
+msgid "TV Internasional"
+msgstr "International TV"
+
+#: ui/components/stream_manage_bar.slint
+msgid "Radio Global"
+msgstr "Global Radio"
+
+#: ui/components/stream_manage_bar.slint
+msgid "Sumber & Utilitas"
+msgstr "Sources & Utilities"
+
+#: ui/components/stream_manage_bar.slint, ui/views/radio_tv.slint
+msgid "Import M3U"
+msgstr "Import M3U"
+
+#: ui/components/stream_manage_bar.slint
+msgid "Tambah URL"
+msgstr "Add URL"
+
+#: ui/components/stream_manage_bar.slint
+msgid "Import EPG"
+msgstr "Import EPG"
+
+#: ui/components/stream_manage_bar.slint
+msgid "Hentikan Cek"
+msgstr "Stop Check"
+
+#: ui/components/stream_manage_bar.slint
+msgid "Hapus Bermasalah"
+msgstr "Remove Broken"
+
+#: ui/components/stream_manage_bar.slint
+msgid "Segarkan"
+msgstr "Refresh"
+
+#: ui/components/stream_preview_pane.slint
+msgid "Pratinjau Saluran"
+msgstr "Channel Preview"
+
+#: ui/components/stream_preview_pane.slint
+msgid "Klik saluran di daftar tengah untuk langsung memutar tanpa berpindah tab."
+msgstr "Click a channel in the center list to play immediately without switching tabs."
+
+#: ui/components/stream_preview_pane.slint
+msgid "Menyambungkan siaran..."
+msgstr "Connecting stream..."
+
+#: ui/components/stream_preview_pane.slint
+msgid "Belum ada saluran diputar"
+msgstr "No channel playing"
+
+#: ui/components/stream_preview_pane.slint
+msgid "Layar Pemutar"
+msgstr "Player Screen"
+
+#: ui/components/stream_sidebar.slint, ui/views/downloader.slint
+msgid "Kategori"
+msgstr "Categories"
+
+#: ui/components/stream_sidebar.slint
+msgid "Semua Saluran"
+msgstr "All Channels"
+
+#: ui/components/stream_sidebar.slint
+msgid "Terakhir Ditonton"
+msgstr "Recently Watched"
+
+#: ui/components/stream_sidebar.slint
+msgid "Televisi (TV)"
+msgstr "Television (TV)"
+
+#: ui/components/stream_sidebar.slint
+msgid "Radio"
+msgstr "Radio"
+
+#: ui/components/stream_sidebar.slint
+msgid "Sumber Playlist"
+msgstr "Playlist Sources"
+
+#: ui/components/stream_sidebar.slint
+msgid "Semua sumber"
+msgstr "All sources"
+
+#: ui/components/stream_sidebar.slint
+msgid "Segarkan sumber ini"
+msgstr "Refresh this source"
+
+#: ui/components/stream_sidebar.slint
+msgid "Hapus sumber ini"
+msgstr "Delete this source"
+
+#: ui/components/stream_sidebar.slint
+msgid "Grup Saluran"
+msgstr "Channel Groups"
+
+#: ui/components/stream_source_dialog.slint
+msgid "Tambah saluran manual"
+msgstr "Add channel manually"
+
+#: ui/components/stream_source_dialog.slint, ui/views/radio_tv.slint
+msgid "Edit saluran"
+msgstr "Edit channel"
+
+#: ui/components/stream_source_dialog.slint
+msgid "Import playlist M3U / M3U8"
+msgstr "Import M3U / M3U8 playlist"
+
+#: ui/components/stream_source_dialog.slint
+msgid "Import panduan EPG (XMLTV)"
+msgstr "Import EPG guide (XMLTV)"
+
+#: ui/components/stream_source_dialog.slint
+msgid "Nama saluran"
+msgstr "Channel name"
+
+#: ui/components/stream_source_dialog.slint
+msgid "Nama sumber"
+msgstr "Source name"
+
+#: ui/components/stream_source_dialog.slint
+msgid "Mis. Radio Nusantara"
+msgstr "e.g. Nusantara Radio"
+
+#: ui/components/stream_source_dialog.slint
+msgid "Mis. Playlist TV Nasional"
+msgstr "e.g. National TV Playlist"
+
+#: ui/components/stream_source_dialog.slint
+msgid "URL stream"
+msgstr "Stream URL"
+
+#: ui/components/stream_source_dialog.slint
+msgid "URL atau path berkas"
+msgstr "URL or file path"
+
+#: ui/components/stream_source_dialog.slint
+msgid "https://... atau pilih berkas .xml"
+msgstr "https://... or choose .xml file"
+
+#: ui/components/stream_source_dialog.slint
+msgid "https://... atau pilih berkas .m3u8"
+msgstr "https://... or choose .m3u8 file"
+
+#: ui/components/stream_source_dialog.slint
+msgid "https://..."
+msgstr "https://..."
+
+#: ui/components/stream_source_dialog.slint, ui/views/now_playing_audio.slint, ui/views/now_playing_video.slint
+msgid "Pilih berkas"
+msgstr "Choose file"
+
+#: ui/components/stream_source_dialog.slint
+msgid "Jenis"
+msgstr "Type"
+
+#: ui/components/stream_source_dialog.slint
+msgid "Grup / kategori"
+msgstr "Group / category"
+
+#: ui/components/stream_source_dialog.slint
+msgid "Umum"
+msgstr "General"
+
+#: ui/components/stream_source_dialog.slint
+msgid "User-Agent (opsional)"
+msgstr "User-Agent (optional)"
+
+#: ui/components/stream_source_dialog.slint
+msgid "Kosongkan untuk bawaan MPlay"
+msgstr "Leave empty for MPlay default"
+
+#: ui/components/stream_source_dialog.slint
+msgid "Simpan perubahan"
+msgstr "Save changes"
+
+#: ui/components/stream_source_dialog.slint
+msgid "Simpan saluran"
+msgstr "Save channel"
+
+#: ui/components/stream_source_dialog.slint
+msgid "Import sumber"
+msgstr "Import source"
+
+#: ui/components/subtitle_editor.slint
+msgid "Lompat pratinjau ke segmen ini"
+msgstr "Jump preview to this segment"
+
+#: ui/components/subtitle_editor.slint
+msgid "Pisah segmen"
+msgstr "Split segment"
+
+#: ui/components/subtitle_editor.slint
+msgid "Gabung dengan berikutnya"
+msgstr "Merge with next"
+
+#: ui/components/subtitle_editor.slint
+msgid "Hapus segmen"
+msgstr "Delete segment"
+
+#: ui/components/subtitle_editor.slint, ui/components/subtitle_timeline.slint
+msgid "Tambah segmen"
+msgstr "Add segment"
+
+#: ui/components/subtitle_editor.slint
+msgid "Offset -250 ms"
+msgstr "Offset -250 ms"
+
+#: ui/components/subtitle_editor.slint
+msgid "Offset +250 ms"
+msgstr "Offset +250 ms"
+
+#: ui/components/subtitle_editor.slint, ui/views/auto_subtitle.slint
+msgid "Simpan Subtitle"
+msgstr "Save Subtitle"
+
+#: ui/components/subtitle_preview.slint
+msgid "Pilih video atau audio untuk pratinjau & transkripsi"
+msgstr "Select a video or audio file for preview & transcription"
+
+#: ui/components/subtitle_preview.slint
+msgid "Mode audio — gunakan waveform & timeline di bawah untuk menyelaraskan subtitle"
+msgstr "Audio mode — use waveform & timeline below to align subtitles"
+
+#: ui/components/subtitle_preview.slint
+msgid "Jeda pratinjau"
+msgstr "Pause preview"
+
+#: ui/components/subtitle_preview.slint
+msgid "Putar pratinjau"
+msgstr "Play preview"
+
+#: ui/components/subtitle_preview.slint
+msgid "Tampilkan overlay subtitle"
+msgstr "Show subtitle overlay"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Sumber media"
+msgstr "Media source"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Belum dipilih"
+msgstr "Not selected"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Hapus sumber media"
+msgstr "Remove media source"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Pengaturan Backend"
+msgstr "Backend Settings"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Backend"
+msgstr "Backend"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "GPU saja"
+msgstr "GPU only"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Mode CPU aktif"
+msgstr "CPU mode active"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Perangkat keras aktif"
+msgstr "Hardware acceleration active"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Transkripsi berjalan lokal tanpa internet."
+msgstr "Transcription runs locally without internet."
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Pengaturan Transkripsi"
+msgstr "Transcription Settings"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Pilih media dulu"
+msgstr "Select media first"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Model"
+msgstr "Model"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Bahasa"
+msgstr "Language"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Kecepatan"
+msgstr "Speed"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Cepat (VAD)"
+msgstr "Fast (VAD)"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Akurat"
+msgstr "Accurate"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Segmen"
+msgstr "Segment"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "dtk"
+msgstr "sec"
+
+#: ui/components/subtitle_sidebar.slint, ui/components/subtitle_timeline.slint, ui/components/youtube_video_card.slint, ui/views/downloader.slint, ui/views/library.slint
+msgid "Audio"
+msgstr "Audio"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Translasi hasil transkripsi"
+msgstr "Translate transcription output"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Pengaturan Translasi"
+msgstr "Translation Settings"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Bahasa Sumber"
+msgstr "Source Language"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Bahasa Translasi"
+msgstr "Target Language"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Gaya"
+msgstr "Style"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Kasual (aku/kamu)"
+msgstr "Casual (friendly)"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Santai (gue/lo)"
+msgstr "Colloquial (relaxed)"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Formal (saya/Anda)"
+msgstr "Formal (polite)"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Apa adanya (tanpa filter)"
+msgstr "Literal (unfiltered)"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Proses Subtitle"
+msgstr "Process Subtitle"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Mengolah..."
+msgstr "Processing..."
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Terjemahkan Subtitle"
+msgstr "Translate Subtitle"
+
+#: ui/components/subtitle_sidebar.slint
+msgid "Buat Subtitle"
+msgstr "Generate Subtitle"
+
+#: ui/components/subtitle_timeline.slint
+msgid "Urungkan (Ctrl+Z)"
+msgstr "Undo (Ctrl+Z)"
+
+#: ui/components/subtitle_timeline.slint
+msgid "Ulangi (Ctrl+Shift+Z)"
+msgstr "Redo (Ctrl+Shift+Z)"
+
+#: ui/components/subtitle_timeline.slint
+msgid "Perkecil zoom timeline"
+msgstr "Zoom out timeline"
+
+#: ui/components/subtitle_timeline.slint
+msgid "Perbesar zoom timeline"
+msgstr "Zoom in timeline"
+
+#: ui/components/subtitle_timeline.slint
+msgid "Belum ada segmen — klik Buat subtitle, Buka SRT/VTT, atau Tambah segmen"
+msgstr "No segments yet — click Generate subtitle, Open SRT/VTT, or Add segment"
+
+#: ui/components/top_toolbar.slint, ui/main.slint
+msgid "MPlay"
+msgstr "MPlay"
+
+#: ui/components/top_toolbar.slint, ui/views/library.slint
+msgid "Buka media"
+msgstr "Open media"
+
+#: ui/components/top_toolbar.slint
+msgid "Tema gelap"
+msgstr "Dark theme"
+
+#: ui/components/top_toolbar.slint
+msgid "Tema terang"
+msgstr "Light theme"
+
+#: ui/components/top_toolbar.slint
+msgid "Ikuti tema sistem"
+msgstr "Follow system theme"
+
+#: ui/components/top_toolbar.slint
+msgid "Minimalkan"
+msgstr "Minimize"
+
+#: ui/components/top_toolbar.slint
+msgid "Pulihkan"
+msgstr "Restore"
+
+#: ui/components/top_toolbar.slint
+msgid "Perbesar"
+msgstr "Maximize"
+
+#: ui/components/transport_controls.slint
+msgid "Nyalakan suara"
+msgstr "Unmute"
+
+#: ui/components/transport_controls.slint
+msgid "Bisukan suara"
+msgstr "Mute"
+
+#: ui/components/transport_controls.slint
+msgid "Volume"
+msgstr "Volume"
+
+#: ui/components/transport_controls.slint
+msgid "Kecepatan pemutaran "
+msgstr "Playback speed "
+
+#: ui/components/video_settings_popup.slint, ui/main.slint, ui/views/now_playing_video.slint
+msgid "A-B: Mati"
+msgstr "A-B: Off"
+
+#: ui/components/video_settings_popup.slint, ui/main.slint, ui/views/now_playing_video.slint
+msgid "Putih"
+msgstr "White"
+
+#: ui/components/video_settings_popup.slint
+msgid "Tutup panel"
+msgstr "Close panel"
+
+#: ui/components/video_settings_popup.slint
+msgid "hwdec: "
+msgstr "hwdec: "
+
+#: ui/components/video_settings_popup.slint
+msgid "Rasio: "
+msgstr "Aspect: "
+
+#: ui/components/video_settings_popup.slint
+msgid "Putar "
+msgstr "Play "
+
+#: ui/components/video_settings_popup.slint
+msgid "Ulang: Aktif"
+msgstr "Repeat: On"
+
+#: ui/components/video_settings_popup.slint
+msgid "Delay subtitle"
+msgstr "Subtitle delay"
+
+#: ui/components/video_settings_popup.slint
+msgid "Ukuran subtitle"
+msgstr "Subtitle size"
+
+#: ui/components/video_settings_popup.slint
+msgid "Posisi subtitle"
+msgstr "Subtitle position"
+
+#: ui/components/video_settings_popup.slint
+msgid "Delay audio"
+msgstr "Audio delay"
+
+#: ui/components/video_settings_popup.slint
+msgid "Warna: "
+msgstr "Color: "
+
+#: ui/components/video_settings_popup.slint
+msgid "Kecerahan"
+msgstr "Brightness"
+
+#: ui/components/video_settings_popup.slint
+msgid "Kontras"
+msgstr "Contrast"
+
+#: ui/components/video_settings_popup.slint
+msgid "Saturasi"
+msgstr "Saturation"
+
+#: ui/components/video_settings_popup.slint
+msgid "Gamma"
+msgstr "Gamma"
+
+#: ui/components/video_settings_popup.slint
+msgid "Reset warna"
+msgstr "Reset color"
+
+#: ui/components/video_settings_popup.slint
+msgid "Simpan PNG"
+msgstr "Save PNG"
+
+#: ui/components/video_settings_popup.slint
+msgid "Simpan JPG"
+msgstr "Save JPG"
+
+#: ui/components/youtube_sidebar.slint
+msgid "Langganan RSS"
+msgstr "RSS Subscriptions"
+
+#: ui/components/youtube_sidebar.slint
+msgid "Tambah channel RSS"
+msgstr "Add RSS channel"
+
+#: ui/components/youtube_sidebar.slint
+msgid "Segarkan semua feed RSS"
+msgstr "Refresh all RSS feeds"
+
+#: ui/components/youtube_sidebar.slint
+msgid "URL channel, @handle, atau video..."
+msgstr "Channel URL, @handle, or video..."
+
+#: ui/components/youtube_sidebar.slint, ui/views/youtube.slint
+msgid "Mencari..."
+msgstr "Searching..."
+
+#: ui/components/youtube_sidebar.slint, ui/components/youtube_video_card.slint
+msgid "Ikuti"
+msgstr "Subscribe"
+
+#: ui/components/youtube_sidebar.slint
+msgid "Semua Feed RSS"
+msgstr "All RSS Feeds"
+
+#: ui/components/youtube_sidebar.slint
+msgid "Belum ada channel favorit."
+msgstr "No favorite channels yet."
+
+#: ui/components/youtube_sidebar.slint
+msgid "Berhenti ikuti"
+msgstr "Unsubscribe"
+
+#: ui/components/youtube_sidebar.slint
+msgid "Unduhan Lokal"
+msgstr "Local Downloads"
+
+#: ui/components/youtube_sidebar.slint
+msgid "Buka folder unduhan"
+msgstr "Open download folder"
+
+#: ui/components/youtube_sidebar.slint
+msgid "Belum ada unduhan video/audio."
+msgstr "No video/audio downloads yet."
+
+#: ui/components/youtube_sidebar.slint
+msgid "Batalkan unduhan"
+msgstr "Cancel download"
+
+#: ui/components/youtube_sidebar.slint
+msgid "Tampilkan di folder"
+msgstr "Show in folder"
+
+#: ui/components/youtube_sidebar.slint
+msgid "Hapus dari daftar"
+msgstr "Remove from list"
+
+#: ui/components/youtube_video_card.slint
+msgid "Simpan video atau audio"
+msgstr "Save video or audio"
+
+#: ui/components/youtube_video_card.slint
+msgid "Simpan"
+msgstr "Save"
+
+#: ui/components/youtube_video_card.slint
+msgid "Video MP4"
+msgstr "MP4 Video"
+
+#: ui/components/youtube_video_card.slint
+msgid "Audio M4A"
+msgstr "M4A Audio"
+
+#: ui/components/youtube_video_card.slint
+msgid "Audio MP3"
+msgstr "MP3 Audio"
+
+#: ui/components/youtube_video_card.slint
+msgid "Memuat..."
+msgstr "Loading..."
+
+#: ui/components/youtube_video_card.slint
+msgid "Diikuti"
+msgstr "Subscribed"
+
+#: ui/main.slint
+msgid "hwdec: Otomatis"
+msgstr "hwdec: Auto"
+
+#: ui/main.slint, ui/views/now_playing_video.slint
+msgid "Belum ada media dibuka"
+msgstr "No media open"
+
+#: ui/main.slint
+msgid "Penampil PDF"
+msgstr "PDF Viewer"
+
+#: ui/main.slint
+msgid "Penampil Markdown"
+msgstr "Markdown Viewer"
+
+#: ui/views/auto_subtitle.slint
+msgid "Pilih video/audio"
+msgstr "Choose video/audio"
+
+#: ui/views/auto_subtitle.slint
+msgid "Buka SRT/VTT"
+msgstr "Open SRT/VTT"
+
+#: ui/views/auto_subtitle.slint
+msgid "Kelola model"
+msgstr "Manage models"
+
+#: ui/views/auto_subtitle.slint
+msgid "Belum disimpan"
+msgstr "Unsaved"
+
+#: ui/views/auto_subtitle.slint
+msgid "Proses subtitle gagal"
+msgstr "Subtitle processing failed"
+
+#: ui/views/auto_subtitle.slint
+msgid "Timeline"
+msgstr "Timeline"
+
+#: ui/views/auto_subtitle.slint
+msgid "Editor segmen"
+msgstr "Segment editor"
+
+#: ui/views/auto_subtitle.slint
+msgid "segmen"
+msgstr "segments"
+
+#: ui/views/converter.slint
+msgid "Jeda antrian"
+msgstr "Pause queue"
+
+#: ui/views/converter.slint
+msgid "Mulai konversi"
+msgstr "Start conversion"
+
+#: ui/views/converter.slint
+msgid "Bersihkan workspace"
+msgstr "Clear workspace"
+
+#: ui/views/converter.slint
+msgid "FFmpeg belum ditemukan — taruh ffmpeg.exe dan ffprobe.exe di vendor/ffmpeg atau PATH"
+msgstr "FFmpeg not found — place ffmpeg.exe and ffprobe.exe in vendor/ffmpeg or PATH"
+
+#: ui/views/converter.slint
+msgid "Antrian konversi kosong"
+msgstr "Conversion queue is empty"
+
+#: ui/views/converter.slint
+msgid "Tambahkan satu atau banyak berkas media, pilih format target pada setiap item, lalu mulai konversi."
+msgstr "Add one or more media files, choose a target format on each item, then start conversion."
+
+#: ui/views/converter.slint
+msgid "Memeriksa metadata berkas..."
+msgstr "Inspecting file metadata..."
+
+#: ui/views/converter.slint
+msgid "Gagal menyiapkan konversi"
+msgstr "Failed to prepare conversion"
+
+#: ui/views/converter.slint, ui/views/downloader.slint
+msgid "Buka folder hasil"
+msgstr "Open output folder"
+
+#: ui/views/converter.slint
+msgid "Lihat log"
+msgstr "View log"
+
+#: ui/views/converter.slint
+msgid "Batalkan"
+msgstr "Cancel"
+
+#: ui/views/converter.slint
+msgid "Mulai"
+msgstr "Start"
+
+#: ui/views/document_viewer.slint
+msgid "Tampilkan navigasi halaman"
+msgstr "Show page navigation"
+
+#: ui/views/document_viewer.slint
+msgid "Buka PDF"
+msgstr "Open PDF"
+
+#: ui/views/document_viewer.slint
+msgid "Putar ke kiri 90 derajat"
+msgstr "Rotate left 90 degrees"
+
+#: ui/views/document_viewer.slint
+msgid "Putar ke kanan 90 derajat"
+msgstr "Rotate right 90 degrees"
+
+#: ui/views/document_viewer.slint
+msgid "Halaman sebelumnya"
+msgstr "Previous page"
+
+#: ui/views/document_viewer.slint
+msgid "Halaman berikutnya"
+msgstr "Next page"
+
+#: ui/views/document_viewer.slint
+msgid "Perkecil (Ctrl + Gulir bawah)"
+msgstr "Zoom out (Ctrl + Scroll down)"
+
+#: ui/views/document_viewer.slint
+msgid "Perbesar (Ctrl + Gulir atas)"
+msgstr "Zoom in (Ctrl + Scroll up)"
+
+#: ui/views/document_viewer.slint
+msgid "Sesuai lebar (Ctrl+0)"
+msgstr "Fit width (Ctrl+0)"
+
+#: ui/views/document_viewer.slint
+msgid "Sesuai halaman"
+msgstr "Fit page"
+
+#: ui/views/document_viewer.slint
+msgid "Mode gulir"
+msgstr "Scroll mode"
+
+#: ui/views/document_viewer.slint
+msgid "Cetak PDF (Ctrl+P)"
+msgstr "Print PDF (Ctrl+P)"
+
+#: ui/views/document_viewer.slint
+msgid "Cari dalam PDF (Ctrl+F)"
+msgstr "Search in PDF (Ctrl+F)"
+
+#: ui/views/document_viewer.slint, ui/views/markdown_viewer.slint
+msgid "Informasi dokumen"
+msgstr "Document information"
+
+#: ui/views/document_viewer.slint
+msgid "Cari teks di PDF..."
+msgstr "Find text in PDF..."
+
+#: ui/views/document_viewer.slint
+msgid "Belum ada dokumen PDF dibuka"
+msgstr "No PDF document open"
+
+#: ui/views/document_viewer.slint
+msgid "Buka berkas PDF lokal atau seret berkas ke jendela untuk mulai membaca."
+msgstr "Open a local PDF file or drag files onto the window to start reading."
+
+#: ui/views/document_viewer.slint
+msgid "Buka dokumen PDF"
+msgstr "Open PDF document"
+
+#: ui/views/document_viewer.slint, ui/views/markdown_viewer.slint
+msgid "Memuat dokumen: "
+msgstr "Loading document: "
+
+#: ui/views/document_viewer.slint
+msgid "Memuat dokumen PDF..."
+msgstr "Loading PDF document..."
+
+#: ui/views/document_viewer.slint
+msgid "Dokumen PDF tidak dapat dibuka"
+msgstr "Unable to open PDF document"
+
+#: ui/views/document_viewer.slint, ui/views/image_viewer.slint, ui/views/markdown_viewer.slint, ui/views/now_playing_audio.slint, ui/views/now_playing_video.slint
+msgid "Buka berkas lain"
+msgstr "Open another file"
+
+#: ui/views/document_viewer.slint
+msgid "Masukkan kata sandi PDF..."
+msgstr "Enter PDF password..."
+
+#: ui/views/document_viewer.slint
+msgid "Buka dengan sandi"
+msgstr "Open with password"
+
+#: ui/views/document_viewer.slint
+msgid "Halaman "
+msgstr "Page "
+
+#: ui/views/document_viewer.slint
+msgid "Merender..."
+msgstr "Rendering..."
+
+#: ui/views/downloader.slint
+msgid "Tambah Unduhan"
+msgstr "Add Download"
+
+#: ui/views/downloader.slint
+msgid "Pasang Ekstensi Chrome"
+msgstr "Install Chrome Extension"
+
+#: ui/views/downloader.slint
+msgid "Ekstensi Chrome (Aktif)"
+msgstr "Chrome Extension (Active)"
+
+#: ui/views/downloader.slint
+msgid "Ekstensi Chrome"
+msgstr "Chrome Extension"
+
+#: ui/views/downloader.slint
+msgid "Jeda Semua"
+msgstr "Pause All"
+
+#: ui/views/downloader.slint
+msgid "Lanjutkan Semua"
+msgstr "Resume All"
+
+#: ui/views/downloader.slint
+msgid "Bersihkan Selesai"
+msgstr "Clear Completed"
+
+#: ui/views/downloader.slint
+msgid "Semua Unduhan"
+msgstr "All Downloads"
+
+#: ui/views/downloader.slint
+msgid "Sedang Berjalan"
+msgstr "In Progress"
+
+#: ui/views/downloader.slint
+msgid "Dijeda / Gagal"
+msgstr "Paused / Failed"
+
+#: ui/views/downloader.slint, ui/views/library.slint
+msgid "Video"
+msgstr "Video"
+
+#: ui/views/downloader.slint
+msgid "Dokumen"
+msgstr "Documents"
+
+#: ui/views/downloader.slint
+msgid "Arsip"
+msgstr "Archives"
+
+#: ui/views/downloader.slint
+msgid "Batas Kecepatan"
+msgstr "Speed Limit"
+
+#: ui/views/downloader.slint
+msgid "Penuh"
+msgstr "Unlimited"
+
+#: ui/views/downloader.slint
+msgid "2 MB/d"
+msgstr "2 MB/s"
+
+#: ui/views/downloader.slint
+msgid "5 MB/d"
+msgstr "5 MB/s"
+
+#: ui/views/downloader.slint
+msgid "Maks Bersamaan"
+msgstr "Max Concurrent"
+
+#: ui/views/downloader.slint
+msgid "Folder Simpan"
+msgstr "Save Folder"
+
+#: ui/views/downloader.slint
+msgid "Ubah Folder"
+msgstr "Change Folder"
+
+#: ui/views/downloader.slint
+msgid "Belum ada tugas unduhan"
+msgstr "No download tasks yet"
+
+#: ui/views/downloader.slint
+msgid "Tambahkan URL berkas atau tangkap video langsung dari ekstensi Chrome MPlay Web Grabber."
+msgstr "Add a file URL or capture videos directly from the MPlay Web Grabber Chrome extension."
+
+#: ui/views/downloader.slint
+msgid "Tambahkan URL secara manual atau pasang Ekstensi Chrome untuk menangkap video & stream langsung dari browser."
+msgstr "Add a URL manually or install the Chrome Extension to capture videos & streams directly from the browser."
+
+#: ui/views/downloader.slint
+msgid "Memuat daftar unduhan..."
+msgstr "Loading download list..."
+
+#: ui/views/downloader.slint
+msgid "Gagal memuat daftar unduhan"
+msgstr "Failed to load download list"
+
+#: ui/views/downloader.slint
+msgid "Jeda unduhan"
+msgstr "Pause download"
+
+#: ui/views/downloader.slint
+msgid "Lanjutkan / Ulangi unduhan"
+msgstr "Resume / Retry download"
+
+#: ui/views/downloader.slint
+msgid "Buka atau putar di MPlay"
+msgstr "Open or play in MPlay"
+
+#: ui/views/downloader.slint
+msgid "Hapus tugas unduhan"
+msgstr "Delete download task"
+
+#: ui/views/image_viewer.slint
+msgid "Belum ada gambar dibuka"
+msgstr "No image open"
+
+#: ui/views/image_viewer.slint
+msgid "Mendukung JPG, PNG, WebP, GIF, AVIF, JXL, SVG, BMP, TIFF, ICO, HDR, dan EXR."
+msgstr "Supports JPG, PNG, WebP, GIF, AVIF, JXL, SVG, BMP, TIFF, ICO, HDR, and EXR."
+
+#: ui/views/image_viewer.slint
+msgid "Buka gambar"
+msgstr "Open image"
+
+#: ui/views/image_viewer.slint, ui/views/now_playing_audio.slint, ui/views/now_playing_video.slint
+msgid "Memuat "
+msgstr "Loading "
+
+#: ui/views/image_viewer.slint
+msgid "Memuat gambar..."
+msgstr "Loading image..."
+
+#: ui/views/image_viewer.slint
+msgid "Gagal membuka "
+msgstr "Failed to open "
+
+#: ui/views/image_viewer.slint
+msgid "Gambar tidak dapat dibuka"
+msgstr "Unable to open image"
+
+#: ui/views/image_viewer.slint
+msgid "Gambar sebelumnya"
+msgstr "Previous image"
+
+#: ui/views/image_viewer.slint
+msgid "Gambar berikutnya"
+msgstr "Next image"
+
+#: ui/views/image_viewer.slint
+msgid "Fit"
+msgstr "Fit"
+
+#: ui/views/image_viewer.slint
+msgid "Putar kiri 90°"
+msgstr "Rotate left 90°"
+
+#: ui/views/image_viewer.slint
+msgid "Putar kanan 90°"
+msgstr "Rotate right 90°"
+
+#: ui/views/image_viewer.slint
+msgid "Balik horizontal"
+msgstr "Flip horizontal"
+
+#: ui/views/image_viewer.slint
+msgid "Balik vertikal"
+msgstr "Flip vertical"
+
+#: ui/views/image_viewer.slint
+msgid "Jeda slideshow"
+msgstr "Pause slideshow"
+
+#: ui/views/image_viewer.slint
+msgid "Slideshow"
+msgstr "Slideshow"
+
+#: ui/views/image_viewer.slint
+msgid "Konversi gambar"
+msgstr "Convert image"
+
+#: ui/views/image_viewer.slint
+msgid "Cetak gambar (Ctrl+P)"
+msgstr "Print image (Ctrl+P)"
+
+#: ui/views/image_viewer.slint
+msgid "Info EXIF"
+msgstr "EXIF Info"
+
+#: ui/views/library.slint
+msgid "Riwayat"
+msgstr "History"
+
+#: ui/views/library.slint
+msgid "Playlist"
+msgstr "Playlists"
+
+#: ui/views/library.slint
+msgid "Gambar"
+msgstr "Images"
+
+#: ui/views/library.slint
+msgid "Cari judul atau berkas..."
+msgstr "Search title or file..."
+
+#: ui/views/library.slint
+msgid "Muat ulang pustaka"
+msgstr "Reload library"
+
+#: ui/views/library.slint
+msgid "Bersihkan"
+msgstr "Clear"
+
+#: ui/views/library.slint
+msgid "Ya, hapus semua"
+msgstr "Yes, clear all"
+
+#: ui/views/library.slint
+msgid "Memuat pustaka media..."
+msgstr "Loading media library..."
+
+#: ui/views/library.slint
+msgid "Gagal membaca pustaka media"
+msgstr "Failed to read media library"
+
+#: ui/views/library.slint
+msgid "Belum ada riwayat pemutaran"
+msgstr "No playback history yet"
+
+#: ui/views/library.slint
+msgid "Media yang Anda putar atau buka akan tercatat di sini untuk dilanjutkan kapan saja."
+msgstr "Media you play or open will be recorded here to resume anytime."
+
+#: ui/views/library.slint
+msgid "Belum ada playlist tersimpan"
+msgstr "No saved playlists yet"
+
+#: ui/views/library.slint
+msgid "Simpan antrian musik dari pemutar audio untuk mengakses playlist lokal di sini."
+msgstr "Save a music queue from the audio player to access local playlists here."
+
+#: ui/views/library.slint
+msgid "Dengarkan"
+msgstr "Listen"
+
+#: ui/views/library.slint
+msgid "Lihat"
+msgstr "View"
+
+#: ui/views/library.slint
+msgid "Buka"
+msgstr "Open"
+
+#: ui/views/library.slint
+msgid "Baca"
+msgstr "Read"
+
+#: ui/views/library.slint
+msgid "Hapus riwayat ini"
+msgstr "Remove from history"
+
+#: ui/views/library.slint
+msgid "item"
+msgstr "items"
+
+#: ui/views/library.slint
+msgid "Hapus playlist"
+msgstr "Delete playlist"
+
+#: ui/views/markdown_viewer.slint
+msgid "Sembunyikan outline"
+msgstr "Hide outline"
+
+#: ui/views/markdown_viewer.slint
+msgid "Tampilkan outline"
+msgstr "Show outline"
+
+#: ui/views/markdown_viewer.slint
+msgid "Buka dokumen"
+msgstr "Open document"
+
+#: ui/views/markdown_viewer.slint
+msgid "Pratinjau"
+msgstr "Preview"
+
+#: ui/views/markdown_viewer.slint
+msgid "Wrap"
+msgstr "Wrap"
+
+#: ui/views/markdown_viewer.slint
+msgid "Perkecil teks (Ctrl + Gulir bawah)"
+msgstr "Decrease text size (Ctrl + Scroll down)"
+
+#: ui/views/markdown_viewer.slint
+msgid "Perbesar teks (Ctrl + Gulir atas)"
+msgstr "Increase text size (Ctrl + Scroll up)"
+
+#: ui/views/markdown_viewer.slint
+msgid "Sesuai lebar baca"
+msgstr "Fit reading width"
+
+#: ui/views/markdown_viewer.slint
+msgid "Muat gambar eksternal"
+msgstr "Load external images"
+
+#: ui/views/markdown_viewer.slint
+msgid "Cetak dokumen (Ctrl+P)"
+msgstr "Print document (Ctrl+P)"
+
+#: ui/views/markdown_viewer.slint
+msgid "Salin isi dokumen"
+msgstr "Copy document text"
+
+#: ui/views/markdown_viewer.slint
+msgid "Cari dalam dokumen (Ctrl+F)"
+msgstr "Search in document (Ctrl+F)"
+
+#: ui/views/markdown_viewer.slint
+msgid "Daftar Isi"
+msgstr "Table of Contents"
+
+#: ui/views/markdown_viewer.slint
+msgid "Belum ada dokumen Markdown/teks dibuka"
+msgstr "No Markdown/text document open"
+
+#: ui/views/markdown_viewer.slint
+msgid "Buka berkas .md, .markdown, atau .txt lokal, atau seret satu/banyak berkas langsung ke jendela."
+msgstr "Open local .md, .markdown, or .txt files, or drag one or more files directly onto the window."
+
+#: ui/views/markdown_viewer.slint
+msgid "Memuat dokumen..."
+msgstr "Loading document..."
+
+#: ui/views/markdown_viewer.slint
+msgid "Dokumen tidak dapat dibuka"
+msgstr "Unable to open document"
+
+#: ui/views/markdown_viewer.slint
+msgid "Jumlah baris"
+msgstr "Lines"
+
+#: ui/views/markdown_viewer.slint
+msgid "Jumlah kata"
+msgstr "Words"
+
+#: ui/views/markdown_viewer.slint
+msgid "Jumlah heading"
+msgstr "Headings"
+
+#: ui/views/markdown_viewer.slint
+msgid "Estimasi baca"
+msgstr "Read time"
+
+#: ui/views/markdown_viewer.slint
+msgid "Buka dokumen Markdown/teks lain"
+msgstr "Open another Markdown/text document"
+
+#: ui/views/now_playing_audio.slint
+msgid "Belum ada audio diputar"
+msgstr "No audio playing"
+
+#: ui/views/now_playing_audio.slint
+msgid "Pilih berkas MP3, FLAC, WAV, AAC, M4A, OGG, atau Opus untuk mulai mendengarkan."
+msgstr "Choose an MP3, FLAC, WAV, AAC, M4A, OGG, or Opus file to start listening."
+
+#: ui/views/now_playing_audio.slint
+msgid "Memuat audio..."
+msgstr "Loading audio..."
+
+#: ui/views/now_playing_audio.slint
+msgid "Audio tidak dapat diputar"
+msgstr "Unable to play audio"
+
+#: ui/views/now_playing_audio.slint
+msgid "Equalizer"
+msgstr "Equalizer"
+
+#: ui/views/now_playing_video.slint
+msgid "Pilih berkas video, audio, atau gambar, atau seret langsung ke jendela ini."
+msgstr "Choose a video, audio, or image file, or drag directly onto this window."
+
+#: ui/views/now_playing_video.slint
+msgid "Memuat media..."
+msgstr "Loading media..."
+
+#: ui/views/now_playing_video.slint
+msgid "Media tidak dapat diputar"
+msgstr "Unable to play media"
+
+#: ui/views/now_playing_video.slint
+msgid "Lanjutkan dari "
+msgstr "Resume from "
+
+#: ui/views/now_playing_video.slint
+msgid "Lanjutkan"
+msgstr "Resume"
+
+#: ui/views/now_playing_video.slint
+msgid "Mulai dari awal"
+msgstr "Start from beginning"
+
+#: ui/views/radio_tv.slint
+msgid "Kelola Sumber"
+msgstr "Manage Sources"
+
+#: ui/views/radio_tv.slint
+msgid "Cari saluran, grup, atau EPG (Ctrl+F)..."
+msgstr "Search channels, groups, or EPG (Ctrl+F)..."
+
+#: ui/views/radio_tv.slint
+msgid "Hanya Aktif"
+msgstr "Online Only"
+
+#: ui/views/radio_tv.slint
+msgid "Hentikan cek"
+msgstr "Stop check"
+
+#: ui/views/radio_tv.slint
+msgid "Periksa status"
+msgstr "Check status"
+
+#: ui/views/radio_tv.slint
+msgid "Panel Pratinjau & EPG"
+msgstr "Preview & EPG Panel"
+
+#: ui/views/radio_tv.slint
+msgid "Belum ada saluran Radio & TV"
+msgstr "No Radio & TV channels yet"
+
+#: ui/views/radio_tv.slint
+msgid "Muat siaran publik gratis (TV & Radio Indonesia) dalam sekali klik, atau import playlist M3U/M3U8 milik Anda sendiri."
+msgstr "Load free public broadcasts (Indonesian TV & Radio) in one click, or import your own M3U/M3U8 playlist."
+
+#: ui/views/radio_tv.slint
+msgid "Muat TV Indonesia (Publik)"
+msgstr "Load Indonesian TV (Public)"
+
+#: ui/views/radio_tv.slint
+msgid "Memuat daftar saluran..."
+msgstr "Loading channel list..."
+
+#: ui/views/radio_tv.slint
+msgid "Gagal memuat sumber streaming"
+msgstr "Failed to load streaming sources"
+
+#: ui/views/radio_tv.slint
+msgid "Kini: "
+msgstr "Now: "
+
+#: ui/views/radio_tv.slint
+msgid "Berikutnya: "
+msgstr "Next: "
+
+#: ui/views/radio_tv.slint
+msgid "Hapus saluran"
+msgstr "Delete channel"
+
+#: ui/views/settings.slint
+msgid "Pilih folder"
+msgstr "Choose folder"
+
+#: ui/views/settings.slint
+msgid "Default"
+msgstr "Default"
+
+#: ui/views/settings.slint
+msgid "Spasi"
+msgstr "Space"
+
+#: ui/views/settings.slint
+msgid "Putar / Jeda media aktif atau pratinjau Subtitle Studio"
+msgstr "Play / Pause active media or Subtitle Studio preview"
+
+#: ui/views/settings.slint
+msgid "Kiri / Kanan"
+msgstr "Left / Right"
+
+#: ui/views/settings.slint
+msgid "Seek 10 detik (Pemutar) / 2 detik (Subtitle Studio) / Sebelumnya-Berikutnya (Gambar)"
+msgstr "Seek 10s (Player) / 2s (Subtitle Studio) / Previous-Next (Image)"
+
+#: ui/views/settings.slint
+msgid "Atas / Bawah"
+msgstr "Up / Down"
+
+#: ui/views/settings.slint
+msgid "Naikkan / turunkan volume 5%"
+msgstr "Increase / decrease volume by 5%"
+
+#: ui/views/settings.slint
+msgid "Kurangi / tambah kecepatan putar 0.25x"
+msgstr "Decrease / increase playback speed by 0.25x"
+
+#: ui/views/settings.slint
+msgid "Masuk / keluar mode layar penuh video"
+msgstr "Enter / exit video fullscreen mode"
+
+#: ui/views/settings.slint
+msgid "Bisukan / aktifkan suara"
+msgstr "Mute / unmute audio"
+
+#: ui/views/settings.slint
+msgid "Ambil screenshot frame video (tab Sedang Diputar)"
+msgstr "Take video frame screenshot (Now Playing tab)"
+
+#: ui/views/settings.slint
+msgid "Buka berkas media dari dialog"
+msgstr "Open media file from dialog"
+
+#: ui/views/settings.slint
+msgid "Ciutkan / perluas bilah samping navigasi"
+msgstr "Collapse / expand navigation sidebar"
+
+#: ui/views/settings.slint
+msgid "Simpan subtitle (tab Subtitle Studio)"
+msgstr "Save subtitle (Subtitle Studio tab)"
+
+#: ui/views/settings.slint
+msgid "Undo / Redo edit subtitle (tab Subtitle Studio)"
+msgstr "Undo / Redo subtitle edits (Subtitle Studio tab)"
+
+#: ui/views/settings.slint
+msgid "Perbesar / perkecil / pas lebar dokumen (tab PDF)"
+msgstr "Zoom in / out / fit width document (PDF tab)"
+
+#: ui/views/settings.slint
+msgid "Zoom in / out dokumen dengan roda mouse (tab PDF & Markdown)"
+msgstr "Zoom in / out with mouse wheel (PDF & Markdown tabs)"
+
+#: ui/views/settings.slint
+msgid "Pindah halaman atau lompat ke nomor halaman (tab PDF)"
+msgstr "Switch page or jump to page number (PDF tab)"
+
+#: ui/views/settings.slint
+msgid "Cari teks atau tutup tab dokumen aktif (tab PDF & Markdown)"
+msgstr "Find text or close active document tab (PDF & Markdown tabs)"
+
+#: ui/views/settings.slint
+msgid "Tampilan & Bahasa"
+msgstr "Appearance & Language"
+
+#: ui/views/settings.slint
+msgid "Atur tema antarmuka terang/gelap serta bahasa tampilan MPlay."
+msgstr "Configure light/dark interface theme and MPlay display language."
+
+#: ui/views/settings.slint
+msgid "Tema aplikasi"
+msgstr "App theme"
+
+#: ui/views/settings.slint
+msgid "Terang"
+msgstr "Light"
+
+#: ui/views/settings.slint
+msgid "Gelap"
+msgstr "Dark"
+
+#: ui/views/settings.slint
+msgid "Ikuti sistem"
+msgstr "Follow system"
+
+#: ui/views/settings.slint
+msgid "Bahasa antarmuka"
+msgstr "Interface language"
+
+#: ui/views/settings.slint
+msgid "Indonesia"
+msgstr "Indonesian"
+
+#: ui/views/settings.slint
+msgid "Inggris"
+msgstr "English"
+
+#: ui/views/settings.slint
+msgid "Direktori & Manajemen Cache"
+msgstr "Directories & Cache Management"
+
+#: ui/views/settings.slint
+msgid "Lokasi output konversi, cache thumbnail/logo, model Whisper, dan sidecar FFmpeg."
+msgstr "Conversion output path, thumbnail/logo cache, Whisper models, and FFmpeg sidecars."
+
+#: ui/views/settings.slint
+msgid "Output konversi"
+msgstr "Conversion output"
+
+#: ui/views/settings.slint
+msgid "Direktori cache"
+msgstr "Cache directory"
+
+#: ui/views/settings.slint
+msgid "Lokasi model Whisper"
+msgstr "Whisper models folder"
+
+#: ui/views/settings.slint
+msgid "Folder FFmpeg kustom"
+msgstr "Custom FFmpeg folder"
+
+#: ui/views/settings.slint
+msgid "Ukuran cache saat ini"
+msgstr "Current cache size"
+
+#: ui/views/settings.slint
+msgid "Bersihkan cache"
+msgstr "Clear cache"
+
+#: ui/views/settings.slint
+msgid "Ya, bersihkan"
+msgstr "Yes, clear cache"
+
+#: ui/views/settings.slint
+msgid "Performa Playback & Pemrosesan"
+msgstr "Playback & Processing Performance"
+
+#: ui/views/settings.slint
+msgid "Mode akselerasi dekoder video default serta batas thread untuk Konverter dan Subtitle Studio."
+msgstr "Default video decoder acceleration mode and worker thread limit for Converter and Subtitle Studio."
+
+#: ui/views/settings.slint
+msgid "Dekoder video (hwdec)"
+msgstr "Video decoder (hwdec)"
+
+#: ui/views/settings.slint
+msgid "Otomatis Aman"
+msgstr "Auto Safe"
+
+#: ui/views/settings.slint
+msgid "Copy-back"
+msgstr "Copy-back"
+
+#: ui/views/settings.slint
+msgid "Nonaktif (Software)"
+msgstr "Disabled (Software)"
+
+#: ui/views/settings.slint
+msgid "Batas thread worker"
+msgstr "Worker thread limit"
+
+#: ui/views/settings.slint
+msgid "Video mini (PiP)"
+msgstr "Mini video (PiP)"
+
+#: ui/views/settings.slint
+msgid "Tampilkan video mini mengambang saat berpindah ke tab lain."
+msgstr "Show floating mini video when switching to other tabs."
+
+#: ui/views/settings.slint
+msgid "Pintasan Keyboard"
+msgstr "Keyboard Shortcuts"
+
+#: ui/views/settings.slint
+msgid "Daftar pintasan yang berlaku sesuai layar aktif di MPlay."
+msgstr "Shortcuts available for the active screen in MPlay."
+
+#: ui/views/youtube.slint
+msgid "Cari video atau tempel URL YouTube..."
+msgstr "Search videos or paste YouTube URL..."
+
+#: ui/views/youtube.slint
+msgid "Cari"
+msgstr "Search"
+
+#: ui/views/youtube.slint
+msgid "Otomatis (maks 1080p)"
+msgstr "Auto (max 1080p)"
+
+#: ui/views/youtube.slint
+msgid "1080p"
+msgstr "1080p"
+
+#: ui/views/youtube.slint
+msgid "720p"
+msgstr "720p"
+
+#: ui/views/youtube.slint
+msgid "480p"
+msgstr "480p"
+
+#: ui/views/youtube.slint
+msgid "360p"
+msgstr "360p"
+
+#: ui/views/youtube.slint
+msgid "Segarkan feed RSS"
+msgstr "Refresh RSS feeds"
+
+#: ui/views/youtube.slint
+msgid "Pilih folder unduhan"
+msgstr "Choose download folder"
+
+#: ui/views/youtube.slint
+msgid "Pasang yt-dlp"
+msgstr "Install yt-dlp"
+
+#: ui/views/youtube.slint
+msgid "Memperbarui..."
+msgstr "Updating..."
+
+#: ui/views/youtube.slint
+msgid "Update yt-dlp"
+msgstr "Update yt-dlp"
+
+#: ui/views/youtube.slint
+msgid "YouTube Explorer"
+msgstr "YouTube Explorer"
+
+#: ui/views/youtube.slint
+msgid "Menyiapkan pemutar YouTube..."
+msgstr "Preparing YouTube player..."
+
+#: ui/views/youtube.slint
+msgid "Menyiapkan thumbnail..."
+msgstr "Preparing thumbnails..."
+
+#: ui/views/youtube.slint
+msgid "Simpan ke: "
+msgstr "Save to: "
+
+#: ui/views/youtube.slint
+msgid "Jelajahi & Putar Video YouTube"
+msgstr "Explore & Play YouTube Videos"
+
+#: ui/views/youtube.slint
+msgid "Cari kata kunci atau tempel tautan YouTube di atas untuk memutar video di Mini PiP, mendengarkan Audio-Only, mengunduh, atau mengikuti channel favorit via RSS."
+msgstr "Search keywords or paste a YouTube link above to play video in Mini PiP, listen Audio-Only, download, or follow favorite channels via RSS."
+
+#: ui/views/youtube.slint
+msgid "Tambah Channel RSS"
+msgstr "Add RSS Channel"
+
+#: ui/views/youtube.slint
+msgid "Memuat daftar video YouTube..."
+msgstr "Loading YouTube video list..."
+
+#: ui/views/youtube.slint
+msgid "Gagal memuat YouTube"
+msgstr "Failed to load YouTube"
+
+#: ui/views/youtube.slint
+msgid "Kelola Engine"
+msgstr "Manage Engines"
+
+#: ui/views/youtube.slint
+msgid "Memuat video berikutnya..."
+msgstr "Loading more videos..."
+
+#: ui/views/youtube.slint
+msgid "Muat video lebih banyak"
+msgstr "Load more videos"

@@ -88,11 +88,15 @@ pub fn open_source_media(
     let mut d = win.get_auto_subtitle();
     d.has_media = true;
     d.input_name = name.clone().into();
-    d.input_meta = "Memeriksa media...".into();
+    d.input_meta = crate::domain::i18n::tr("Memeriksa media...", "Inspecting media...").into();
     d.source_is_audio = is_audio;
     d.has_thumbnail = false;
     d.has_waveform = false;
-    d.waveform_status = "Mengekstrak waveform audio...".into();
+    d.waveform_status = crate::domain::i18n::tr(
+        "Mengekstrak waveform audio...",
+        "Extracting audio waveform...",
+    )
+    .into();
     d.preview_surface_active = !is_audio;
     d.audio_track_label = "".into();
     d.error_detail = "".into();
@@ -101,7 +105,14 @@ pub fn open_source_media(
     }
     win.set_auto_subtitle(d);
     win.set_sub_preview_surface_active(!is_audio);
-    shell::set_status(win, &format!("Sumber subtitle: {name}"), StatusTone::Ok);
+    shell::set_status(
+        win,
+        &format!(
+            "{}: {name}",
+            crate::domain::i18n::tr("Sumber subtitle", "Subtitle source")
+        ),
+        StatusTone::Ok,
+    );
 
     spawn_probe_and_waveform(sref, path, is_audio);
 }
@@ -197,7 +208,11 @@ pub fn reload_waveform_for_track(
     };
     let mut d = win.get_auto_subtitle();
     d.has_waveform = false;
-    d.waveform_status = "Mengekstrak waveform track dipilih...".into();
+    d.waveform_status = crate::domain::i18n::tr(
+        "Mengekstrak waveform track dipilih...",
+        "Extracting selected track waveform...",
+    )
+    .into();
     win.set_auto_subtitle(d);
 
     thread::spawn(move || {
@@ -375,7 +390,8 @@ fn apply_preview_update(win: &MainWindow, sref: &Rc<RefCell<SubtitleUiState>>, u
                 }
                 None => {
                     d.has_waveform = false;
-                    d.waveform_status = "Tanpa track audio".into();
+                    d.waveform_status =
+                        crate::domain::i18n::tr("Tanpa track audio", "No audio track").into();
                 }
             }
             win.set_auto_subtitle(d);

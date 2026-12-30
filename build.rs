@@ -9,7 +9,10 @@ fn main() {
     configure_libmpv_link_search();
 
     let library = HashMap::from([("lucide".to_string(), PathBuf::from(lucide_slint::lib()))]);
-    let config = slint_build::CompilerConfiguration::new().with_library_paths(library);
+    let config = slint_build::CompilerConfiguration::new()
+        .with_library_paths(library)
+        .with_bundled_translations("i18n")
+        .with_default_translation_context(slint_build::DefaultTranslationContext::None);
     slint_build::compile_with_config("ui/main.slint", config).expect("kompilasi Slint gagal");
 }
 

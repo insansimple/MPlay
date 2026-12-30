@@ -226,9 +226,17 @@ pub fn apply_filter_to_ui(ui: &MainWindow, stream: &Rc<RefCell<StreamUiState>>) 
     d.failed_count = fail_c;
     d.offline_count = off_c;
     d.count_text = if checking {
-        format!("Diperiksa {done}/{check_total}").into()
+        format!(
+            "{} {done}/{check_total}",
+            crate::domain::i18n::tr("Diperiksa", "Checked")
+        )
+        .into()
     } else {
-        format!("{shown} / {total} saluran").into()
+        format!(
+            "{shown} / {total} {}",
+            crate::domain::i18n::tr("saluran", "channels")
+        )
+        .into()
     };
     ui.set_radio_tv(d);
     ui.set_stream_active_row_index(active_row_idx);

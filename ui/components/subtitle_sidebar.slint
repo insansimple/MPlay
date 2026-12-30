@@ -178,7 +178,7 @@ export component SubtitleSidebar inherits Rectangle {
                             horizontal-stretch: 1;
                             height: Theme.control-height;
                             enabled: !root.running;
-                            model: ["Otomatis", "GPU saja", "CPU"];
+                            model: [@tr("Otomatis"), @tr("GPU saja"), "CPU"];
                             current-value: root.backend-label;
                             selected(v) => { root.config-changed("backend", v); }
                         }
@@ -283,7 +283,7 @@ export component SubtitleSidebar inherits Rectangle {
                             horizontal-stretch: 1;
                             height: Theme.control-height;
                             enabled: root.stt-active;
-                            model: ["Cepat (VAD)", "Akurat"];
+                            model: [@tr("Cepat (VAD)"), @tr("Akurat")];
                             current-value: root.speed-label;
                             selected(v) => { root.config-changed("speed", v); }
                         }
@@ -398,7 +398,7 @@ export component SubtitleSidebar inherits Rectangle {
                             horizontal-stretch: 1;
                             height: Theme.control-height;
                             enabled: root.tr-active;
-                            model: ["Kasual (aku/kamu)", "Santai (gue/lo)", "Formal (saya/Anda)", "Apa adanya (tanpa filter)"];
+                            model: [@tr("Kasual (aku/kamu)"), @tr("Santai (gue/lo)"), @tr("Formal (saya/Anda)"), @tr("Apa adanya (tanpa filter)")];
                             current-value: root.style-label;
                             selected(v) => { root.config-changed("style", v); }
                         }

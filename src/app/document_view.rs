@@ -7,23 +7,25 @@ use std::{
     path::PathBuf,
     rc::Rc,
     sync::Arc,
+    time::Duration,
 };
 
-use slint::{ComponentHandle, VecModel};
+use slint::{ComponentHandle, Timer, TimerMode, VecModel};
 
 use crate::{
     domain::{
         document::{DocumentMetadata, DocumentViewMode, DocumentViewState, Rotation},
+        document_search::{PdfPageTextIndex, PdfSearchState},
         document_tabs::DocumentTabManager,
     },
     infra::{pdf_renderer::RenderedPdfPage, pdf_worker::PdfWorker},
-    ui::{MainWindow, PdfNavRow, PdfPageRow, PdfTabRow},
+    ui::{MainWindow, PdfNavRow, PdfPageRow, PdfSearchRect, PdfTabRow},
 };
 
 use super::{
-    AppState, document_events, document_models, document_render,
+    AppState, document_events, document_models, document_render, document_search,
     document_tabs::{activate_tab_load, handle_tab_action},
-    input,
+    input, print_view,
 };
 
 pub use super::document_tabs::{open_document, open_documents};
@@ -51,6 +53,10 @@ pub struct DocumentUiState {
     pub tabs_model: Rc<VecModel<PdfTabRow>>,
     pub nav_model: Rc<VecModel<PdfNavRow>>,
     pub scroll_model: Rc<VecModel<PdfPageRow>>,
+    pub search: PdfSearchState,
+    pub search_pages: Vec<Option<PdfPageTextIndex>>,
+    pub search_rects_model: Rc<VecModel<PdfSearchRect>>,
+    pub zoom_debounce_timer: Timer,
     pub worker: Option<PdfWorker>,
 }
 
@@ -76,6 +82,10 @@ impl Default for DocumentUiState {
             tabs_model: Rc::new(VecModel::default()),
             nav_model: Rc::new(VecModel::default()),
             scroll_model: Rc::new(VecModel::default()),
+            search: PdfSearchState::default(),
+            search_pages: Vec::new(),
+            search_rects_model: Rc::new(VecModel::default()),
+            zoom_debounce_timer: Timer::default(),
             worker: None,
         }
     }
@@ -115,6 +125,10 @@ impl DocumentUiState {
         self.thumb_lru.clear();
         self.nav_model.set_vec(Vec::new());
         self.scroll_model.set_vec(Vec::new());
+        self.search = PdfSearchState::default();
+        self.search_pages.clear();
+        self.search_rects_model.set_vec(Vec::new());
+        self.zoom_debounce_timer.stop();
     }
 }
 
@@ -133,6 +147,7 @@ pub fn wire_document_view(
         });
     });
     doc_ui.borrow_mut().worker = Some(PdfWorker::spawn(notify));
+    ui.set_doc_search_rects(doc_ui.borrow().search_rects_model.clone().into());
 
     let weak = ui.as_weak();
     let st = Rc::clone(state);
@@ -161,7 +176,10 @@ pub fn drain_document_updates(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
 }
 
 fn handle_action(ui: &MainWindow, state: &Rc<RefCell<AppState>>, act: &str, param: &str) {
-    if handle_tab_action(ui, state, act, param) || handle_page_nav_action(ui, state, act, param) {
+    if handle_tab_action(ui, state, act, param)
+        || document_search::handle_search_action(ui, state, act, param)
+        || handle_page_nav_action(ui, state, act, param)
+    {
         return;
     }
     handle_view_action(ui, state, act, param);
@@ -252,23 +270,25 @@ fn handle_view_action(ui: &MainWindow, state: &Rc<RefCell<AppState>>, act: &str,
                 .borrow_mut()
                 .view
                 .toggle_view_mode();
-            on_zoom_or_mode_changed(ui, state, mode == DocumentViewMode::Scroll);
+            on_zoom_or_mode_changed(ui, state, mode == DocumentViewMode::Scroll, false);
         }
-        "zoom-in" => {
-            state.borrow().document_ui.borrow_mut().view.zoom_in();
-            on_zoom_or_mode_changed(ui, state, false);
-        }
-        "zoom-out" => {
-            state.borrow().document_ui.borrow_mut().view.zoom_out();
-            on_zoom_or_mode_changed(ui, state, false);
+        "zoom-in" | "zoom-out" => {
+            let zoom_in = act == "zoom-in";
+            {
+                let st = state.borrow();
+                let mut du = st.document_ui.borrow_mut();
+                let eff = document_models::current_effective_zoom(ui, &du);
+                du.view.zoom_from_fit(eff, zoom_in);
+            }
+            on_zoom_or_mode_changed(ui, state, false, true);
         }
         "fit-width" => {
             state.borrow().document_ui.borrow_mut().view.set_fit_width();
-            on_zoom_or_mode_changed(ui, state, false);
+            on_zoom_or_mode_changed(ui, state, false, false);
         }
         "fit-page" => {
             state.borrow().document_ui.borrow_mut().view.set_fit_page();
-            on_zoom_or_mode_changed(ui, state, false);
+            on_zoom_or_mode_changed(ui, state, false, false);
         }
         "rotate-cw" => {
             state.borrow().document_ui.borrow_mut().view.rotate_cw();
@@ -288,46 +308,100 @@ fn handle_view_action(ui: &MainWindow, state: &Rc<RefCell<AppState>>, act: &str,
             d.focus_page_seq += 1;
             ui.set_document(d);
         }
+        "print" => print_view::open_print_for_pdf(ui, state),
         _ => {}
     }
 }
 
+pub(super) fn on_page_changed_public(
+    ui: &MainWindow,
+    state: &Rc<RefCell<AppState>>,
+    old_page: usize,
+) {
+    on_page_changed(ui, state, old_page);
+}
+
 fn on_page_changed(ui: &MainWindow, state: &Rc<RefCell<AppState>>, old_page: usize) {
-    let is_scroll = {
+    let (is_scroll, view_snap) = {
         let st = state.borrow();
         let du = st.document_ui.borrow();
         document_models::update_nav_active_row(&du, old_page, du.view.current_page);
-        document_models::sync_view_fields_only(ui, &du.view, &mut ui.get_document());
+        document_search::rebuild_highlight_rects(ui, &du);
         if let (Some(p), Some(m)) = (du.active_path.as_ref(), du.meta.as_ref()) {
             document_render::save_document_history(state, p, m, du.view.current_page);
         }
-        du.view.view_mode == DocumentViewMode::Scroll
+        (
+            du.view.view_mode == DocumentViewMode::Scroll,
+            du.view.clone(),
+        )
     };
+    document_models::sync_view_fields_only(ui, &view_snap, &mut ui.get_document());
     bump_nav_and_scroll_jump(ui, is_scroll);
     document_render::request_visible_pages_render(ui, state, None);
     document_render::request_nav_thumbs(state, None);
 }
 
-fn on_zoom_or_mode_changed(ui: &MainWindow, state: &Rc<RefCell<AppState>>, jump_scroll: bool) {
-    {
+fn on_zoom_or_mode_changed(
+    ui: &MainWindow,
+    state: &Rc<RefCell<AppState>>,
+    jump_scroll: bool,
+    debounce_render: bool,
+) {
+    let (view_snap, single_size) = {
         let st = state.borrow();
         let du = st.document_ui.borrow();
         document_models::refresh_scroll_row_sizes(ui, &du);
-        document_models::sync_view_fields_only(ui, &du.view, &mut ui.get_document());
+        document_search::rebuild_highlight_rects(ui, &du);
+        let single_size = (du.view.view_mode == DocumentViewMode::SinglePage)
+            .then(|| document_models::single_page_display_size(ui, &du))
+            .flatten();
+        (du.view.clone(), single_size)
+    };
+    if let Some((dw, dh)) = single_size {
+        ui.set_document_page_w(dw);
+        ui.set_document_page_h(dh);
     }
+    document_models::sync_view_fields_only(ui, &view_snap, &mut ui.get_document());
     if jump_scroll {
         bump_nav_and_scroll_jump(ui, true);
     }
-    document_render::request_visible_pages_render(ui, state, None);
+    if debounce_render {
+        let weak = ui.as_weak();
+        let st_cb = Rc::downgrade(state);
+        state
+            .borrow()
+            .document_ui
+            .borrow()
+            .zoom_debounce_timer
+            .start(
+                TimerMode::SingleShot,
+                Duration::from_millis(105),
+                move || {
+                    if let (Some(win), Some(st)) = (weak.upgrade(), st_cb.upgrade()) {
+                        document_render::request_visible_pages_render(&win, &st, None);
+                    }
+                },
+            );
+    } else {
+        state
+            .borrow()
+            .document_ui
+            .borrow()
+            .zoom_debounce_timer
+            .stop();
+        document_render::request_visible_pages_render(ui, state, None);
+    }
 }
 
 fn on_rotation_changed(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
-    {
+    let view_snap = {
         let st = state.borrow();
         let du = st.document_ui.borrow();
         document_models::rebuild_page_models(ui, &du);
-        document_models::sync_view_fields_only(ui, &du.view, &mut ui.get_document());
-    }
+        document_search::rebuild_highlight_rects(ui, &du);
+        du.view.clone()
+    };
+    document_models::sync_view_fields_only(ui, &view_snap, &mut ui.get_document());
     document_render::request_visible_pages_render(ui, state, None);
     document_render::request_nav_thumbs(state, None);
 }

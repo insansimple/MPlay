@@ -114,6 +114,8 @@ pub(super) fn activate_tab_load(ui: &MainWindow, du: &mut DocumentUiState) {
     d.rendering = false;
     d.has_render_progress = false;
     d.render_status = "".into();
+    d.search_query = "".into();
+    d.search_status = "".into();
     ui.set_document(d);
     shell::set_status(
         ui,

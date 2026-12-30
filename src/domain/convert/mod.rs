@@ -38,6 +38,21 @@ impl JobStatus {
             Self::Canceled => "Dibatalkan",
         }
     }
+
+    #[must_use]
+    pub fn label_localized(self) -> &'static str {
+        if !super::i18n::active_language().is_en() {
+            return self.label_id();
+        }
+        match self {
+            Self::Queued => "Queued",
+            Self::Running => "Running",
+            Self::Paused => "Paused",
+            Self::Completed => "Completed",
+            Self::Failed => "Failed",
+            Self::Canceled => "Cancelled",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

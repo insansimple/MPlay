@@ -162,4 +162,30 @@ mod tests {
         db.clear_history().unwrap();
         assert!(db.list_recent(10).unwrap().is_empty());
     }
+
+    #[test]
+    fn upserts_image_history_entry_and_increments_play_count() {
+        let db = Database::open_in_memory().unwrap();
+        let img = MediaHistoryEntry {
+            path_or_url: "D:\\Foto\\Sunset.png".into(),
+            media_type: MediaType::Image,
+            title: "Sunset.png".into(),
+            last_position_ms: 0,
+            duration_ms: 0,
+            play_count: 1,
+            last_played_at: 500,
+        };
+        db.upsert_entry(&img).unwrap();
+        db.upsert_entry(&MediaHistoryEntry {
+            last_played_at: 600,
+            ..img
+        })
+        .unwrap();
+
+        let recent = db.list_recent(10).unwrap();
+        assert_eq!(recent.len(), 1);
+        assert_eq!(recent[0].media_type, MediaType::Image);
+        assert_eq!(recent[0].play_count, 2);
+        assert_eq!(recent[0].last_played_at, 600);
+    }
 }

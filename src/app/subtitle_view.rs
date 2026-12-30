@@ -55,12 +55,12 @@ pub fn wire_subtitle_view(
         d.translate_enabled = false;
         d.translate_source_label = "Otomatis".into();
         d.translate_target_label = "Indonesia".into();
-        d.style_label = TranslationStyle::default().label().into();
+        d.style_label = TranslationStyle::default().label_localized().into();
         subtitle_state::apply_selected_stt_model(&mut d, sub, init_model_id, &models_dir);
         subtitle_state::apply_selected_translator_model(&mut d, sub, init_tr_id, &models_dir);
         let seg_secs = state.borrow().settings.subtitle_segment_secs;
-        d.speed_label = "Cepat (VAD)".into();
-        d.backend_label = "Otomatis".into();
+        d.speed_label = crate::domain::i18n::tr("Cepat (VAD)", "Fast (VAD)").into();
+        d.backend_label = crate::domain::i18n::tr("Otomatis", "Auto").into();
         d.segment_secs_text = seg_secs.to_string().into();
         d.format_label = "SRT".into();
         d.cc_enabled = true;
@@ -108,7 +108,7 @@ fn resolve_plan_for_backend(
     segment_secs: u64,
 ) -> (String, String) {
     let req = match backend_label {
-        "GPU saja" => ComputeBackend::Gpu,
+        "GPU saja" | "GPU only" => ComputeBackend::Gpu,
         "CPU" => ComputeBackend::Cpu { threads: 0 },
         _ => ComputeBackend::Auto,
     };
@@ -471,4 +471,24 @@ fn select_or_seek_cue(
             .borrow_mut()
             .send(PlaybackCommand::SeekAbsolute((start_ms as f64) / 1000.0));
     }
+}
+
+pub(super) fn resync_language(win: &MainWindow) {
+    let mut d = win.get_auto_subtitle();
+    d.style_label = TranslationStyle::from_label(d.style_label.as_str())
+        .label_localized()
+        .into();
+    d.speed_label = if matches!(d.speed_label.as_str(), "Akurat" | "Accurate") {
+        crate::domain::i18n::tr("Akurat", "Accurate")
+    } else {
+        crate::domain::i18n::tr("Cepat (VAD)", "Fast (VAD)")
+    }
+    .into();
+    d.backend_label = match d.backend_label.as_str() {
+        "GPU saja" | "GPU only" => crate::domain::i18n::tr("GPU saja", "GPU only"),
+        "CPU" => "CPU",
+        _ => crate::domain::i18n::tr("Otomatis", "Auto"),
+    }
+    .into();
+    win.set_auto_subtitle(d);
 }

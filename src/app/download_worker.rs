@@ -1,11 +1,9 @@
 //! Worker latar belakang Download Manager & aksi instalasi Ekstensi Chrome (Plan 29).
 
 use std::{
-    cell::RefCell,
     collections::HashMap,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    rc::Rc,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -18,18 +16,13 @@ use std::{
 use crate::{
     domain::downloader::{DownloadError, DownloadStatus, DownloadTask, compute_eta_secs},
     infra::{
-        chrome_host_reg::{
-            ensure_extension_folder_ready, open_chrome_extensions_and_folder,
-            probe_chrome_extension_status, register_native_messaging_host,
-            unregister_native_messaging_host,
-        },
         downloader::{DownloadProgressUpdate, run_download_task},
         storage::StorageWorker,
     },
-    ui::{MainWindow, StatusTone},
 };
 
-use super::{AppState, download_view::DownloadUiState, shell};
+pub use super::download_extension::{handle_extension_dialog_action, refresh_ext_status_in_ui};
+use super::download_view::DownloadUiState;
 
 pub(super) type LoadTasksSlot = Arc<Mutex<Option<Result<Vec<DownloadTask>, String>>>>;
 
@@ -186,158 +179,77 @@ pub fn apply_worker_event(
             None
         }
         WorkerEvent::Finished { task_id, result } => {
-            du.cancel_flags.remove(&task_id);
-            du.live_ratios.remove(&task_id);
-            if let Some(deleted_task) = du.pending_file_deletes.remove(&task_id) {
-                delete_task_files_from_disk(&deleted_task);
-                if let Ok(final_path) = result
-                    && final_path.is_file()
-                {
-                    let _ = std::fs::remove_file(final_path);
-                }
-                return None;
-            }
-            let t = du.tasks.iter_mut().find(|t| t.id == task_id)?;
-            t.speed_bps = 0;
-            t.eta_secs = 0;
-            t.active_connections = 0;
-            let mut banner = None;
-            match result {
-                Ok(final_path) => {
-                    t.status = DownloadStatus::Completed;
-                    t.completed_at = Some(now_unix_secs());
-                    if let Some(name) = final_path.file_name().and_then(|n| n.to_str()) {
-                        t.filename = name.to_string();
-                    }
-                    if let Some(parent) = final_path.parent() {
-                        t.target_dir = parent.to_path_buf();
-                    }
-                    if let Ok(meta) = std::fs::metadata(&final_path) {
-                        t.total_bytes = meta.len();
-                        t.downloaded_bytes = meta.len();
-                    }
-                    t.error_message = None;
-                    banner = Some((format!("Unduhan selesai: {}", t.filename), true));
-                }
-                Err(DownloadError::Interrupted) => {
-                    if t.status != DownloadStatus::Canceled {
-                        t.status = DownloadStatus::Paused;
-                    }
-                }
-                Err(err) => {
-                    t.status = DownloadStatus::Failed;
-                    t.error_message = Some(err.to_string());
-                    banner = Some((format!("Unduhan gagal: {}", t.filename), false));
-                }
-            }
-            persist_task_state(storage, t.clone());
-            banner
+            apply_finished_event(du, storage, task_id, result)
         }
     }
 }
 
-pub fn handle_extension_dialog_action(
-    win: &MainWindow,
-    state: &Rc<RefCell<AppState>>,
-    act: &str,
-    param: &str,
-) -> bool {
-    let data_dir = state.borrow().paths.data_dir.clone();
-    match act {
-        "ext-prepare-and-open" => match ensure_extension_folder_ready(&data_dir) {
-            Ok(dir) => {
-                let _ = register_native_messaging_host(&data_dir, "");
-                refresh_ext_status_in_ui(win, state);
-                open_chrome_extensions_and_folder(&dir);
-                let mut d = win.get_downloader();
-                d.chrome_ext_dir = dir.to_string_lossy().into_owned().into();
-                d.chrome_status_text = "Folder ekstensi disiapkan & Native Host otomatis terdaftar. Di Chrome aktifkan Developer mode -> Load unpacked.".into();
-                win.set_downloader(d);
-                shell::set_status(win, "Ekstensi siap & Native Host terdaftar", StatusTone::Ok);
-            }
-            Err(err) => {
-                let mut d = win.get_downloader();
-                d.chrome_status_text = err.to_string().into();
-                win.set_downloader(d);
-                shell::set_status(win, &err.to_string(), StatusTone::Error);
-            }
-        },
-        "ext-copy-dir" => {
-            if let Ok(mut cb) = arboard::Clipboard::new() {
-                let _ = cb.set_text(param.to_string());
-                let mut d = win.get_downloader();
-                d.chrome_status_text = "Lokasi folder ekstensi disalin ke papan klip.".into();
-                win.set_downloader(d);
-                shell::set_status(win, "Path folder disalin", StatusTone::Ok);
-            }
+fn apply_finished_event(
+    du: &mut DownloadUiState,
+    storage: &StorageWorker,
+    task_id: i64,
+    result: Result<PathBuf, DownloadError>,
+) -> Option<(String, bool)> {
+    du.cancel_flags.remove(&task_id);
+    du.live_ratios.remove(&task_id);
+    if let Some(deleted_task) = du.pending_file_deletes.remove(&task_id) {
+        delete_task_files_from_disk(&deleted_task);
+        if let Ok(final_path) = result
+            && final_path.is_file()
+        {
+            let _ = std::fs::remove_file(final_path);
         }
-        "ext-register-host" => match register_native_messaging_host(&data_dir, param) {
-            Ok(_) => {
-                {
-                    let mut st = state.borrow_mut();
-                    st.settings.downloader.extension_id = param.trim().to_string();
-                    st.persist_settings();
-                }
-                refresh_ext_status_in_ui(win, state);
-                let mut d = win.get_downloader();
-                d.chrome_status_text =
-                    "Native Messaging Host berhasil didaftarkan untuk Chrome.".into();
-                win.set_downloader(d);
-                shell::set_status(win, "Native Messaging Chrome terdaftar", StatusTone::Ok);
-            }
-            Err(err) => {
-                let mut d = win.get_downloader();
-                d.chrome_status_text = err.to_string().into();
-                win.set_downloader(d);
-                shell::set_status(win, &err.to_string(), StatusTone::Error);
-            }
-        },
-        "ext-unregister-host" => {
-            let _ = unregister_native_messaging_host(&data_dir);
-            refresh_ext_status_in_ui(win, state);
-            let mut d = win.get_downloader();
-            d.chrome_status_text = "Registrasi Native Messaging Host dicabut.".into();
-            win.set_downloader(d);
-            shell::set_status(win, "Native Host dicabut", StatusTone::Info);
-        }
-        "ext-refresh-status" => {
-            refresh_ext_status_in_ui(win, state);
-        }
-        _ => return false,
+        return None;
     }
-    true
-}
-
-pub fn refresh_ext_status_in_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
-    let (data_dir, last_seen, bridge_port, bridge_token, ext_id) = {
-        let st = state.borrow();
-        let du = st.download_ui.borrow();
-        let last_seen = du.bridge.as_ref().map(|b| b.last_seen_unix()).unwrap_or(0);
-        let port = du
-            .bridge
-            .as_ref()
-            .map(|b| b.port())
-            .unwrap_or(st.settings.downloader.bridge_port);
-        (
-            st.paths.data_dir.clone(),
-            last_seen,
-            port,
-            st.settings.downloader.bridge_token.clone(),
-            st.settings.downloader.extension_id.clone(),
-        )
-    };
-    let probe = probe_chrome_extension_status(&data_dir, last_seen);
-    let mut d = win.get_downloader();
-    d.chrome_ext_dir = probe.extension_dir.to_string_lossy().into_owned().into();
-    d.chrome_native_registered = probe.native_host_registered;
-    d.chrome_connected_recently = probe.connected_recently;
-    d.chrome_ext_installed = probe.installed_or_ready;
-    d.chrome_bridge_port = i32::from(bridge_port);
-    d.chrome_bridge_token = bridge_token.into();
-    if d.chrome_ext_id.is_empty() && !ext_id.is_empty() {
-        d.chrome_ext_id = ext_id.into();
+    let t = du.tasks.iter_mut().find(|t| t.id == task_id)?;
+    t.speed_bps = 0;
+    t.eta_secs = 0;
+    t.active_connections = 0;
+    let mut banner = None;
+    match result {
+        Ok(final_path) => {
+            t.status = DownloadStatus::Completed;
+            t.completed_at = Some(now_unix_secs());
+            if let Some(name) = final_path.file_name().and_then(|n| n.to_str()) {
+                t.filename = name.to_string();
+            }
+            if let Some(parent) = final_path.parent() {
+                t.target_dir = parent.to_path_buf();
+            }
+            if let Ok(meta) = std::fs::metadata(&final_path) {
+                t.total_bytes = meta.len();
+                t.downloaded_bytes = meta.len();
+            }
+            t.error_message = None;
+            banner = Some((
+                format!(
+                    "{}: {}",
+                    crate::domain::i18n::tr("Unduhan selesai", "Download complete"),
+                    t.filename
+                ),
+                true,
+            ));
+        }
+        Err(DownloadError::Interrupted) => {
+            if t.status != DownloadStatus::Canceled {
+                t.status = DownloadStatus::Paused;
+            }
+        }
+        Err(err) => {
+            t.status = DownloadStatus::Failed;
+            t.error_message = Some(err.to_string());
+            banner = Some((
+                format!(
+                    "{}: {}",
+                    crate::domain::i18n::tr("Unduhan gagal", "Download failed"),
+                    t.filename
+                ),
+                false,
+            ));
+        }
     }
-    win.set_downloader(d);
+    persist_task_state(storage, t.clone());
+    banner
 }
 
 pub fn open_folder_and_select(path: &Path) {
@@ -440,54 +352,5 @@ pub(super) fn delete_task_files_from_disk(task: &DownloadTask) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::downloader::{DownloadCategory, DownloadEngineKind};
-
-    #[test]
-    fn deletes_final_part_and_ytdlp_fragments_without_touching_neighbors() {
-        let dir = std::env::temp_dir().join(format!("mplay_del_dl_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let targets = [
-            "Video Uji.mp4",
-            "Video Uji.mp4.mpart",
-            "Video Uji.f137.mp4.part",
-            "Video Uji.mp4.ytdl",
-        ];
-        for n in targets.iter().chain(std::iter::once(&"Video Lain.mp4")) {
-            std::fs::write(dir.join(n), b"data").unwrap();
-        }
-        let task = DownloadTask {
-            id: 42,
-            url: "https://example.com/video.mp4".into(),
-            title: "Video Uji".into(),
-            filename: "Video Uji.mp4".into(),
-            target_dir: dir.clone(),
-            category: DownloadCategory::Video,
-            engine_kind: DownloadEngineKind::YtDlp,
-            status: DownloadStatus::Completed,
-            total_bytes: 4,
-            downloaded_bytes: 4,
-            speed_bps: 0,
-            eta_secs: 0,
-            active_connections: 0,
-            supports_range: false,
-            etag: None,
-            referer: None,
-            user_agent: None,
-            custom_headers_json: None,
-            quality_preset: None,
-            error_message: None,
-            created_at: 1,
-            completed_at: Some(2),
-            segments: Vec::new(),
-        };
-        delete_task_files_from_disk(&task);
-        for n in targets {
-            assert!(!dir.join(n).exists(), "{n} harus terhapus");
-        }
-        assert!(dir.join("Video Lain.mp4").exists());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
+#[path = "download_worker_tests.rs"]
+mod tests;

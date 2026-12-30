@@ -12,10 +12,13 @@ use std::{
 };
 
 use crate::{
-    domain::media_kind::{
-        AUDIO_EXTENSIONS, DOCUMENT_EXTENSIONS, IMAGE_EXTENSIONS, MARKDOWN_EXTENSIONS, MediaKind,
-        PLAYLIST_EXTENSIONS, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS, all_supported_extensions,
-        classify_path, convertible_extensions, is_network_url,
+    domain::{
+        i18n,
+        media_kind::{
+            AUDIO_EXTENSIONS, DOCUMENT_EXTENSIONS, IMAGE_EXTENSIONS, MARKDOWN_EXTENSIONS,
+            MediaKind, PLAYLIST_EXTENSIONS, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS,
+            all_supported_extensions, classify_path, convertible_extensions, is_network_url,
+        },
     },
     ui::{MainWindow, StatusTone},
 };
@@ -56,7 +59,11 @@ impl PendingDialogs {
 pub fn pick_and_open_media(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let dialogs = state.borrow().pending_dialogs.clone();
     if !dialogs.try_begin() {
-        shell::set_status(ui, "Dialog berkas masih terbuka", StatusTone::Info);
+        shell::set_status(
+            ui,
+            i18n::tr("Dialog berkas masih terbuka", "File dialog is already open"),
+            StatusTone::Info,
+        );
         return;
     }
 
@@ -65,13 +72,22 @@ pub fn pick_and_open_media(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
     thread::spawn(move || {
         let all_exts = all_supported_extensions();
         let picked = rfd::FileDialog::new()
-            .set_title("Pilih media untuk MPlay")
-            .add_filter("Semua media", &all_exts)
+            .set_title(i18n::tr(
+                "Pilih media untuk MPlay",
+                "Select media for MPlay",
+            ))
+            .add_filter(i18n::tr("Semua media", "All media"), &all_exts)
             .add_filter("Video", VIDEO_EXTENSIONS)
             .add_filter("Audio", AUDIO_EXTENSIONS)
-            .add_filter("Gambar", IMAGE_EXTENSIONS)
-            .add_filter("Dokumen PDF", DOCUMENT_EXTENSIONS)
-            .add_filter("Markdown & Teks", MARKDOWN_EXTENSIONS)
+            .add_filter(i18n::tr("Gambar", "Images"), IMAGE_EXTENSIONS)
+            .add_filter(
+                i18n::tr("Dokumen PDF", "PDF Documents"),
+                DOCUMENT_EXTENSIONS,
+            )
+            .add_filter(
+                i18n::tr("Markdown & Teks", "Markdown & Text"),
+                MARKDOWN_EXTENSIONS,
+            )
             .add_filter("Playlist", PLAYLIST_EXTENSIONS)
             .pick_file();
         if let Some(path) = picked
@@ -93,7 +109,7 @@ pub fn pick_subtitle_async(state: &Rc<RefCell<AppState>>) {
     let open_flag = Arc::clone(&dialogs.dialog_open);
     thread::spawn(move || {
         let picked = rfd::FileDialog::new()
-            .set_title("Pilih berkas subtitle")
+            .set_title(i18n::tr("Pilih berkas subtitle", "Select subtitle file"))
             .add_filter("Subtitle", SUBTITLE_EXTENSIONS)
             .pick_file();
         if let Some(path) = picked
@@ -108,7 +124,7 @@ pub fn pick_subtitle_async(state: &Rc<RefCell<AppState>>) {
 pub fn pick_audio_files_async(state: &Rc<RefCell<AppState>>) {
     pick_multi_files_into(
         state,
-        "Tambah lagu ke antrian",
+        i18n::tr("Tambah lagu ke antrian", "Add tracks to queue"),
         "Audio",
         AUDIO_EXTENSIONS,
         |d| Arc::clone(&d.picked_queue_files),
@@ -118,7 +134,7 @@ pub fn pick_audio_files_async(state: &Rc<RefCell<AppState>>) {
 pub fn pick_m3u_async(state: &Rc<RefCell<AppState>>) {
     pick_file_into(
         state,
-        "Pilih playlist M3U",
+        i18n::tr("Pilih playlist M3U", "Select M3U playlist"),
         "Playlist",
         PLAYLIST_EXTENSIONS,
         |d| Arc::clone(&d.picked_stream_file),
@@ -128,7 +144,7 @@ pub fn pick_m3u_async(state: &Rc<RefCell<AppState>>) {
 pub fn pick_epg_async(state: &Rc<RefCell<AppState>>) {
     pick_file_into(
         state,
-        "Pilih berkas EPG XMLTV",
+        i18n::tr("Pilih berkas EPG XMLTV", "Select XMLTV EPG file"),
         "XMLTV",
         EPG_EXTENSIONS,
         |d| Arc::clone(&d.picked_stream_file),
@@ -138,8 +154,8 @@ pub fn pick_epg_async(state: &Rc<RefCell<AppState>>) {
 pub fn pick_document_async(state: &Rc<RefCell<AppState>>) {
     pick_multi_files_into(
         state,
-        "Pilih dokumen PDF",
-        "Dokumen PDF",
+        i18n::tr("Pilih dokumen PDF", "Select PDF documents"),
+        i18n::tr("Dokumen PDF", "PDF Documents"),
         DOCUMENT_EXTENSIONS,
         |d| Arc::clone(&d.picked_documents),
     );
@@ -148,8 +164,11 @@ pub fn pick_document_async(state: &Rc<RefCell<AppState>>) {
 pub fn pick_markdown_async(state: &Rc<RefCell<AppState>>) {
     pick_multi_files_into(
         state,
-        "Pilih dokumen Markdown atau teks",
-        "Markdown & Teks",
+        i18n::tr(
+            "Pilih dokumen Markdown atau teks",
+            "Select Markdown or text documents",
+        ),
+        i18n::tr("Markdown & Teks", "Markdown & Text"),
         MARKDOWN_EXTENSIONS,
         |d| Arc::clone(&d.picked_markdowns),
     );
@@ -186,23 +205,33 @@ pub fn pick_convert_files_async(state: &Rc<RefCell<AppState>>) {
     let media_exts = convertible_extensions();
     pick_multi_files_into(
         state,
-        "Pilih media untuk dikonversi",
-        "Media (Video, Audio, Gambar)",
+        i18n::tr("Pilih media untuk dikonversi", "Select media to convert"),
+        i18n::tr(
+            "Media (Video, Audio, Gambar)",
+            "Media (Video, Audio, Images)",
+        ),
         &media_exts,
         |d| Arc::clone(&d.picked_convert_files),
     );
 }
 
 pub fn pick_convert_folder_async(state: &Rc<RefCell<AppState>>) {
-    pick_folder_into(state, "Pilih folder media", |d| {
-        Arc::clone(&d.picked_convert_folder)
-    });
+    pick_folder_into(
+        state,
+        i18n::tr("Pilih folder media", "Select media folder"),
+        |d| Arc::clone(&d.picked_convert_folder),
+    );
 }
 
 pub fn pick_output_dir_async(state: &Rc<RefCell<AppState>>) {
-    pick_folder_into(state, "Pilih folder hasil konversi", |d| {
-        Arc::clone(&d.picked_output_dir)
-    });
+    pick_folder_into(
+        state,
+        i18n::tr(
+            "Pilih folder hasil konversi",
+            "Select conversion output folder",
+        ),
+        |d| Arc::clone(&d.picked_output_dir),
+    );
 }
 
 fn pick_folder_into(
@@ -354,7 +383,11 @@ pub fn open_media_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: Pat
     if !path.is_file() {
         shell::set_status(
             ui,
-            &format!("Berkas tidak ditemukan: {}", path.display()),
+            &format!(
+                "{}: {}",
+                i18n::tr("Berkas tidak ditemukan", "File not found"),
+                path.display()
+            ),
             StatusTone::Error,
         );
         return;
@@ -364,7 +397,11 @@ pub fn open_media_path(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: Pat
     let Some(target_page) = kind.target_page() else {
         shell::set_status(
             ui,
-            &format!("Format berkas belum didukung: {}", path.display()),
+            &format!(
+                "{}: {}",
+                i18n::tr("Format berkas belum didukung", "Unsupported file format"),
+                path.display()
+            ),
             StatusTone::Warn,
         );
         return;

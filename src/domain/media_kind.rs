@@ -154,6 +154,7 @@ pub enum ShortcutKey {
     Down,
     PageUp,
     PageDown,
+    F3,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

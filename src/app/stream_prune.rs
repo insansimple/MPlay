@@ -104,6 +104,62 @@ pub fn delete_channels_by_statuses(
     );
 }
 
+#[allow(clippy::too_many_arguments)]
+pub(super) fn sync_health_progress_ui(
+    ui: &MainWindow,
+    done: usize,
+    total: usize,
+    shown: usize,
+    all_total: usize,
+    still_checking: bool,
+    finished: bool,
+    latest_name: Option<String>,
+    counts: StatusCounts,
+) {
+    let mut d = ui.get_radio_tv();
+    d.checking = still_checking;
+    d.live_count = counts.live;
+    d.failed_count = counts.failed;
+    d.offline_count = counts.offline;
+    if finished {
+        d.check_progress = 0.0;
+        d.check_current_name = "".into();
+        d.count_text = format!(
+            "{shown} / {all_total} {}",
+            crate::domain::i18n::tr("saluran", "channels")
+        )
+        .into();
+        ui.set_radio_tv(d);
+        shell::set_status(
+            ui,
+            &format!(
+                "{} {done}/{total}",
+                crate::domain::i18n::tr("Selesai diperiksa", "Finished checking")
+            ),
+            StatusTone::Ok,
+        );
+    } else if still_checking {
+        let label = format!(
+            "{} {done}/{total}",
+            crate::domain::i18n::tr("Diperiksa", "Checked")
+        );
+        d.check_progress = if total > 0 {
+            done as f32 / total as f32
+        } else {
+            0.0
+        };
+        d.check_status_text = format!("{done} / {total}").into();
+        if let Some(name) = latest_name {
+            d.check_current_name = name.into();
+        }
+        d.count_text = label.clone().into();
+        ui.set_radio_tv(d);
+        shell::set_status(ui, &label, StatusTone::Info);
+    } else {
+        ui.set_radio_tv(d);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

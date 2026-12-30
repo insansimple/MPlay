@@ -117,7 +117,11 @@ pub fn import_local_m3u(ui: &MainWindow, state: &Rc<RefCell<AppState>>, path: &P
     ui.set_radio_tv(data);
     let st = state.borrow();
     stream_ops::import_m3u_async(&st.storage, &st.stream_ui.borrow().slots, name, loc, None);
-    shell::set_status(ui, "Mengimpor playlist M3U...", StatusTone::Info);
+    shell::set_status(
+        ui,
+        crate::domain::i18n::tr("Mengimpor playlist M3U...", "Importing M3U playlist..."),
+        StatusTone::Info,
+    );
 }
 
 pub fn set_dialog_picked_path(ui: &MainWindow, path: &Path) {
@@ -250,7 +254,7 @@ fn wire_toolbar_actions(
         win.set_radio_tv(d);
 
         let w2 = win.as_weak();
-        let s2 = Rc::clone(&sref);
+        let s2 = Rc::downgrade(&sref);
         let q = text.to_string();
         let timer = &sref.borrow().search_timer;
         timer.stop();
@@ -258,10 +262,11 @@ fn wire_toolbar_actions(
             TimerMode::SingleShot,
             Duration::from_millis(SEARCH_DEBOUNCE_MS),
             move || {
-                s2.borrow_mut().filter.query = q.clone();
-                if let Some(w) = w2.upgrade() {
-                    stream_list::apply_filter_to_ui(&w, &s2);
-                }
+                let (Some(w), Some(s_rc)) = (w2.upgrade(), s2.upgrade()) else {
+                    return;
+                };
+                s_rc.borrow_mut().filter.query = q.clone();
+                stream_list::apply_filter_to_ui(&w, &s_rc);
             },
         );
     });

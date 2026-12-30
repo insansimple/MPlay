@@ -15,7 +15,7 @@ use crate::{
 };
 
 use super::{
-    AppState, document_models, document_render,
+    AppState, document_models, document_render, document_search,
     document_view::{self},
     shell,
 };
@@ -56,6 +56,16 @@ pub fn drain_document_updates(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
                     apply_rendered_page(ui, state, seq_id, scale_milli, rotation, is_thumb, result);
                 }
             }
+            PdfWorkerEvent::SearchBatchIndexed {
+                gen_id,
+                total_pages,
+                items,
+            } => {
+                document_search::apply_search_batch(ui, state, gen_id, total_pages, items);
+            }
+            PdfWorkerEvent::SearchFinished { gen_id } => {
+                document_search::finish_search_index(ui, state, gen_id);
+            }
         }
     }
 }
@@ -79,7 +89,7 @@ fn apply_opened_pdf(
                 .and_then(|h| usize::try_from(h.last_position_ms).ok())
                 .filter(|&p| p >= 1);
 
-            let (is_scroll, active_page) = {
+            let (is_scroll, active_page, nav_open, case_sens, view_snap, meta_copy) = {
                 let st = state.borrow();
                 let mut du = st.document_ui.borrow_mut();
                 if let Some(mut restored) = du.pending_restore_view.take() {
@@ -94,17 +104,27 @@ fn apply_opened_pdf(
                 let cur_view = du.view.clone();
                 if let Some(tab) = du.tabs.active_mut() {
                     tab.meta = Some(meta.clone());
-                    tab.view = cur_view;
+                    tab.view = cur_view.clone();
                 }
                 document_models::rebuild_page_models(ui, &du);
                 ui.set_doc_nav_items(du.nav_model.clone().into());
                 ui.set_doc_scroll_pages(du.scroll_model.clone().into());
-                document_models::sync_meta_to_ui(ui, &meta, &du);
+                du.search.reset_for_document(meta.page_count);
+                du.search_pages.clear();
+                du.search_rects_model.set_vec(Vec::new());
+                if let Some(ref w) = du.worker {
+                    w.request_search_index(du.active_gen);
+                }
                 (
                     du.view.view_mode == DocumentViewMode::Scroll,
                     du.view.current_page,
+                    du.nav_open,
+                    du.search.case_sensitive,
+                    cur_view,
+                    meta.clone(),
                 )
             };
+            document_models::sync_meta_to_ui(ui, &meta_copy, nav_open, case_sens, &view_snap);
             document_view::bump_nav_and_scroll_jump(ui, is_scroll);
             document_render::request_visible_pages_render(ui, state, None);
             document_render::request_nav_thumbs(state, None);
@@ -212,7 +232,12 @@ fn update_scroll_render_badge(ui: &MainWindow, info: Option<(usize, usize)>) {
         d.rendering = true;
         d.has_render_progress = total > 1;
         d.render_progress = (done as f32) / (total as f32);
-        d.render_status = format!("Merender {done} / {total} halaman...").into();
+        d.render_status = format!(
+            "{} {done} / {total} {}...",
+            crate::domain::i18n::tr("Merender", "Rendering"),
+            crate::domain::i18n::tr("halaman", "pages")
+        )
+        .into();
     }
     ui.set_document(d);
 }

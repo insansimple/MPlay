@@ -41,9 +41,11 @@ export component MdBlockItem inherits Rectangle {
     callback link-clicked(string);
     callback wheel-zoom(int);
 
-    background: item.is-current-match ? Theme.accent-soft
-        : item.is-match ? Theme.selected-bg
+    background: item.is-current-match ? Theme.search-match-active-bg
+        : item.is-match ? Theme.search-match-bg
         : transparent;
+    border-width: item.is-match ? Theme.border-width : 0px;
+    border-color: item.is-current-match ? Theme.search-match-border : Theme.line;
     border-radius: Theme.radius-small;
 
     // Tangkap Ctrl + Scroll di belakang tombol Salin/tautan agar klik tombol tetap berjalan normal.

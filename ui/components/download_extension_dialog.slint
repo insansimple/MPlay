@@ -179,7 +179,7 @@ export component DownloadExtensionDialog inherits Rectangle {
                 spacing: Theme.space-s;
                 Text {
                     horizontal-stretch: 1;
-                    text: "Token HTTP Lokal: " + root.bridge-token;
+                    text: @tr("Token HTTP Lokal: {}", root.bridge-token);
                     color: Theme.text-muted;
                     font-family: Theme.font-mono;
                     font-size: Theme.font-caption;

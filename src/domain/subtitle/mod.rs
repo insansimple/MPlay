@@ -88,11 +88,24 @@ impl TranslationStyle {
     }
 
     #[must_use]
+    pub fn label_localized(self) -> &'static str {
+        if !super::i18n::active_language().is_en() {
+            return self.label();
+        }
+        match self {
+            Self::Casual => "Casual (friendly)",
+            Self::Slang => "Colloquial (relaxed)",
+            Self::Formal => "Formal (polite)",
+            Self::Uncensored => "Literal (unfiltered)",
+        }
+    }
+
+    #[must_use]
     pub fn from_label(raw: &str) -> Self {
         match raw.trim() {
-            "Santai (gue/lo)" => Self::Slang,
-            "Formal (saya/Anda)" => Self::Formal,
-            "Apa adanya (tanpa filter)" => Self::Uncensored,
+            "Santai (gue/lo)" | "Colloquial (relaxed)" => Self::Slang,
+            "Formal (saya/Anda)" | "Formal (polite)" => Self::Formal,
+            "Apa adanya (tanpa filter)" | "Literal (unfiltered)" => Self::Uncensored,
             _ => Self::Casual,
         }
     }

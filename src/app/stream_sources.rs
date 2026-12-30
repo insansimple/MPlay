@@ -17,7 +17,14 @@ pub fn load_public_preset_async(
     preset_id: &str,
 ) {
     let Some(preset) = find_public_preset(preset_id) else {
-        shell::set_status(ui, "Preset siaran publik tidak dikenal", StatusTone::Warn);
+        shell::set_status(
+            ui,
+            crate::domain::i18n::tr(
+                "Preset siaran publik tidak dikenal",
+                "Unknown public broadcast preset",
+            ),
+            StatusTone::Warn,
+        );
         return;
     };
     let mut d = ui.get_radio_tv();
@@ -37,7 +44,12 @@ pub fn load_public_preset_async(
     );
     shell::set_status(
         ui,
-        &format!("Mengunduh {} ({})...", preset.label, preset.attribution),
+        &format!(
+            "{} {} ({})...",
+            crate::domain::i18n::tr("Mengunduh", "Downloading"),
+            preset.label,
+            preset.attribution
+        ),
         StatusTone::Info,
     );
 }
@@ -60,7 +72,10 @@ pub fn refresh_single_source_async(
     if src.source_type != "m3u" || src.url_or_path == "mplay://manual" {
         shell::set_status(
             ui,
-            "Sumber manual tidak perlu disinkronkan ulang",
+            crate::domain::i18n::tr(
+                "Sumber manual tidak perlu disinkronkan ulang",
+                "Manual source does not need re-syncing",
+            ),
             StatusTone::Info,
         );
         return;
@@ -75,7 +90,11 @@ pub fn refresh_single_source_async(
     );
     shell::set_status(
         ui,
-        &format!("Menyegarkan sumber {}...", src.name),
+        &format!(
+            "{} {}...",
+            crate::domain::i18n::tr("Menyegarkan sumber", "Refreshing source"),
+            src.name
+        ),
         StatusTone::Info,
     );
 }
@@ -89,7 +108,10 @@ pub fn delete_single_source_async(
     if stream.borrow().checking {
         shell::set_status(
             ui,
-            "Hentikan pemeriksaan status sebelum menghapus sumber",
+            crate::domain::i18n::tr(
+                "Hentikan pemeriksaan status sebelum menghapus sumber",
+                "Stop status check before removing source",
+            ),
             StatusTone::Warn,
         );
         return;
@@ -115,7 +137,11 @@ pub fn delete_single_source_async(
             .map(|(channels, sources)| stream_ops::LoadedStreamState {
                 channels,
                 sources,
-                notice: Some(("Sumber playlist dihapus".into(), StatusTone::Ok)),
+                notice: Some((
+                    crate::domain::i18n::tr("Sumber playlist dihapus", "Playlist source removed")
+                        .into(),
+                    StatusTone::Ok,
+                )),
             })
             .map_err(|e| e.to_string());
         if let Ok(mut g) = slot.lock() {
@@ -147,7 +173,11 @@ pub fn edit_channel_async(
             .map(|(channels, sources)| stream_ops::LoadedStreamState {
                 channels,
                 sources,
-                notice: Some(("Detail saluran diperbarui".into(), StatusTone::Ok)),
+                notice: Some((
+                    crate::domain::i18n::tr("Detail saluran diperbarui", "Channel details updated")
+                        .into(),
+                    StatusTone::Ok,
+                )),
             })
             .map_err(|e| e.to_string());
         if let Ok(mut g) = slot.lock() {

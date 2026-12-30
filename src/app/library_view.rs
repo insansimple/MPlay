@@ -12,6 +12,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 use crate::{
     domain::{
         audio::QueueItem,
+        i18n,
         media_kind::{MediaKind, classify_path, is_network_url},
         playback::format_time_hms,
         storage::{
@@ -235,7 +236,14 @@ fn clear_history(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
     d.confirm_clear = false;
     win.set_library(d);
     apply_filter_and_state(win, &lib_ref);
-    shell::set_status(win, "Semua riwayat pemutaran dibersihkan", StatusTone::Ok);
+    shell::set_status(
+        win,
+        i18n::tr(
+            "Semua riwayat pemutaran dibersihkan",
+            "All playback history cleared",
+        ),
+        StatusTone::Ok,
+    );
 }
 
 fn delete_history_entry(win: &MainWindow, state: &Rc<RefCell<AppState>>, path: &str) {
@@ -298,7 +306,11 @@ fn load_playlist_into_player(
     items: Vec<PlaylistItem>,
 ) {
     let Some(first) = items.first().cloned() else {
-        shell::set_status(win, "Playlist kosong", StatusTone::Warn);
+        shell::set_status(
+            win,
+            i18n::tr("Playlist kosong", "Playlist is empty"),
+            StatusTone::Warn,
+        );
         return;
     };
     let first_path = PathBuf::from(&first.uri);
@@ -334,7 +346,7 @@ fn load_playlist_into_player(
     input::open_media_path(win, state, first_path);
 }
 
-fn apply_filter_and_state(win: &MainWindow, lib_ref: &Rc<RefCell<LibraryUiState>>) {
+pub(super) fn apply_filter_and_state(win: &MainWindow, lib_ref: &Rc<RefCell<LibraryUiState>>) {
     let d = win.get_library();
     let filter_kind = d.filter_kind.as_str().to_string();
     let query = d.search_query.as_str().trim().to_ascii_lowercase();
@@ -394,12 +406,13 @@ pub fn filter_history<'a>(
 
 fn to_history_row(e: &MediaHistoryEntry) -> HistoryItemRow {
     let (progress_text, progress_ratio) = match e.media_type {
+        MediaType::Image => (i18n::tr("Gambar", "Image").into(), 0.0),
         MediaType::Markdown => {
             let lines = e.duration_ms.max(0);
             let txt = if lines > 0 {
-                format!("{lines} baris")
+                format!("{lines} {}", i18n::tr("baris", "lines"))
             } else {
-                "Dokumen Teks".into()
+                i18n::tr("Dokumen Teks", "Text Document").into()
             };
             (txt, 0.0)
         }
@@ -410,10 +423,11 @@ fn to_history_row(e: &MediaHistoryEntry) -> HistoryItemRow {
             } else {
                 0.0
             };
+            let hp = i18n::tr("Halaman", "Page");
             let txt = if e.duration_ms > 0 {
-                format!("Halaman {page} / {}", e.duration_ms)
+                format!("{hp} {page} / {}", e.duration_ms)
             } else {
-                format!("Halaman {page}")
+                format!("{hp} {page}")
             };
             (txt, ratio)
         }
@@ -435,7 +449,7 @@ fn to_history_row(e: &MediaHistoryEntry) -> HistoryItemRow {
             } else if e.last_position_ms > 0 {
                 format_time_hms(pos_s)
             } else {
-                "Selesai / Baru".into()
+                i18n::tr("Selesai / Baru", "Completed / New").into()
             };
             (txt, ratio)
         }
@@ -456,9 +470,9 @@ fn to_history_row(e: &MediaHistoryEntry) -> HistoryItemRow {
 
 fn to_playlist_row(pl: &Playlist, count: usize) -> PlaylistSummaryRow {
     let kind_label = match pl.kind {
-        PlaylistKind::Video => "Playlist Video",
-        PlaylistKind::Audio => "Playlist Audio",
-        PlaylistKind::Mixed => "Playlist Campuran",
+        PlaylistKind::Video => i18n::tr("Playlist Video", "Video Playlist"),
+        PlaylistKind::Audio => i18n::tr("Playlist Audio", "Audio Playlist"),
+        PlaylistKind::Mixed => i18n::tr("Playlist Campuran", "Mixed Playlist"),
     };
     PlaylistSummaryRow {
         id: i32::try_from(pl.id).unwrap_or(0),
@@ -469,29 +483,5 @@ fn to_playlist_row(pl: &Playlist, count: usize) -> PlaylistSummaryRow {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    fn sample(path: &str, kind: MediaType, title: &str) -> MediaHistoryEntry {
-        MediaHistoryEntry {
-            path_or_url: path.into(),
-            media_type: kind,
-            title: title.into(),
-            last_position_ms: 30_000,
-            duration_ms: 120_000,
-            play_count: 2,
-            last_played_at: 100,
-        }
-    }
-    #[test]
-    fn filters_history_by_media_kind_and_query() {
-        let items = vec![
-            sample("D:\\Video\\Intro.mp4", MediaType::Video, "Intro Video"),
-            sample("D:\\Music\\Lagu.mp3", MediaType::Audio, "Lagu Pagi"),
-            sample("D:\\Foto\\Sunset.png", MediaType::Image, "Sunset"),
-        ];
-        assert_eq!(filter_history(&items, "all", "").len(), 3);
-        assert_eq!(filter_history(&items, "video", "").len(), 1);
-        assert_eq!(filter_history(&items, "audio", "pagi").len(), 1);
-        assert_eq!(filter_history(&items, "image", "intro").len(), 0);
-    }
-}
+#[path = "library_view_tests.rs"]
+mod tests;

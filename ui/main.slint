@@ -2,6 +2,7 @@
 import { BottomChrome } from "components/bottom_chrome.slint";
 import { EngineRow, EngineSetupDialog } from "components/engine_setup_dialog.slint";
 import { PipOverlay } from "components/pip_overlay.slint";
+import { PrintDialog, PrintDialogData } from "components/print_dialog.slint";
 import { AppPage, Sidebar } from "components/sidebar.slint";
 import { StatusTone } from "components/status_badge.slint";
 import { TopToolbar } from "components/top_toolbar.slint";
@@ -15,13 +16,13 @@ import { NowPlayingVideoView, VideoViewState } from "views/now_playing_video.sli
 import { AutoSubtitleData, AutoSubtitleView, CueRow, ModelItemRow, ModelOptionItem, TickMark } from "views/auto_subtitle.slint";
 import { ConverterData, ConverterView, ConvertAdvancedData, ConvertJobRow } from "views/converter.slint";
 import { RadioTvData, RadioTvView, ChannelRow, EpgRow, StreamDialogMode, StreamGroupRow, StreamSourceRow } from "views/radio_tv.slint";
-import { DocumentData, DocumentViewerView, PdfNavRow, PdfPageRow, PdfTabRow } from "views/document_viewer.slint";
+import { DocumentData, DocumentViewerView, PdfNavRow, PdfPageRow, PdfSearchRect, PdfTabRow } from "views/document_viewer.slint";
 import { MarkdownData, MarkdownViewerView, MdBlockRow, MdOutlineRow } from "views/markdown_viewer.slint";
 import { YoutubeChannelRow, YoutubeData, YoutubeDownloadRow, YoutubeVideoRow, YoutubeView } from "views/youtube.slint";
 import { DownloaderData, DownloaderView, DownloadTaskRow } from "views/downloader.slint";
 import { SettingsData, SettingsView, ShortcutDocRow } from "views/settings.slint";
 
-export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, DocumentData, DownloaderData, DownloadTaskRow, EngineRow, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, MarkdownData, MdBlockRow, MdOutlineRow, ModelItemRow, ModelOptionItem, PdfNavRow, PdfPageRow, PdfTabRow, PlaylistSummaryRow, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, StreamGroupRow, StreamSourceRow, Theme, ThemeMode, TickMark, VideoViewState, YoutubeChannelRow, YoutubeData, YoutubeDownloadRow, YoutubeVideoRow }
+export { AppPage, AutoSubtitleData, ChannelRow, ConvertAdvancedData, ConvertJobRow, ConverterData, CueRow, DocumentData, DownloaderData, DownloadTaskRow, EngineRow, EpgRow, EqBandUi, FilmstripItem, HistoryItemRow, ImageMetaUi, LibraryData, MarkdownData, MdBlockRow, MdOutlineRow, ModelItemRow, ModelOptionItem, PdfNavRow, PdfPageRow, PdfSearchRect, PdfTabRow, PlaylistSummaryRow, PrintDialogData, QueueRow, RadioTvData, SettingsData, ShortcutDocRow, StreamDialogMode, StreamGroupRow, StreamSourceRow, Theme, ThemeMode, TickMark, VideoViewState, YoutubeChannelRow, YoutubeData, YoutubeDownloadRow, YoutubeVideoRow }
 
 export component MainWindow inherits Window {
     title: @tr("MPlay");
@@ -97,45 +98,33 @@ export component MainWindow inherits Window {
     in-out property <SettingsData> app-settings;
     in-out property <bool> engine-setup-open: false; in-out property <[EngineRow]> engine-rows: [];
     in-out property <string> engine-bin-dir: ""; in-out property <int> engine-missing-count: 0; in-out property <bool> engine-any-busy: false;
-    in-out property <DocumentData> document;
-    in-out property <image> document-page-image;
-    in-out property <[PdfNavRow]> doc-nav-items: []; in-out property <[PdfPageRow]> doc-scroll-pages: []; in-out property <[PdfTabRow]> doc-tabs: [];
+    in-out property <DocumentData> document; in-out property <image> document-page-image;
+    in-out property <[PdfNavRow]> doc-nav-items: []; in-out property <[PdfPageRow]> doc-scroll-pages: [];
+    in-out property <[PdfSearchRect]> doc-search-rects: []; in-out property <[PdfTabRow]> doc-tabs: [];
     in-out property <MarkdownData> markdown; in-out property <[MdOutlineRow]> md-outline-items: []; in-out property <[MdBlockRow]> md-block-items: []; in-out property <[PdfTabRow]> md-tabs: [];
+    in-out property <PrintDialogData> print-dialog; in-out property <image> print-preview-image; in-out property <[string]> print-printers: [];
     in-out property <length> document-page-w: 0px; in-out property <length> document-page-h: 0px;
     in-out property <length> doc-canvas-w: 800px; in-out property <length> doc-canvas-h: 600px;
-    in-out property <VideoViewState> image-view-state: VideoViewState.empty;
-    in-out property <image> image-display;
-    in-out property <ImageMetaUi> image-meta;
-    in-out property <string> image-gallery-text: "";
-    in-out property <string> image-zoom-text: "Fit";
-    in-out property <float> image-zoom-ratio: 1.0;
-    in-out property <length> image-pan-x: 0px;
-    in-out property <length> image-pan-y: 0px;
-    in-out property <angle> image-rotation: 0deg;
-    in-out property <bool> image-flip-h: false;
-    in-out property <bool> image-flip-v: false;
-    in-out property <bool> image-slideshow-active: false;
-    in-out property <bool> image-info-open: false;
-    in-out property <string> image-error-detail: "";
-    in-out property <[FilmstripItem]> filmstrip-items: [];
+    in-out property <VideoViewState> image-view-state: VideoViewState.empty; in-out property <image> image-display;
+    in-out property <ImageMetaUi> image-meta; in-out property <string> image-gallery-text: "";
+    in-out property <string> image-zoom-text: "Fit"; in-out property <float> image-zoom-ratio: 1.0;
+    in-out property <length> image-pan-x: 0px; in-out property <length> image-pan-y: 0px;
+    in-out property <angle> image-rotation: 0deg; in-out property <bool> image-flip-h: false; in-out property <bool> image-flip-v: false;
+    in-out property <bool> image-slideshow-active: false; in-out property <bool> image-info-open: false;
+    in-out property <string> image-error-detail: ""; in-out property <[FilmstripItem]> filmstrip-items: [];
     in-out property <RadioTvData> radio-tv; in-out property <bool> stream-channel-active: false; in-out property <bool> stream-drawer-open: false; in-out property <int> stream-active-row-index: -1;
     in-out property <[ChannelRow]> stream-channels: []; in-out property <[StreamSourceRow]> stream-sources: [];
-    in-out property <[StreamGroupRow]> stream-group-rows: []; in-out property <[string]> stream-groups: [];
-    in-out property <[EpgRow]> epg-entries: [];
+    in-out property <[StreamGroupRow]> stream-group-rows: []; in-out property <[string]> stream-groups: []; in-out property <[EpgRow]> epg-entries: [];
     in-out property <YoutubeData> youtube; in-out property <[YoutubeVideoRow]> yt-videos: [];
     in-out property <[YoutubeChannelRow]> yt-channels: []; in-out property <[YoutubeDownloadRow]> yt-downloads: [];
     in-out property <DownloaderData> downloader; in-out property <[DownloadTaskRow]> download-tasks: [];
     in-out property <ConverterData> converter; in-out property <[ConvertJobRow]> convert-jobs: []; in-out property <[string]> convert-presets: [];
     in-out property <AutoSubtitleData> auto-subtitle; in-out property <[ModelOptionItem]> subtitle-model-options: [];
-    in-out property <[ModelOptionItem]> subtitle-translator-options: [];
-    in-out property <[string]> subtitle-stt-languages: [];
-    in-out property <[string]> subtitle-translate-sources: [];
-    in-out property <[string]> subtitle-translate-targets: [];
+    in-out property <[ModelOptionItem]> subtitle-translator-options: []; in-out property <[string]> subtitle-stt-languages: [];
+    in-out property <[string]> subtitle-translate-sources: []; in-out property <[string]> subtitle-translate-targets: [];
     in-out property <[string]> subtitle-audio-tracks: []; in-out property <[TickMark]> subtitle-ticks: [];
     in-out property <[ModelItemRow]> subtitle-models: []; in-out property <[CueRow]> subtitle-cues: [];
-    in-out property <bool> sub-preview-surface-active: false;
-    in-out property <length> sub-video-x: 0px; in-out property <length> sub-video-y: 0px;
-    in-out property <length> sub-video-w: 0px; in-out property <length> sub-video-h: 0px;
+    in-out property <bool> sub-preview-surface-active: false; in-out property <length> sub-video-x: 0px; in-out property <length> sub-video-y: 0px; in-out property <length> sub-video-w: 0px; in-out property <length> sub-video-h: 0px;
     callback stream-action(string); callback stream-tab-selected(int); callback stream-search-changed(string);
     callback stream-group-selected(string); callback stream-source-action(string, int); callback stream-row-action(string, int); callback stream-dialog-submit(string, string, string, string, string);
     callback yt-action(string, string); callback yt-row-action(string, int, string); callback yt-viewport-changed(length, length);
@@ -148,18 +137,27 @@ export component MainWindow inherits Window {
     callback subtitle-seek-requested(float); callback subtitle-volume-changed(int);
     callback library-action(string, string); callback library-search-changed(string);
     callback settings-action(string, string); callback document-action(string, string); callback markdown-action(string, string);
-    callback engine-setup-action(string, string);
+    callback engine-setup-action(string, string); callback print-action(string, string);
     callback doc-scroll-viewport-changed(length, length); callback doc-nav-viewport-changed(length, length);
 
     property <bool> immersive-video: root.is-fullscreen && root.active-page == AppPage.now-playing;
 
     // Kembalikan fokus ke root-focus saat elemen yang mungkin sedang fokus disembunyikan/dihancurkan.
-    changed active-page => { TooltipState.active = false; }
+    property <bool> doc-active: root.document.view-state == VideoViewState.active; property <bool> md-active: root.markdown.view-state == VideoViewState.active;
+    property <bool> doc-search-open: root.document.search-open; property <bool> md-search-open: root.markdown.search-open;
+    property <bool> print-open: root.print-dialog.open;
+    changed active-page => { TooltipState.active = false; root-focus.focus(); }
     changed immersive-video => { TooltipState.active = false; root-focus.focus(); }
     changed osd-visible => { if !self.osd-visible { TooltipState.active = false; root-focus.focus(); } }
     changed settings-open => { TooltipState.active = false; if !self.settings-open { root-focus.focus(); } }
-    changed engine-setup-open => { TooltipState.active = false; }
+    changed engine-setup-open => { TooltipState.active = false; if !self.engine-setup-open { root-focus.focus(); } }
     changed video-view-state => { if self.video-view-state == VideoViewState.active { root-focus.focus(); } }
+    changed image-view-state => { if self.image-view-state == VideoViewState.active { root-focus.focus(); } }
+    changed doc-active => { if self.doc-active { root-focus.focus(); } }
+    changed md-active => { if self.md-active { root-focus.focus(); } }
+    changed doc-search-open => { if !self.doc-search-open { root-focus.focus(); } }
+    changed md-search-open => { if !self.md-search-open { root-focus.focus(); } }
+    changed print-open => { if !self.print-open { root-focus.focus(); } }
 
     out property <length> video-x: viewport.absolute-position.x;
     out property <length> video-y: viewport.absolute-position.y;
@@ -174,7 +172,7 @@ export component MainWindow inherits Window {
     callback cycle-ab-repeat; callback cycle-sub-color; callback adjust-sub-delay(int);
     callback adjust-sub-size(int); callback adjust-sub-pos(int); callback adjust-audio-delay(int);
     callback adjust-visual(string, int); callback reset-visual; callback screenshot-clicked(string);
-    callback image-action(string); callback image-pan-delta(length, length);
+    callback image-action(string); callback image-pan-delta(length, length); callback image-zoom-wheel(float, length, length);
     callback filmstrip-selected(int); callback queue-add-files-clicked;
     callback queue-save-playlist-clicked; callback queue-clear-clicked;
     callback queue-toggle-shuffle; callback queue-cycle-repeat; callback queue-play-row(int);
@@ -357,10 +355,11 @@ export component MainWindow inherits Window {
                         prev-clicked => { root.image-action("prev"); } next-clicked => { root.image-action("next"); }
                         zoom-in-clicked => { root.image-action("zoom-in"); } zoom-out-clicked => { root.image-action("zoom-out"); }
                         zoom-fit-clicked => { root.image-action("zoom-fit"); } zoom-actual-clicked => { root.image-action("zoom-actual"); }
-                        pan-delta(dx, dy) => { root.image-pan-delta(dx, dy); }
+                        zoom-wheel(dir, dx, dy) => { root.image-zoom-wheel(dir, dx, dy); } pan-delta(dx, dy) => { root.image-pan-delta(dx, dy); }
                         rotate-ccw-clicked => { root.image-action("rotate-ccw"); } rotate-cw-clicked => { root.image-action("rotate-cw"); }
                         flip-h-clicked => { root.image-action("flip-h"); } flip-v-clicked => { root.image-action("flip-v"); }
                         toggle-slideshow => { root.image-action("slideshow"); } toggle-info => { root.image-action("info"); }
+                        print-clicked => { root.image-action("print"); }
                         convert-image-clicked => { root.page-selected(AppPage.converter); }
                     }
 
@@ -417,7 +416,7 @@ export component MainWindow inherits Window {
                     if root.active-page == AppPage.document-viewer: DocumentViewerView {
                         width: 100%; height: 100%; data <=> root.document; page-image: root.document-page-image;
                         page-image-w: root.document-page-w; page-image-h: root.document-page-h;
-                        nav-items: root.doc-nav-items; scroll-pages: root.doc-scroll-pages; tabs: root.doc-tabs;
+                        nav-items: root.doc-nav-items; scroll-pages: root.doc-scroll-pages; search-rects: root.doc-search-rects; tabs: root.doc-tabs;
                         canvas-w <=> root.doc-canvas-w; canvas-h <=> root.doc-canvas-h;
                         action(a, p) => { root.document-action(a, p); }
                         scroll-viewport-changed(y, h) => { root.doc-scroll-viewport-changed(y, h); }
@@ -472,6 +471,13 @@ export component MainWindow inherits Window {
         missing-count: root.engine-missing-count; any-busy: root.engine-any-busy;
         close-clicked => { root.engine-setup-action("close", ""); }
         engine-action(a, id) => { root.engine-setup-action(a, id); }
+    }
+    if root.print-dialog.open: PrintDialog {
+        z: 185; width: 100%; height: 100%;
+        data <=> root.print-dialog;
+        preview-image: root.print-preview-image;
+        printers: root.print-printers;
+        action(a, p) => { root.print-action(a, p); }
     }
     }
 

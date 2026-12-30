@@ -172,11 +172,16 @@ fn spawn_windows_tray_thread() -> Option<WinTrayController> {
 }
 
 fn build_tray_icon(icon: Icon) -> Option<(TrayIcon, TrayMenuIds)> {
+    use crate::domain::i18n;
     let menu = Menu::new();
-    let item_toggle = MenuItem::new("Tampilkan / Sembunyikan MPlay", true, None);
-    let item_play = MenuItem::new("Putar / Jeda", true, None);
-    let item_next = MenuItem::new("Berikutnya", true, None);
-    let item_quit = MenuItem::new("Keluar", true, None);
+    let item_toggle = MenuItem::new(
+        i18n::tr("Tampilkan / Sembunyikan MPlay", "Show / Hide MPlay"),
+        true,
+        None,
+    );
+    let item_play = MenuItem::new(i18n::tr("Putar / Jeda", "Play / Pause"), true, None);
+    let item_next = MenuItem::new(i18n::tr("Berikutnya", "Next"), true, None);
+    let item_quit = MenuItem::new(i18n::tr("Keluar", "Quit"), true, None);
 
     let ids = TrayMenuIds {
         toggle: item_toggle.id().clone(),

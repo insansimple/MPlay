@@ -79,7 +79,35 @@ pub fn rasterize_svg_str(svg_src: &str, max_width: u32) -> Result<RasterizedSvg,
     })
 }
 
-pub(super) fn xml_escape(raw: &str) -> String {
+pub fn rasterize_svg_exact(svg_src: &str, out_w: u32, out_h: u32) -> Result<RasterizedSvg, String> {
+    let mut opts = usvg::Options {
+        font_family: "IBM Plex Sans".to_string(),
+        ..usvg::Options::default()
+    };
+    opts.fontdb = Arc::clone(shared_fontdb());
+
+    let tree =
+        usvg::Tree::from_str(svg_src, &opts).map_err(|err| format!("SVG tidak valid: {err}"))?;
+    let size = tree.size();
+    let src_w = f64::from(size.width()).max(1.0);
+    let src_h = f64::from(size.height()).max(1.0);
+    let w = out_w.clamp(16, 3840);
+    let h = out_h.clamp(16, 5200);
+    let sx = (f64::from(w) / src_w) as f32;
+    let sy = (f64::from(h) / src_h) as f32;
+
+    let mut pixmap =
+        Pixmap::new(w, h).ok_or_else(|| "gagal mengalokasikan buffer SVG".to_string())?;
+    resvg::render(&tree, Transform::from_scale(sx, sy), &mut pixmap.as_mut());
+
+    Ok(RasterizedSvg {
+        width: w,
+        height: h,
+        rgba: demultiply_rgba(pixmap.data()),
+    })
+}
+
+pub(crate) fn xml_escape(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for ch in raw.chars() {
         match ch {

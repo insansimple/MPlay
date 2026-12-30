@@ -1,0 +1,43 @@
+// Panel informasi metadata dokumen PDF kanan (Plan 21/30).
+import { Theme } from "../theme.slint";
+
+export component PdfInfoPanel inherits Rectangle {
+    in property <string> file-name;
+    in property <string> doc-title;
+    in property <string> author;
+    in property <string> subject;
+    in property <string> page-count-text;
+    in property <string> file-size-text;
+    in property <string> pdf-version;
+
+    width: 260px;
+    background: Theme.surface;
+
+    VerticalLayout {
+        padding: Theme.space-m;
+        spacing: Theme.space-sm;
+        alignment: start;
+
+        Text {
+            text: @tr("Informasi Dokumen");
+            color: Theme.text;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-section;
+            font-weight: Theme.weight-semibold;
+        }
+        Rectangle { height: Theme.border-width; background: Theme.line; }
+        for info-row in [
+            { k: @tr("Nama berkas"), v: root.file-name },
+            { k: @tr("Judul"), v: root.doc-title != "" ? root.doc-title : "-" },
+            { k: @tr("Penulis"), v: root.author != "" ? root.author : "-" },
+            { k: @tr("Subjek"), v: root.subject != "" ? root.subject : "-" },
+            { k: @tr("Jumlah halaman"), v: root.page-count-text },
+            { k: @tr("Ukuran berkas"), v: root.file-size-text },
+            { k: @tr("Versi PDF"), v: root.pdf-version },
+        ]: VerticalLayout {
+            spacing: Theme.space-xs;
+            Text { text: info-row.k; color: Theme.text-muted; font-family: Theme.font-sans; font-size: Theme.font-caption; }
+            Text { text: info-row.v; color: Theme.text; font-family: Theme.font-mono; font-size: Theme.font-caption; wrap: word-wrap; }
+        }
+    }
+}

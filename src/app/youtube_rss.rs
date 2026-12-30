@@ -156,7 +156,14 @@ pub fn unfollow_channel(win: &MainWindow, state: &Rc<RefCell<AppState>>, channel
         let active = st.youtube_ui.borrow().active_channel_id.clone();
         load_channel_feed_from_db(state, active);
     }
-    shell::set_status(win, "Channel dihapus dari langganan RSS", StatusTone::Info);
+    shell::set_status(
+        win,
+        crate::domain::i18n::tr(
+            "Channel dihapus dari langganan RSS",
+            "Channel removed from RSS subscriptions",
+        ),
+        StatusTone::Info,
+    );
 }
 
 pub fn refresh_all_rss_feeds(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
@@ -166,14 +173,22 @@ pub fn refresh_all_rss_feeds(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
         if yt.channels.is_empty() {
             shell::set_status(
                 win,
-                "Tambahkan minimal satu channel favorit terlebih dahulu",
+                crate::domain::i18n::tr(
+                    "Tambahkan minimal satu channel favorit terlebih dahulu",
+                    "Add at least one favorite channel first",
+                ),
                 StatusTone::Warn,
             );
             return;
         }
         yt.mode = YoutubeListMode::RssFeed;
         yt.view_state = VideoViewState::Loading;
-        yt.loading_text = format!("Menyegarkan {} feed RSS...", yt.channels.len());
+        yt.loading_text = format!(
+            "{} {} {}...",
+            crate::domain::i18n::tr("Menyegarkan", "Refreshing"),
+            yt.channels.len(),
+            crate::domain::i18n::tr("feed RSS", "RSS feeds")
+        );
         (
             yt.channels.clone(),
             yt.active_channel_id.clone(),

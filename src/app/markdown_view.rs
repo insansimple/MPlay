@@ -29,7 +29,7 @@ pub use super::markdown_tabs::{open_markdown, open_markdowns};
 use super::{
     AppState, input, markdown_models,
     markdown_tabs::{activate_tab_load, handle_tab_action},
-    shell,
+    print_view, shell,
 };
 
 type PendingMarkdownLoad =
@@ -106,7 +106,9 @@ pub fn drain_markdown_updates(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
                 }
                 if !md.view.search_query.trim().is_empty() {
                     let q = md.view.search_query.clone();
-                    md.view.update_search(&q, &loaded.blocks);
+                    let raw_mode = md.view.raw_source_mode || loaded.metadata.is_plain_text;
+                    md.view
+                        .update_search_for_mode(&q, &loaded.blocks, &loaded.raw_lines, raw_mode);
                 }
                 markdown_models::rebuild_content_models(ui, &md, &loaded);
                 markdown_models::sync_data_to_ui(ui, &md, Some(&loaded));
@@ -118,7 +120,15 @@ pub fn drain_markdown_updates(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
                 md.loaded = Some(loaded);
             }
             save_markdown_history(state, &path, &meta);
-            shell::set_status(ui, &format!("Dibuka: {}", meta.file_name), StatusTone::Ok);
+            shell::set_status(
+                ui,
+                &format!(
+                    "{}: {}",
+                    crate::domain::i18n::tr("Dibuka", "Opened"),
+                    meta.file_name
+                ),
+                StatusTone::Ok,
+            );
         }
         Err(err) => {
             state.borrow().markdown_ui.borrow_mut().pending_restore = None;
@@ -151,23 +161,9 @@ fn handle_action(ui: &MainWindow, state: &Rc<RefCell<AppState>>, act: &str, para
             }
             activate_tab_load(ui, &mut md);
         }
-        "toggle-outline" => {
-            let st = state.borrow();
-            let mut md = st.markdown_ui.borrow_mut();
-            md.outline_open = !md.outline_open;
-            let loaded = md.loaded.clone();
-            markdown_models::sync_data_to_ui(ui, &md, loaded.as_ref());
-        }
-        "toggle-info" => {
-            let st = state.borrow();
-            let mut md = st.markdown_ui.borrow_mut();
-            md.info_open = !md.info_open;
-            let loaded = md.loaded.clone();
-            markdown_models::sync_data_to_ui(ui, &md, loaded.as_ref());
-        }
-        "toggle-raw" => rebuild_view(ui, state, |md| {
-            md.view.toggle_raw_source();
-        }),
+        "toggle-outline" => toggle_panel_flag(ui, state, true),
+        "toggle-info" => toggle_panel_flag(ui, state, false),
+        "toggle-raw" => rebuild_view(ui, state, apply_toggle_raw),
         "toggle-wrap" => {
             let st = state.borrow();
             let mut md = st.markdown_ui.borrow_mut();
@@ -206,6 +202,7 @@ fn handle_action(ui: &MainWindow, state: &Rc<RefCell<AppState>>, act: &str, para
             }
         }
         "open-link" => handle_open_link(ui, state, param),
+        "print" => print_view::open_print_for_markdown(ui, state),
         _ => {}
     }
 }
@@ -222,6 +219,9 @@ fn handle_search_action(
             d.search_open = !d.search_open;
             if d.search_open {
                 d.focus_search_seq += 1;
+            } else {
+                clear_markdown_search(ui, state, &mut d);
+                return true;
             }
             ui.set_markdown(d);
             true
@@ -236,24 +236,15 @@ fn handle_search_action(
         "close-search" => {
             let mut d = ui.get_markdown();
             d.search_open = false;
-            ui.set_markdown(d);
+            clear_markdown_search(ui, state, &mut d);
+            true
+        }
+        "toggle-case" => {
+            run_search_refresh(ui, state, None, true);
             true
         }
         "search" => {
-            let jump = {
-                let st = state.borrow();
-                let mut md = st.markdown_ui.borrow_mut();
-                let loaded = md.loaded.clone();
-                if let Some(ref l) = loaded {
-                    md.view.update_search(param, &l.blocks);
-                    markdown_models::refresh_search_highlights(&md, l);
-                }
-                markdown_models::sync_data_to_ui(ui, &md, loaded.as_ref());
-                md.view.active_match_block()
-            };
-            if let Some(idx) = jump {
-                jump_to_row(ui, i32::try_from(idx).unwrap_or(0));
-            }
+            run_search_refresh(ui, state, Some(param), false);
             true
         }
         "next-match" | "prev-match" => {
@@ -281,6 +272,83 @@ fn handle_search_action(
     }
 }
 
+fn toggle_panel_flag(ui: &MainWindow, state: &Rc<RefCell<AppState>>, is_outline: bool) {
+    let st = state.borrow();
+    let mut md = st.markdown_ui.borrow_mut();
+    if is_outline {
+        md.outline_open = !md.outline_open;
+    } else {
+        md.info_open = !md.info_open;
+    }
+    let loaded = md.loaded.clone();
+    markdown_models::sync_data_to_ui(ui, &md, loaded.as_ref());
+}
+
+fn apply_toggle_raw(md: &mut MarkdownUiState) {
+    md.view.toggle_raw_source();
+    if !md.view.search_query.trim().is_empty()
+        && let Some(ref l) = md.loaded
+    {
+        let q = md.view.search_query.clone();
+        let raw_mode = md.view.raw_source_mode || l.metadata.is_plain_text;
+        md.view
+            .update_search_for_mode(&q, &l.blocks, &l.raw_lines, raw_mode);
+    }
+}
+
+fn run_search_refresh(
+    ui: &MainWindow,
+    state: &Rc<RefCell<AppState>>,
+    new_query: Option<&str>,
+    toggle_case: bool,
+) {
+    let jump = {
+        let st = state.borrow();
+        let mut md = st.markdown_ui.borrow_mut();
+        if toggle_case {
+            md.view.toggle_case_sensitive();
+        }
+        let loaded = md.loaded.clone();
+        if let Some(ref l) = loaded {
+            let q = new_query
+                .map(str::to_string)
+                .unwrap_or_else(|| md.view.search_query.clone());
+            let raw_mode = md.view.raw_source_mode || l.metadata.is_plain_text;
+            md.view
+                .update_search_for_mode(&q, &l.blocks, &l.raw_lines, raw_mode);
+            markdown_models::refresh_search_highlights(&md, l);
+        }
+        markdown_models::sync_data_to_ui(ui, &md, loaded.as_ref());
+        md.view.active_match_block()
+    };
+    if let Some(idx) = jump {
+        jump_to_row(ui, i32::try_from(idx).unwrap_or(0));
+    }
+}
+
+fn clear_markdown_search(
+    ui: &MainWindow,
+    state: &Rc<RefCell<AppState>>,
+    d: &mut crate::ui::MarkdownData,
+) {
+    let st = state.borrow();
+    let mut md = st.markdown_ui.borrow_mut();
+    let loaded = md.loaded.clone();
+    if let Some(ref l) = loaded {
+        let raw_mode = md.view.raw_source_mode || l.metadata.is_plain_text;
+        md.view
+            .update_search_for_mode("", &l.blocks, &l.raw_lines, raw_mode);
+        markdown_models::refresh_search_highlights(&md, l);
+    } else {
+        md.view.search_query.clear();
+        md.view.search_matches.clear();
+        md.view.total_occurrences = 0;
+    }
+    d.search_query = "".into();
+    d.search_status = "".into();
+    ui.set_markdown(d.clone());
+}
+
 fn rebuild_view(
     ui: &MainWindow,
     state: &Rc<RefCell<AppState>>,
@@ -301,11 +369,18 @@ fn update_zoom(
     state: &Rc<RefCell<AppState>>,
     mut f: impl FnMut(&mut MarkdownViewState),
 ) {
-    let st = state.borrow();
-    let mut md = st.markdown_ui.borrow_mut();
-    f(&mut md.view);
-    let loaded = md.loaded.clone();
-    markdown_models::sync_data_to_ui(ui, &md, loaded.as_ref());
+    let pct = {
+        let st = state.borrow();
+        let mut md = st.markdown_ui.borrow_mut();
+        f(&mut md.view);
+        md.view.zoom_percent()
+    };
+    let mut d = ui.get_markdown();
+    if d.zoom_percent != pct {
+        d.zoom_percent = pct;
+        d.zoom_label = format!("{pct}%").into();
+        ui.set_markdown(d);
+    }
 }
 
 fn jump_to_row(ui: &MainWindow, row: i32) {
@@ -317,8 +392,19 @@ fn jump_to_row(ui: &MainWindow, row: i32) {
 
 fn copy_to_clipboard(ui: &MainWindow, text: &str) {
     match arboard::Clipboard::new().and_then(|mut cb| cb.set_text(text.to_string())) {
-        Ok(()) => shell::set_status(ui, "Teks disalin ke papan klip", StatusTone::Ok),
-        Err(err) => shell::set_status(ui, &format!("Gagal menyalin: {err}"), StatusTone::Warn),
+        Ok(()) => shell::set_status(
+            ui,
+            crate::domain::i18n::tr("Teks disalin ke papan klip", "Text copied to clipboard"),
+            StatusTone::Ok,
+        ),
+        Err(err) => shell::set_status(
+            ui,
+            &format!(
+                "{}: {err}",
+                crate::domain::i18n::tr("Gagal menyalin", "Failed to copy")
+            ),
+            StatusTone::Warn,
+        ),
     }
 }
 
@@ -334,7 +420,10 @@ fn handle_open_link(ui: &MainWindow, state: &Rc<RefCell<AppState>>, raw_url: &st
         if let Err(err) = res {
             shell::set_status(
                 ui,
-                &format!("Gagal membuka tautan: {err}"),
+                &format!(
+                    "{}: {err}",
+                    crate::domain::i18n::tr("Gagal membuka tautan", "Failed to open link")
+                ),
                 StatusTone::Warn,
             );
         }

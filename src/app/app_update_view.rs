@@ -14,6 +14,7 @@ use std::{
 use crate::{
     domain::{
         app_update::{AppReleaseInfo, is_newer_version},
+        i18n,
         runtime_setup::progress_ratio,
     },
     infra::app_updater,
@@ -50,7 +51,7 @@ impl Default for AppUpdateUiState {
     fn default() -> Self {
         Self {
             state_tag: "idle",
-            status_text: "Belum diperiksa".into(),
+            status_text: i18n::tr("Belum diperiksa", "Not checked").into(),
             progress: 0.0,
             latest_release: None,
             installer_path: None,
@@ -86,8 +87,8 @@ pub fn handle_update_action(win: &MainWindow, state: &Rc<RefCell<AppState>>, act
             au.downloading = false;
             au.state_tag = "available";
             au.status_text = au.latest_release.as_ref().map_or_else(
-                || "Unduhan dibatalkan".into(),
-                |r| format!("Tersedia v{}", r.version),
+                || i18n::tr("Unduhan dibatalkan", "Download cancelled").into(),
+                |r| format!("{} v{}", i18n::tr("Tersedia", "Available"), r.version),
             );
             drop(au);
             drop(st);
@@ -128,9 +129,13 @@ fn apply_event(win: &MainWindow, state: &Rc<RefCell<AppState>>, ev: AppUpdateEve
             let r = progress_ratio(downloaded, total);
             au.progress = r;
             au.status_text = if total > 0 {
-                format!("Mengunduh {}%", (r * 100.0).round() as i32)
+                format!(
+                    "{} {}%",
+                    i18n::tr("Mengunduh", "Downloading"),
+                    (r * 100.0).round() as i32
+                )
             } else {
-                "Menghubungkan...".into()
+                i18n::tr("Menghubungkan...", "Connecting...").into()
             };
         }
         AppUpdateEvent::DownloadDone(res) => {
@@ -143,17 +148,22 @@ fn apply_event(win: &MainWindow, state: &Rc<RefCell<AppState>>, ev: AppUpdateEve
                     au.state_tag = "ready";
                     au.progress = 1.0;
                     au.installer_path = Some(path);
-                    au.status_text = format!("Siap dipasang (v{ver})");
+                    au.status_text =
+                        format!("{} (v{ver})", i18n::tr("Siap dipasang", "Ready to install"));
                     shell::set_status(
                         win,
-                        &format!("Pembaruan MPlay v{ver} siap dipasang"),
+                        &format!(
+                            "{} v{ver} {}",
+                            i18n::tr("Pembaruan MPlay", "MPlay update"),
+                            i18n::tr("siap dipasang", "ready to install")
+                        ),
                         StatusTone::Ok,
                     );
                 }
                 Err(err) => {
                     au.state_tag = "failed";
                     au.progress = 0.0;
-                    au.status_text = format!("Gagal: {err}");
+                    au.status_text = format!("{}: {err}", i18n::tr("Gagal", "Failed"));
                     shell::set_status(win, &err, StatusTone::Error);
                 }
             }
@@ -176,35 +186,49 @@ fn apply_check_done(
             if is_newer_version(cur, &rel.version) {
                 let ver = rel.version.clone();
                 au.state_tag = "available";
-                au.status_text = format!("Tersedia v{ver}");
+                au.status_text = format!("{} v{ver}", i18n::tr("Tersedia", "Available"));
                 au.latest_release = Some(rel);
                 if !silent {
                     shell::set_status(
                         win,
-                        &format!("Pembaruan MPlay v{ver} tersedia di Pengaturan"),
+                        &format!(
+                            "{} v{ver} {}",
+                            i18n::tr("Pembaruan MPlay", "MPlay update"),
+                            i18n::tr("tersedia di Pengaturan", "available in Settings")
+                        ),
                         StatusTone::Info,
                     );
                 }
             } else {
                 au.state_tag = "up-to-date";
-                au.status_text = format!("Sudah terbaru (v{cur})");
+                au.status_text = format!("{} (v{cur})", i18n::tr("Sudah terbaru", "Up to date"));
                 au.latest_release = None;
                 if !silent {
-                    shell::set_status(win, "MPlay sudah memakai versi terbaru", StatusTone::Ok);
+                    shell::set_status(
+                        win,
+                        i18n::tr(
+                            "MPlay sudah memakai versi terbaru",
+                            "MPlay is already up to date",
+                        ),
+                        StatusTone::Ok,
+                    );
                 }
             }
         }
         Err(err) => {
             au.state_tag = if silent { "idle" } else { "failed" };
             au.status_text = if silent {
-                "Belum diperiksa".into()
+                i18n::tr("Belum diperiksa", "Not checked").into()
             } else {
-                format!("Gagal memeriksa: {err}")
+                format!("{}: {err}", i18n::tr("Gagal memeriksa", "Check failed"))
             };
             if !silent {
                 shell::set_status(
                     win,
-                    &format!("Gagal memeriksa update: {err}"),
+                    &format!(
+                        "{}: {err}",
+                        i18n::tr("Gagal memeriksa update", "Failed to check for updates")
+                    ),
                     StatusTone::Warn,
                 );
             }
@@ -222,7 +246,8 @@ fn check_for_updates_async(state: &Rc<RefCell<AppState>>, silent: bool) {
         au.checking = true;
         if !silent {
             au.state_tag = "checking";
-            au.status_text = "Memeriksa rilis GitHub...".into();
+            au.status_text =
+                i18n::tr("Memeriksa rilis GitHub...", "Checking GitHub releases...").into();
         }
         Arc::clone(&au.pending_events)
     };
@@ -249,7 +274,10 @@ fn start_download_async(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
             drop(st);
             shell::set_status(
                 win,
-                "Asset installer Windows tidak ditemukan di rilis terbaru",
+                i18n::tr(
+                    "Asset installer Windows tidak ditemukan di rilis terbaru",
+                    "Windows installer asset not found in latest release",
+                ),
                 StatusTone::Warn,
             );
             return;
@@ -258,7 +286,7 @@ fn start_download_async(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
         au.downloading = true;
         au.state_tag = "downloading";
         au.progress = 0.0;
-        au.status_text = "Menghubungkan...".into();
+        au.status_text = i18n::tr("Menghubungkan...", "Connecting...").into();
         au.cancel_flag = Some(Arc::clone(&cancel));
         (
             asset,
@@ -293,7 +321,11 @@ fn start_download_async(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
 fn install_and_quit(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let path = state.borrow().app_update_ui.borrow().installer_path.clone();
     let Some(p) = path else {
-        shell::set_status(win, "Berkas installer belum siap", StatusTone::Warn);
+        shell::set_status(
+            win,
+            i18n::tr("Berkas installer belum siap", "Installer file not ready"),
+            StatusTone::Warn,
+        );
         return;
     };
     if let Err(err) = app_updater::launch_installer(&p) {
@@ -302,6 +334,24 @@ fn install_and_quit(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
     }
     state.borrow().persist_settings();
     let _ = slint::quit_event_loop();
+}
+
+pub(super) fn resync_language(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
+    {
+        let st = state.borrow();
+        let mut au = st.app_update_ui.borrow_mut();
+        if au.state_tag == "idle" {
+            au.status_text = i18n::tr("Belum diperiksa", "Not checked").into();
+        } else if au.state_tag == "up-to-date" {
+            let cur = env!("CARGO_PKG_VERSION");
+            au.status_text = format!("{} (v{cur})", i18n::tr("Sudah terbaru", "Up to date"));
+        } else if let Some(rel) = au.latest_release.as_ref()
+            && au.state_tag == "available"
+        {
+            au.status_text = format!("{} v{}", i18n::tr("Tersedia", "Available"), rel.version);
+        }
+    }
+    sync_update_to_ui(win, state);
 }
 
 pub(super) fn sync_update_to_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) {

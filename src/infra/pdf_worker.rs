@@ -11,11 +11,17 @@ use std::{
     thread,
 };
 
-use hayro::RenderCache;
+use hayro::{RenderCache, hayro_interpret::InterpreterCache};
 
-use crate::domain::document::{DocumentError, DocumentMetadata, Rotation};
+use crate::domain::{
+    document::{DocumentError, DocumentMetadata, Rotation},
+    document_search::PdfPageTextIndex,
+};
 
-use super::pdf_renderer::{self, LoadedPdf, RenderedPdfPage};
+use super::{
+    pdf_renderer::{self, LoadedPdf, RenderedPdfPage},
+    pdf_search,
+};
 
 #[derive(Debug, Clone)]
 pub struct PdfRenderTarget {
@@ -39,6 +45,14 @@ pub enum PdfWorkerEvent {
         is_thumb: bool,
         result: Result<RenderedPdfPage, DocumentError>,
     },
+    SearchBatchIndexed {
+        gen_id: u64,
+        total_pages: usize,
+        items: Vec<(usize, Option<PdfPageTextIndex>)>,
+    },
+    SearchFinished {
+        gen_id: u64,
+    },
 }
 
 enum WorkerCmd {
@@ -52,6 +66,9 @@ enum WorkerCmd {
         seq_id: u64,
         is_thumb: bool,
         targets: Vec<PdfRenderTarget>,
+    },
+    IndexSearch {
+        gen_id: u64,
     },
 }
 
@@ -120,6 +137,10 @@ impl PdfWorker {
         seq_id
     }
 
+    pub fn request_search_index(&self, gen_id: u64) {
+        let _ = self.tx.send(WorkerCmd::IndexSearch { gen_id });
+    }
+
     pub fn drain_events(&self) -> Vec<PdfWorkerEvent> {
         self.events
             .lock()
@@ -170,7 +191,7 @@ fn worker_loop(rx: &Receiver<WorkerCmd>, ctx: &WorkerLoopCtx) {
                     path,
                     password,
                 }) => (gen_id, path, password),
-                Ok(WorkerCmd::RenderBatch { .. }) => continue,
+                Ok(WorkerCmd::RenderBatch { .. } | WorkerCmd::IndexSearch { .. }) => continue,
                 Err(_) => break,
             }
         };
@@ -252,9 +273,46 @@ fn run_document_session(
                     });
                 }
             }
+            WorkerCmd::IndexSearch { gen_id } => {
+                if gen_id != doc_gen || ctx.active_gen.load(Ordering::Acquire) != gen_id {
+                    continue;
+                }
+                index_document_pages(pdf, ctx, doc_gen);
+            }
         }
     }
     None
+}
+
+fn index_document_pages(pdf: &hayro::hayro_syntax::Pdf, ctx: &WorkerLoopCtx, doc_gen: u64) {
+    let total_pages = pdf.pages().len();
+    let interp_cache = InterpreterCache::new();
+    let mut batch = Vec::with_capacity(8);
+
+    for page_index in 0..total_pages {
+        if ctx.active_gen.load(Ordering::Acquire) != doc_gen {
+            return;
+        }
+        let idx = pdf_search::extract_page_text_index(pdf, &interp_cache, page_index);
+        batch.push((page_index, idx));
+        if batch.len() >= 8 {
+            ctx.push_event(PdfWorkerEvent::SearchBatchIndexed {
+                gen_id: doc_gen,
+                total_pages,
+                items: std::mem::take(&mut batch),
+            });
+        }
+    }
+    if !batch.is_empty() && ctx.active_gen.load(Ordering::Acquire) == doc_gen {
+        ctx.push_event(PdfWorkerEvent::SearchBatchIndexed {
+            gen_id: doc_gen,
+            total_pages,
+            items: batch,
+        });
+    }
+    if ctx.active_gen.load(Ordering::Acquire) == doc_gen {
+        ctx.push_event(PdfWorkerEvent::SearchFinished { gen_id: doc_gen });
+    }
 }
 
 #[cfg(test)]

@@ -97,7 +97,8 @@ pub fn enqueue_one(
             preset_name: preset.name.clone(),
             args: args.clone(),
             duration_secs: 0.0,
-            detail_text: "Menunggu probe...".into(),
+            detail_text: crate::domain::i18n::tr("Menunggu probe...", "Waiting for probe...")
+                .into(),
             status: JobStatus::Queued,
             progress: 0.0,
             speed_text: String::new(),
@@ -236,7 +237,7 @@ pub fn sync_ui_summary(ui: &MainWindow, conv: &Rc<RefCell<ConvertUiState>>) {
     };
     d.running = running;
     d.paused = c.worker.is_paused();
-    d.count_text = format!("{total} pekerjaan").into();
+    d.count_text = format!("{total} {}", crate::domain::i18n::tr("pekerjaan", "jobs")).into();
     ui.set_converter(d);
     ui.set_converter_bg_running(running);
     ui.set_converter_bg_progress(active_pct.clamp(0.0, 1.0));
@@ -269,7 +270,7 @@ pub fn to_job_row(j: &JobEntry, presets: &[ConvertPreset]) -> ConvertJobRow {
         thumb: slint::Image::default(),
         preset_name: j.preset_name.clone().into(),
         presets: ModelRc::from(std::rc::Rc::new(VecModel::from(allowed))),
-        status_label: j.status.label_id().into(),
+        status_label: j.status.label_localized().into(),
         status_tone: tone,
         progress: j.progress as f32,
         percent_text: format!("{:.0}%", (j.progress * 100.0).clamp(0.0, 100.0)).into(),
@@ -387,7 +388,8 @@ pub fn start_specific_job(ui: &MainWindow, conv: &Rc<RefCell<ConvertUiState>>, i
 pub fn detect_ffmpeg_summary() -> (bool, Option<PathBuf>, String) {
     match locate_ffmpeg_paths(None) {
         Ok(paths) => {
-            let ver = read_version(&paths.ffmpeg).unwrap_or_else(|_| "FFmpeg siap".into());
+            let ver = read_version(&paths.ffmpeg)
+                .unwrap_or_else(|_| crate::domain::i18n::tr("FFmpeg siap", "FFmpeg ready").into());
             (true, Some(paths.ffprobe), ver)
         }
         Err(_) => (false, None, String::new()),
@@ -425,9 +427,19 @@ pub fn enqueue_paths(
     if added > 0 {
         sync_ui_summary(ui, conv);
         let msg = if skipped_unsupported > 0 {
-            format!("{added} media ditambahkan ({skipped_unsupported} berkas non-media dilewati)")
+            format!(
+                "{added} {} ({skipped_unsupported} {})",
+                crate::domain::i18n::tr("media ditambahkan", "media added"),
+                crate::domain::i18n::tr("berkas non-media dilewati", "non-media files skipped")
+            )
         } else {
-            format!("{added} berkas ditambahkan ke antrian konversi")
+            format!(
+                "{added} {}",
+                crate::domain::i18n::tr(
+                    "berkas ditambahkan ke antrian konversi",
+                    "files added to conversion queue"
+                )
+            )
         };
         shell::set_status(ui, &msg, StatusTone::Info);
     } else if skipped_unsupported > 0 || total > 0 {

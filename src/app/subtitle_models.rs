@@ -70,14 +70,17 @@ pub fn handle_model_action(
             set_model_row_status(
                 sref,
                 model_id,
-                "Membatalkan...",
+                crate::domain::i18n::tr("Membatalkan...", "Cancelling..."),
                 StatusTone::Neutral,
                 false,
                 false,
             );
             shell::set_status(
                 win,
-                &format!("Membatalkan unduhan {model_id}..."),
+                &format!(
+                    "{} {model_id}...",
+                    crate::domain::i18n::tr("Membatalkan unduhan", "Cancelling download")
+                ),
                 StatusTone::Neutral,
             );
         }
@@ -209,69 +212,130 @@ fn apply_model_update(
             );
         }
         ModelUpdate::Installing { id } => {
-            set_model_row_status(sref, &id, "Sedang dipasang", StatusTone::Info, false, true);
-            shell::set_status(win, &format!("Memasang model {id}..."), StatusTone::Info);
+            set_model_row_status(
+                sref,
+                &id,
+                crate::domain::i18n::tr("Sedang dipasang", "Installing"),
+                StatusTone::Info,
+                false,
+                true,
+            );
+            shell::set_status(
+                win,
+                &format!(
+                    "{} {id}...",
+                    crate::domain::i18n::tr("Memasang model", "Installing model")
+                ),
+                StatusTone::Info,
+            );
         }
         ModelUpdate::Done {
             id,
             path,
             sha,
             size,
-        } => {
-            set_model_row_status(sref, &id, "Terpasang", StatusTone::Ok, true, false);
-            refresh_model_options(win, sref, &models_dir);
-            refresh_disk_summary(win, &models_dir);
-            let name = find_model(&id)
-                .map(|m| m.display_name)
-                .unwrap_or(&id)
-                .to_string();
-            let fp = path.to_string_lossy().into_owned();
-            let id_clone = id.clone();
-            let engine = if Path::new(&id_clone)
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
-                || id_clone.contains("abliterated")
-            {
-                "llama"
-            } else {
-                "whisper"
-            };
-            let _ = st.borrow().storage.submit(Box::new(move |db| {
-                let _ = db.upsert_local_model(&StoredLocalModel {
-                    id: id_clone,
-                    engine: engine.into(),
-                    name,
-                    file_path: fp,
-                    size_bytes: size,
-                    sha256: sha,
-                    installed_at: 0,
-                });
-            }));
-            shell::set_status(win, &format!("Model {id} selesai diunduh"), StatusTone::Ok);
-        }
-        ModelUpdate::Failed { id, error } => {
-            let was_canceled = sref.borrow().model_cancel.load(Ordering::SeqCst)
-                || error.to_ascii_lowercase().contains("batal");
-            let (label, tone) = if was_canceled {
-                ("Belum tersedia", StatusTone::Neutral)
-            } else {
-                ("Gagal", StatusTone::Error)
-            };
-            set_model_row_status(sref, &id, label, tone, false, false);
-            if was_canceled {
-                shell::set_status(
-                    win,
-                    &format!("Unduhan {id} dibatalkan"),
-                    StatusTone::Neutral,
-                );
-            } else {
-                shell::set_status(
-                    win,
-                    &format!("Gagal unduh {id}: {error}"),
-                    StatusTone::Error,
-                );
-            }
-        }
+        } => on_model_download_done(win, st, sref, &models_dir, id, path, sha, size),
+        ModelUpdate::Failed { id, error } => on_model_download_failed(win, sref, id, error),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn on_model_download_done(
+    win: &MainWindow,
+    st: &Rc<RefCell<AppState>>,
+    sref: &Rc<RefCell<SubtitleUiState>>,
+    models_dir: &Path,
+    id: String,
+    path: PathBuf,
+    sha: String,
+    size: u64,
+) {
+    set_model_row_status(
+        sref,
+        &id,
+        crate::domain::i18n::tr("Terpasang", "Installed"),
+        StatusTone::Ok,
+        true,
+        false,
+    );
+    refresh_model_options(win, sref, models_dir);
+    refresh_disk_summary(win, models_dir);
+    let name = find_model(&id)
+        .map(|m| m.display_name)
+        .unwrap_or(&id)
+        .to_string();
+    let fp = path.to_string_lossy().into_owned();
+    let id_clone = id.clone();
+    let engine = if Path::new(&id_clone)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
+        || id_clone.contains("abliterated")
+    {
+        "llama"
+    } else {
+        "whisper"
+    };
+    let _ = st.borrow().storage.submit(Box::new(move |db| {
+        let _ = db.upsert_local_model(&StoredLocalModel {
+            id: id_clone,
+            engine: engine.into(),
+            name,
+            file_path: fp,
+            size_bytes: size,
+            sha256: sha,
+            installed_at: 0,
+        });
+    }));
+    shell::set_status(
+        win,
+        &format!(
+            "{} {id} {}",
+            crate::domain::i18n::tr("Model", "Model"),
+            crate::domain::i18n::tr("selesai diunduh", "download complete")
+        ),
+        StatusTone::Ok,
+    );
+}
+
+fn on_model_download_failed(
+    win: &MainWindow,
+    sref: &Rc<RefCell<SubtitleUiState>>,
+    id: String,
+    error: String,
+) {
+    let was_canceled = sref.borrow().model_cancel.load(Ordering::SeqCst)
+        || error.to_ascii_lowercase().contains("batal");
+    let (label, tone) = if was_canceled {
+        (
+            crate::domain::i18n::tr("Belum tersedia", "Not installed"),
+            StatusTone::Neutral,
+        )
+    } else {
+        (
+            crate::domain::i18n::tr("Gagal", "Failed"),
+            StatusTone::Error,
+        )
+    };
+    set_model_row_status(sref, &id, label, tone, false, false);
+    if was_canceled {
+        shell::set_status(
+            win,
+            &format!(
+                "{} {id} {}",
+                crate::domain::i18n::tr("Unduhan", "Download of"),
+                crate::domain::i18n::tr("dibatalkan", "cancelled")
+            ),
+            StatusTone::Neutral,
+        );
+    } else {
+        shell::set_status(
+            win,
+            &format!(
+                "{} {id}: {error}",
+                crate::domain::i18n::tr("Gagal unduh", "Failed to download")
+            ),
+            StatusTone::Error,
+        );
     }
 }
 
@@ -305,7 +369,11 @@ pub fn import_local_model(
     src: &Path,
 ) {
     let Some(file_name) = src.file_name().and_then(|n| n.to_str()) else {
-        shell::set_status(win, "Nama berkas model tidak valid", StatusTone::Error);
+        shell::set_status(
+            win,
+            crate::domain::i18n::tr("Nama berkas model tidak valid", "Invalid model filename"),
+            StatusTone::Error,
+        );
         return;
     };
     let models_dir = PathBuf::from(MODELS_DIR_NAME);

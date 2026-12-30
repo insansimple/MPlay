@@ -15,9 +15,12 @@ use std::{
 use slint::ComponentHandle;
 
 use crate::{
-    domain::runtime_setup::{
-        EngineInstallStatus, EngineKind, all_engine_specs, expected_manual_filename,
-        missing_engines_count, progress_ratio,
+    domain::{
+        i18n,
+        runtime_setup::{
+            EngineInstallStatus, EngineKind, all_engine_specs, expected_manual_filename,
+            missing_engines_count, progress_ratio,
+        },
     },
     infra::{engine_installer, hardware_probe::detect_hardware_profile},
     ui::{MainWindow, StatusTone},
@@ -167,7 +170,12 @@ fn apply_engine_event(
             } else if is_done {
                 shell::set_status(
                     win,
-                    &format!("Komponen {} siap digunakan", kind.id()),
+                    &format!(
+                        "{} {} {}",
+                        i18n::tr("Komponen", "Component"),
+                        kind.id(),
+                        i18n::tr("siap digunakan", "is ready")
+                    ),
                     StatusTone::Ok,
                 );
             }
@@ -179,37 +187,47 @@ fn apply_engine_event(
             }
         }
         EngineUiEvent::ManualPicked { kind, path } => {
-            {
-                let st = state.borrow();
-                let mut es = st.engine_setup_ui.borrow_mut();
-                es.picking_manual = false;
-            }
-            let Some(p) = path else { return };
-            let bin_dir = state.borrow().paths.bin_dir.clone();
-            match engine_installer::import_local_engine(kind, &p, &bin_dir) {
-                Ok(dest) => {
-                    *installed_any = true;
-                    let st = state.borrow();
-                    let mut es = st.engine_setup_ui.borrow_mut();
-                    es.statuses.insert(
-                        kind,
-                        EngineInstallStatus::Available(dest.display().to_string()),
-                    );
-                    shell::set_status(
-                        win,
-                        &format!("Berhasil mengimpor {}", kind.id()),
-                        StatusTone::Ok,
-                    );
-                }
-                Err(err) => {
-                    let msg = err.to_string();
-                    let st = state.borrow();
-                    let mut es = st.engine_setup_ui.borrow_mut();
-                    es.statuses
-                        .insert(kind, EngineInstallStatus::Failed(msg.clone()));
-                    shell::set_status(win, &msg, StatusTone::Error);
-                }
-            }
+            apply_manual_picked(win, state, kind, path, installed_any);
+        }
+    }
+}
+
+fn apply_manual_picked(
+    win: &MainWindow,
+    state: &Rc<RefCell<AppState>>,
+    kind: EngineKind,
+    path: Option<PathBuf>,
+    installed_any: &mut bool,
+) {
+    state.borrow().engine_setup_ui.borrow_mut().picking_manual = false;
+    let Some(p) = path else { return };
+    let bin_dir = state.borrow().paths.bin_dir.clone();
+    match engine_installer::import_local_engine(kind, &p, &bin_dir) {
+        Ok(dest) => {
+            *installed_any = true;
+            state.borrow().engine_setup_ui.borrow_mut().statuses.insert(
+                kind,
+                EngineInstallStatus::Available(dest.display().to_string()),
+            );
+            shell::set_status(
+                win,
+                &format!(
+                    "{} {}",
+                    i18n::tr("Berhasil mengimpor", "Successfully imported"),
+                    kind.id()
+                ),
+                StatusTone::Ok,
+            );
+        }
+        Err(err) => {
+            let msg = err.to_string();
+            state
+                .borrow()
+                .engine_setup_ui
+                .borrow_mut()
+                .statuses
+                .insert(kind, EngineInstallStatus::Failed(msg.clone()));
+            shell::set_status(win, &msg, StatusTone::Error);
         }
     }
 }
@@ -256,7 +274,9 @@ fn handle_engine_action(win: &MainWindow, state: &Rc<RefCell<AppState>>, act: &s
                 }
                 es.statuses.insert(
                     kind,
-                    EngineInstallStatus::Failed("unduhan dibatalkan".into()),
+                    EngineInstallStatus::Failed(
+                        i18n::tr("unduhan dibatalkan", "download cancelled").into(),
+                    ),
                 );
                 drop(es);
                 drop(st);
@@ -387,7 +407,10 @@ fn pick_manual_engine_async(state: &Rc<RefCell<AppState>>, kind: EngineKind) {
     let expected = expected_manual_filename(kind);
     thread::spawn(move || {
         let path = rfd::FileDialog::new()
-            .set_title(format!("Pilih berkas {expected}"))
+            .set_title(format!(
+                "{} {expected}",
+                i18n::tr("Pilih berkas", "Select file")
+            ))
             .pick_file();
         if let Ok(mut g) = slot.lock() {
             g.push(EngineUiEvent::ManualPicked { kind, path });

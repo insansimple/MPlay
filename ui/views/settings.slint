@@ -130,21 +130,21 @@ component DirSettingRow inherits HorizontalLayout {
 export component SettingsView inherits Rectangle {
     in-out property <SettingsData> data;
     in property <[ShortcutDocRow]> shortcuts: [
-        { keys: "Spasi", description: "Putar / Jeda media aktif atau pratinjau Subtitle Studio" },
-        { keys: "Kiri / Kanan", description: "Seek 10 detik (Pemutar) / 2 detik (Subtitle Studio) / Sebelumnya-Berikutnya (Gambar)" },
-        { keys: "Atas / Bawah", description: "Naikkan / turunkan volume 5%" },
-        { keys: "[ / ]", description: "Kurangi / tambah kecepatan putar 0.25x" },
-        { keys: "F", description: "Masuk / keluar mode layar penuh video" },
-        { keys: "M", description: "Bisukan / aktifkan suara" },
-        { keys: "S", description: "Ambil screenshot frame video (tab Sedang Diputar)" },
-        { keys: "Ctrl + O", description: "Buka berkas media dari dialog" },
-        { keys: "Ctrl + B", description: "Ciutkan / perluas bilah samping navigasi" },
-        { keys: "Ctrl + S", description: "Simpan subtitle (tab Subtitle Studio)" },
-        { keys: "Ctrl + Z / Shift+Z", description: "Undo / Redo edit subtitle (tab Subtitle Studio)" },
-        { keys: "+ / - / Ctrl+0", description: "Perbesar / perkecil / pas lebar dokumen (tab PDF)" },
-        { keys: "Ctrl + Scroll", description: "Zoom in / out dokumen dengan roda mouse (tab PDF & Markdown)" },
-        { keys: "PgUp/Dn / Ctrl+G", description: "Pindah halaman atau lompat ke nomor halaman (tab PDF)" },
-        { keys: "Ctrl + F / Ctrl+W", description: "Cari teks atau tutup tab dokumen aktif (tab PDF & Markdown)" },
+        { keys: @tr("Spasi"), description: @tr("Putar / Jeda media aktif atau pratinjau Subtitle Studio") },
+        { keys: @tr("Kiri / Kanan"), description: @tr("Seek 10 detik (Pemutar) / 2 detik (Subtitle Studio) / Sebelumnya-Berikutnya (Gambar)") },
+        { keys: @tr("Atas / Bawah"), description: @tr("Naikkan / turunkan volume 5%") },
+        { keys: "[ / ]", description: @tr("Kurangi / tambah kecepatan putar 0.25x") },
+        { keys: "F", description: @tr("Masuk / keluar mode layar penuh video") },
+        { keys: "M", description: @tr("Bisukan / aktifkan suara") },
+        { keys: "S", description: @tr("Ambil screenshot frame video (tab Sedang Diputar)") },
+        { keys: "Ctrl + O", description: @tr("Buka berkas media dari dialog") },
+        { keys: "Ctrl + B", description: @tr("Ciutkan / perluas bilah samping navigasi") },
+        { keys: "Ctrl + S", description: @tr("Simpan subtitle (tab Subtitle Studio)") },
+        { keys: "Ctrl + Z / Shift+Z", description: @tr("Undo / Redo edit subtitle (tab Subtitle Studio)") },
+        { keys: "+ / - / Ctrl+0", description: @tr("Perbesar / perkecil / pas lebar dokumen (tab PDF)") },
+        { keys: "Ctrl + Scroll", description: @tr("Zoom in / out dokumen dengan roda mouse (tab PDF & Markdown)") },
+        { keys: "PgUp/Dn / Ctrl+G", description: @tr("Pindah halaman atau lompat ke nomor halaman (tab PDF)") },
+        { keys: "Ctrl + F / Ctrl+W", description: @tr("Cari teks atau tutup tab dokumen aktif (tab PDF & Markdown)") },
     ];
     callback action(string, string);
     callback theme-selected(ThemeMode);
@@ -216,7 +216,7 @@ export component SettingsView inherits Rectangle {
                         clicked => { root.action("set-lang", "id"); }
                     }
                     ActionButton {
-                        label: @tr("Inggris (terjemahan)");
+                        label: @tr("Inggris");
                         primary: root.data.language-label != "Indonesia";
                         clicked => { root.action("set-lang", "en"); }
                     }

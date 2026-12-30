@@ -404,8 +404,8 @@ export component LibraryView inherits Rectangle {
 
                         ActionButton {
                             width: 112px;
-                            label: pl.kind-label == "Playlist Audio" ? @tr("Dengarkan") : @tr("Putar");
-                            icon: pl.kind-label == "Playlist Audio" ? IconSet.Headphones : IconSet.Play;
+                            label: (pl.kind-label == "Playlist Audio" || pl.kind-label == "Audio Playlist") ? @tr("Dengarkan") : @tr("Putar");
+                            icon: (pl.kind-label == "Playlist Audio" || pl.kind-label == "Audio Playlist") ? IconSet.Headphones : IconSet.Play;
                             has-icon: true;
                             secondary: true;
                             y: (parent.height - self.height) / 2;

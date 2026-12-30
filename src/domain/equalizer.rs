@@ -48,6 +48,29 @@ impl EqualizerPreset {
     }
 
     #[must_use]
+    pub const fn label_en(self) -> &'static str {
+        match self {
+            Self::Flat => "Flat",
+            Self::Rock => "Rock",
+            Self::Pop => "Pop",
+            Self::Jazz => "Jazz",
+            Self::Classic => "Classical",
+            Self::Vocal => "Vocal",
+            Self::BassBoost => "Bass Boost",
+            Self::Custom => "Custom",
+        }
+    }
+
+    #[must_use]
+    pub fn label_localized(self) -> &'static str {
+        if super::i18n::active_language().is_en() {
+            self.label_en()
+        } else {
+            self.label_id()
+        }
+    }
+
+    #[must_use]
     pub const fn gains_db(self) -> [f64; EQ_BAND_COUNT] {
         match self {
             Self::Flat | Self::Custom => [0.0; EQ_BAND_COUNT],

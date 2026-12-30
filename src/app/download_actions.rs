@@ -69,7 +69,11 @@ pub(super) fn handle_downloader_action(
             let mut d = win.get_downloader();
             d.speed_limit_kbps = i32::try_from(kbps).unwrap_or(0);
             win.set_downloader(d);
-            shell::set_status(win, "Batas kecepatan diperbarui", StatusTone::Info);
+            shell::set_status(
+                win,
+                crate::domain::i18n::tr("Batas kecepatan diperbarui", "Speed limit updated"),
+                StatusTone::Info,
+            );
         }
         "set-max-concurrent" => {
             let n = param.trim().parse::<u8>().unwrap_or(3).clamp(1, 8);

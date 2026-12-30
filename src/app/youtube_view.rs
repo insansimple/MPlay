@@ -226,9 +226,11 @@ fn play_youtube_item(
         yt.active_video_id = Some(item.video_id.clone());
         yt.stream_loading = true;
         yt.stream_loading_text = if quality.is_audio_only() {
-            "Menyiapkan audio YouTube...".into()
+            crate::domain::i18n::tr("Menyiapkan audio YouTube...", "Preparing YouTube audio...")
+                .into()
         } else {
-            "Menyiapkan video YouTube...".into()
+            crate::domain::i18n::tr("Menyiapkan video YouTube...", "Preparing YouTube video...")
+                .into()
         };
     }
     youtube_playback::open_youtube_stream(
@@ -276,11 +278,19 @@ fn start_search_or_url(win: &MainWindow, state: &Rc<RefCell<AppState>>, raw: &st
         yt.view_state = VideoViewState::Loading;
         let mode = match &parsed {
             YoutubeInputKind::SearchQuery(_) => {
-                yt.loading_text = format!("Mencari \"{trimmed}\" di YouTube...");
+                yt.loading_text = if crate::domain::i18n::active_language().is_en() {
+                    format!("Searching \"{trimmed}\" on YouTube...")
+                } else {
+                    format!("Mencari \"{trimmed}\" di YouTube...")
+                };
                 YoutubeListMode::SearchResults
             }
             _ => {
-                yt.loading_text = "Mengambil metadata tautan YouTube...".into();
+                yt.loading_text = crate::domain::i18n::tr(
+                    "Mengambil metadata tautan YouTube...",
+                    "Fetching YouTube link metadata...",
+                )
+                .into();
                 YoutubeListMode::DirectUrl
             }
         };
@@ -345,7 +355,14 @@ fn trigger_ytdlp_update(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
         Arc::clone(&yt.pending_events)
     };
     sync_youtube_data_only(win, &state.borrow().youtube_ui.borrow());
-    shell::set_status(win, "Memeriksa pembaruan yt-dlp...", StatusTone::Info);
+    shell::set_status(
+        win,
+        crate::domain::i18n::tr(
+            "Memeriksa pembaruan yt-dlp...",
+            "Checking yt-dlp updates...",
+        ),
+        StatusTone::Info,
+    );
 
     thread::spawn(move || {
         let res = update_ytdlp().map_err(|e| e.to_string());

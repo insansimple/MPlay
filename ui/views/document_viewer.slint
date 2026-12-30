@@ -2,7 +2,9 @@
 import { LineEdit, ListView, ProgressIndicator } from "std-widgets.slint";
 import { IconSet } from "@lucide";
 import { ActionButton } from "../components/action_button.slint";
+import { DocSearchBar } from "../components/doc_search_bar.slint";
 import { IconButton, TooltipPlacement } from "../components/icon_button.slint";
+import { PdfInfoPanel } from "../components/pdf_info_panel.slint";
 import { PdfNavPanel, PdfNavRow } from "../components/pdf_nav_panel.slint";
 import { PdfTabBar, PdfTabRow } from "../components/pdf_tab_bar.slint";
 import { EmptyState, ErrorState, LoadingState } from "../components/state_views.slint";
@@ -17,6 +19,15 @@ export struct PdfPageRow {
     display-h: length,
     page-image: image,
     has-image: bool,
+}
+
+export struct PdfSearchRect {
+    page-number: int,
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    active: bool,
 }
 
 export struct DocumentData {
@@ -45,6 +56,14 @@ export struct DocumentData {
     focus-page-seq: int,
     scroll-jump-seq: int,
     nav-jump-seq: int,
+    search-open: bool,
+    search-query: string,
+    search-case-sensitive: bool,
+    search-status: string,
+    focus-search-seq: int,
+    search-scroll-seq: int,
+    search-target-x: length,
+    search-target-y: length,
 }
 
 export component DocumentViewerView inherits Rectangle {
@@ -54,6 +73,7 @@ export component DocumentViewerView inherits Rectangle {
     in property <length> page-image-h: 0px;
     in property <[PdfNavRow]> nav-items: [];
     in property <[PdfPageRow]> scroll-pages: [];
+    in property <[PdfSearchRect]> search-rects: [];
     in property <[PdfTabRow]> tabs: [];
     in-out property <length> canvas-w: 800px;
     in-out property <length> canvas-h: 600px;
@@ -85,11 +105,10 @@ export component DocumentViewerView inherits Rectangle {
                     clicked => { root.action("toggle-nav", ""); }
                 }
 
-                ActionButton {
-                    label: @tr("Buka PDF");
+                IconButton {
                     icon: IconSet.FolderOpen;
-                    has-icon: true;
-                    primary: root.data.view-state == VideoViewState.empty;
+                    label: @tr("Buka PDF");
+                    active: root.data.view-state == VideoViewState.empty;
                     clicked => { root.action("open", ""); }
                 }
 
@@ -165,24 +184,22 @@ export component DocumentViewerView inherits Rectangle {
                         label: @tr("Perbesar (Ctrl + Gulir atas)");
                         clicked => { root.action("zoom-in", ""); }
                     }
-                    ActionButton {
-                        label: @tr("Lebar");
-                        quiet: root.data.fit-mode != "width";
-                        secondary: root.data.fit-mode == "width";
+                    IconButton {
+                        icon: IconSet.MoveHorizontal;
+                        label: @tr("Sesuai lebar (Ctrl+0)");
+                        active: root.data.fit-mode == "width";
                         clicked => { root.action("fit-width", ""); }
                     }
-                    ActionButton {
-                        label: @tr("Halaman");
-                        quiet: root.data.fit-mode != "page";
-                        secondary: root.data.fit-mode == "page";
+                    IconButton {
+                        icon: IconSet.RectangleVertical;
+                        label: @tr("Sesuai halaman");
+                        active: root.data.fit-mode == "page";
                         clicked => { root.action("fit-page", ""); }
                     }
-                    ActionButton {
-                        label: @tr("Gulir");
+                    IconButton {
                         icon: IconSet.ScrollText;
-                        has-icon: true;
-                        quiet: !root.data.scroll-mode;
-                        secondary: root.data.scroll-mode;
+                        label: @tr("Mode gulir");
+                        active: root.data.scroll-mode;
                         clicked => { root.action("toggle-scroll", ""); }
                     }
                 }
@@ -192,6 +209,17 @@ export component DocumentViewerView inherits Rectangle {
                 if root.data.view-state == VideoViewState.active: HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: Theme.space-xs;
+                    IconButton {
+                        icon: IconSet.Printer;
+                        label: @tr("Cetak PDF (Ctrl+P)");
+                        clicked => { root.action("print", ""); }
+                    }
+                    IconButton {
+                        icon: IconSet.Search;
+                        label: @tr("Cari dalam PDF (Ctrl+F)");
+                        active: root.data.search-open;
+                        clicked => { root.action("toggle-search", ""); }
+                    }
                     IconButton {
                         icon: IconSet.Info;
                         label: @tr("Informasi dokumen");
@@ -204,6 +232,23 @@ export component DocumentViewerView inherits Rectangle {
         }
 
         Rectangle { height: Theme.border-width; background: Theme.line; }
+
+        if root.data.view-state == VideoViewState.active && root.data.search-open: DocSearchBar {
+            z: 18;
+            query: root.data.search-query;
+            status-text: root.data.search-status;
+            case-sensitive: root.data.search-case-sensitive;
+            focus-seq: root.data.focus-search-seq;
+            placeholder: @tr("Cari teks di PDF...");
+            query-edited(txt) => { root.action("search", txt); }
+            prev-clicked => { root.action("prev-match", ""); }
+            next-clicked => { root.action("next-match", ""); }
+            toggle-case-clicked => { root.action("toggle-case", ""); }
+            close-clicked => { root.action("close-search", ""); }
+        }
+        if root.data.view-state == VideoViewState.active && root.data.search-open: Rectangle {
+            height: Theme.border-width; background: Theme.line;
+        }
 
         // Area kerja: panel navigasi kiri opsional + kanvas halaman + panel info kanan.
         HorizontalLayout {
@@ -274,32 +319,66 @@ export component DocumentViewerView inherits Rectangle {
                     }
                 }
 
-                if root.data.view-state == VideoViewState.active && !root.data.scroll-mode: Flickable {
+                if root.data.view-state == VideoViewState.active && !root.data.scroll-mode: single-flick := Flickable {
                     width: 100%; height: 100%;
                     content-width: max(self.width, root.page-image-w + Theme.space-l * 2);
                     content-height: max(self.height, root.page-image-h + Theme.space-l * 2);
+                    property <int> search-seq: root.data.search-scroll-seq;
+                    changed search-seq => {
+                        if root.data.search-scroll-seq > 0 {
+                            self.content-x = -clamp(
+                                (self.content-width - root.page-image-w) / 2 + root.data.search-target-x - self.width / 2,
+                                0px,
+                                max(0px, self.content-width - self.width)
+                            );
+                            self.content-y = -clamp(
+                                (self.content-height - root.page-image-h) / 2 + root.data.search-target-y - self.height / 2,
+                                0px,
+                                max(0px, self.content-height - self.height)
+                            );
+                        }
+                    }
 
                     Rectangle {
                         x: (parent.content-width - self.width) / 2;
                         y: (parent.content-height - self.height) / 2;
                         width: root.page-image-w; height: root.page-image-h;
+                        animate width, height { duration: 75ms; easing: ease-out; }
                         background: Theme.text-on-accent;
-                        border-width: Theme.border-width;
-                        border-color: Theme.line;
-                        drop-shadow-blur: Theme.shadow-blur;
-                        drop-shadow-offset-y: Theme.shadow-offset-y;
-                        drop-shadow-color: Theme.shadow-color;
+                        border-width: Theme.border-width; border-color: Theme.line;
+                        drop-shadow-blur: Theme.shadow-blur; drop-shadow-offset-y: Theme.shadow-offset-y; drop-shadow-color: Theme.shadow-color;
 
                         Image { width: 100%; height: 100%; source: root.page-image; image-fit: contain; }
+                        for r in root.search-rects: Rectangle {
+                            x: r.x; y: r.y;
+                            width: r.page-number == root.data.current-page ? r.w : 0px;
+                            height: r.page-number == root.data.current-page ? r.h : 0px;
+                            visible: r.page-number == root.data.current-page;
+                            border-radius: Theme.radius-small;
+                            background: r.active ? Theme.search-match-active-bg : Theme.search-match-bg;
+                            border-width: r.active ? 1.5px : 0px;
+                            border-color: Theme.search-match-border;
+                        }
                     }
                 }
 
                 if root.data.view-state == VideoViewState.active && root.data.scroll-mode: scroll-list := ListView {
                     width: 100%; height: 100%;
                     property <int> jump-seq: root.data.scroll-jump-seq;
+                    property <int> search-seq: root.data.search-scroll-seq;
                     changed jump-seq => {
                         if root.data.current-page >= 1 && root.data.current-page <= root.scroll-pages.length {
                             self.ensure-row-visible(root.data.current-page - 1, ScrollBehavior.instant);
+                        }
+                    }
+                    changed search-seq => {
+                        if root.data.search-scroll-seq > 0 && root.data.current-page >= 1 && root.data.current-page <= root.scroll-pages.length {
+                            self.ensure-row-visible(root.data.current-page - 1, ScrollBehavior.instant);
+                            self.content-y = -clamp(
+                                root.data.search-target-y,
+                                0px,
+                                max(0px, self.content-height - self.visible-height)
+                            );
                         }
                     }
                     scrolled => {
@@ -311,17 +390,24 @@ export component DocumentViewerView inherits Rectangle {
                         height: row.display-h + Theme.space-m;
 
                         Rectangle {
-                            x: (parent.width - self.width) / 2;
-                            y: Theme.space-s;
+                            x: (parent.width - self.width) / 2; y: Theme.space-s;
                             width: row.display-w; height: row.display-h;
+                            animate width, height { duration: 75ms; easing: ease-out; }
                             background: row.has-image ? Theme.text-on-accent : Theme.surface;
-                            border-width: Theme.border-width;
-                            border-color: Theme.line;
-                            drop-shadow-blur: Theme.shadow-blur;
-                            drop-shadow-offset-y: Theme.shadow-offset-y;
-                            drop-shadow-color: Theme.shadow-color;
+                            border-width: Theme.border-width; border-color: Theme.line;
+                            drop-shadow-blur: Theme.shadow-blur; drop-shadow-offset-y: Theme.shadow-offset-y; drop-shadow-color: Theme.shadow-color;
 
                             if row.has-image: Image { width: 100%; height: 100%; source: row.page-image; image-fit: contain; }
+                            for r in root.search-rects: Rectangle {
+                                x: r.x; y: r.y;
+                                width: (row.has-image && r.page-number == row.page-number) ? r.w : 0px;
+                                height: (row.has-image && r.page-number == row.page-number) ? r.h : 0px;
+                                visible: row.has-image && r.page-number == row.page-number;
+                                border-radius: Theme.radius-small;
+                                background: r.active ? Theme.search-match-active-bg : Theme.search-match-bg;
+                                border-width: r.active ? 1.5px : 0px;
+                                border-color: Theme.search-match-border;
+                            }
                             if !row.has-image: Text {
                                 text: @tr("Halaman ") + row.page-number;
                                 color: Theme.text-muted;
@@ -387,30 +473,14 @@ export component DocumentViewerView inherits Rectangle {
                 width: Theme.border-width; background: Theme.line;
             }
 
-            if root.data.view-state == VideoViewState.active && root.data.info-open: Rectangle {
-                width: 260px; background: Theme.surface;
-                VerticalLayout {
-                    padding: Theme.space-m; spacing: Theme.space-sm; alignment: start;
-                    Text {
-                        text: @tr("Informasi Dokumen");
-                        color: Theme.text; font-family: Theme.font-sans;
-                        font-size: Theme.font-section; font-weight: Theme.weight-semibold;
-                    }
-                    Rectangle { height: Theme.border-width; background: Theme.line; }
-                    for info-row in [
-                        { k: @tr("Nama berkas"), v: root.data.file-name },
-                        { k: @tr("Judul"), v: root.data.title != "" ? root.data.title : "-" },
-                        { k: @tr("Penulis"), v: root.data.author != "" ? root.data.author : "-" },
-                        { k: @tr("Subjek"), v: root.data.subject != "" ? root.data.subject : "-" },
-                        { k: @tr("Jumlah halaman"), v: root.data.page-count-text },
-                        { k: @tr("Ukuran berkas"), v: root.data.file-size-text },
-                        { k: @tr("Versi PDF"), v: root.data.pdf-version },
-                    ]: VerticalLayout {
-                        spacing: Theme.space-xs;
-                        Text { text: info-row.k; color: Theme.text-muted; font-family: Theme.font-sans; font-size: Theme.font-caption; }
-                        Text { text: info-row.v; color: Theme.text; font-family: Theme.font-mono; font-size: Theme.font-caption; wrap: word-wrap; }
-                    }
-                }
+            if root.data.view-state == VideoViewState.active && root.data.info-open: PdfInfoPanel {
+                file-name: root.data.file-name;
+                doc-title: root.data.title;
+                author: root.data.author;
+                subject: root.data.subject;
+                page-count-text: root.data.page-count-text;
+                file-size-text: root.data.file-size-text;
+                pdf-version: root.data.pdf-version;
             }
         }
 

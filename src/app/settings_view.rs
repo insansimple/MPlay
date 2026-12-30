@@ -12,7 +12,10 @@ use std::{
 use slint::ComponentHandle;
 
 use crate::{
-    domain::playback::{HwDecMode, PlaybackCommand, PlaybackEngine},
+    domain::{
+        i18n::{self, UiLanguage},
+        playback::{HwDecMode, PlaybackCommand, PlaybackEngine},
+    },
     ui::{MainWindow, SettingsData, StatusTone},
 };
 
@@ -125,7 +128,11 @@ pub fn drain_settings_updates(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
                 win.set_app_settings(d);
                 shell::set_status(
                     win,
-                    &format!("Cache dibersihkan ({})", format_bytes(freed)),
+                    &format!(
+                        "{} ({})",
+                        i18n::tr("Cache dibersihkan", "Cache cleared"),
+                        format_bytes(freed)
+                    ),
                     StatusTone::Ok,
                 );
                 refresh_diagnostics_async(state);
@@ -174,7 +181,7 @@ fn pick_dir_async(state: &Rc<RefCell<AppState>>, key: &str) {
     let key_owned = key.to_string();
     thread::spawn(move || {
         let picked = rfd::FileDialog::new()
-            .set_title("Pilih Direktori")
+            .set_title(i18n::tr("Pilih Direktori", "Select Directory"))
             .pick_folder();
         if let Ok(mut g) = slot.lock() {
             *g = Some((key_owned, picked));
@@ -205,7 +212,14 @@ fn apply_picked_dir(
     }
     sync_settings_to_ui(win, state);
     refresh_diagnostics_async(state);
-    shell::set_status(win, "Direktori pengaturan diperbarui", StatusTone::Ok);
+    shell::set_status(
+        win,
+        i18n::tr(
+            "Direktori pengaturan diperbarui",
+            "Settings directory updated",
+        ),
+        StatusTone::Ok,
+    );
 }
 
 fn clear_cache_async(state: &Rc<RefCell<AppState>>) {
@@ -262,7 +276,11 @@ fn apply_hwdec_setting(win: &MainWindow, state: &Rc<RefCell<AppState>>, raw: &st
     sync_settings_to_ui(win, state);
     shell::set_status(
         win,
-        &format!("Mode hwdec default: {}", mode.label_id()),
+        &format!(
+            "{}: {}",
+            i18n::tr("Mode hwdec default", "Default hwdec mode"),
+            mode.label_id()
+        ),
         StatusTone::Ok,
     );
 }
@@ -276,13 +294,16 @@ fn apply_threads_setting(win: &MainWindow, state: &Rc<RefCell<AppState>>, raw: &
     }
     sync_settings_to_ui(win, state);
     let label = if threads == 0 {
-        "Otomatis".into()
+        i18n::tr("Otomatis", "Auto").into()
     } else {
         format!("{threads} thread")
     };
     shell::set_status(
         win,
-        &format!("Batas worker diatur ke {label}"),
+        &format!(
+            "{} {label}",
+            i18n::tr("Batas worker diatur ke", "Worker limit set to")
+        ),
         StatusTone::Ok,
     );
 }
@@ -300,30 +321,40 @@ fn apply_pip_setting(win: &MainWindow, state: &Rc<RefCell<AppState>>, raw: &str)
     }
     sync_settings_to_ui(win, state);
     let msg = if enabled {
-        "Video mini mengambang (PiP) diaktifkan"
+        i18n::tr(
+            "Video mini mengambang (PiP) diaktifkan",
+            "Floating mini video (PiP) enabled",
+        )
     } else {
-        "Video mini mengambang (PiP) dinonaktifkan"
+        i18n::tr(
+            "Video mini mengambang (PiP) dinonaktifkan",
+            "Floating mini video (PiP) disabled",
+        )
     };
     shell::set_status(win, msg, StatusTone::Ok);
 }
 
 fn apply_language_setting(win: &MainWindow, state: &Rc<RefCell<AppState>>, code: &str) {
+    let lang = UiLanguage::from_code(code);
     {
         let mut st = state.borrow_mut();
-        st.settings.ui_language = if code == "en" {
-            "en".into()
-        } else {
-            "id".into()
-        };
+        st.settings.ui_language = lang.as_code().into();
         st.persist_settings();
     }
-    sync_settings_to_ui(win, state);
-    let msg = if code == "en" {
-        "Preferensi bahasa disimpan (antarmuka default Bahasa Indonesia sesuai Plan 01)"
-    } else {
-        "Bahasa antarmuka diatur ke Indonesia"
-    };
-    shell::set_status(win, msg, StatusTone::Info);
+    i18n::set_active_language(lang);
+    if let Err(err) = slint::select_bundled_translation(lang.slint_code()) {
+        tracing::warn!(error = %err, lang = lang.as_code(), "gagal mengganti bahasa Slint");
+    }
+    super::resync_all_views_language(win, state);
+    shell::set_status(
+        win,
+        i18n::t(
+            lang,
+            "Bahasa antarmuka diatur ke Indonesia",
+            "Interface language switched to English",
+        ),
+        StatusTone::Info,
+    );
 }
 
 pub fn sync_settings_to_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
@@ -350,10 +381,16 @@ pub fn sync_settings_to_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
         ffmpeg_dir: s
             .ffmpeg_dir
             .clone()
-            .unwrap_or_else(|| "Bawaan vendor/ffmpeg / PATH".into())
+            .unwrap_or_else(|| {
+                i18n::tr(
+                    "Bawaan vendor/ffmpeg / PATH",
+                    "Default vendor/ffmpeg / PATH",
+                )
+                .into()
+            })
             .into(),
         cache_size_text: if prev.cache_size_text.is_empty() {
-            "Menghitung...".into()
+            i18n::tr("Menghitung...", "Calculating...").into()
         } else {
             prev.cache_size_text
         },
@@ -377,7 +414,7 @@ pub fn sync_settings_to_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
             prev.update_state
         },
         update_status: if prev.update_status.is_empty() {
-            "Belum diperiksa".into()
+            i18n::tr("Belum diperiksa", "Not checked").into()
         } else {
             prev.update_status
         },
@@ -403,7 +440,7 @@ pub fn sync_settings_to_ui(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
 
 fn keep_or_probe(val: slint::SharedString) -> slint::SharedString {
     if val.is_empty() {
-        "Memeriksa...".into()
+        i18n::tr("Memeriksa...", "Checking...").into()
     } else {
         val
     }

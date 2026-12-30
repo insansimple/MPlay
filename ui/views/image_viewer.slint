@@ -36,6 +36,7 @@ export component ImageViewerView inherits Rectangle {
     callback zoom-out-clicked;
     callback zoom-fit-clicked;
     callback zoom-actual-clicked;
+    callback zoom-wheel(float, length, length);
     callback pan-delta(length, length);
     callback rotate-ccw-clicked;
     callback rotate-cw-clicked;
@@ -43,6 +44,7 @@ export component ImageViewerView inherits Rectangle {
     callback flip-v-clicked;
     callback toggle-slideshow;
     callback toggle-info;
+    callback print-clicked;
     callback convert-image-clicked;
 
     property <length> drag-start-x: 0px;
@@ -183,6 +185,11 @@ export component ImageViewerView inherits Rectangle {
                             clicked => { root.convert-image-clicked(); }
                         }
                         IconButton {
+                            icon: IconSet.Printer;
+                            label: @tr("Cetak gambar (Ctrl+P)");
+                            clicked => { root.print-clicked(); }
+                        }
+                        IconButton {
                             icon: IconSet.Info;
                             label: @tr("Info EXIF");
                             active: root.info-open;
@@ -197,26 +204,44 @@ export component ImageViewerView inherits Rectangle {
                 HorizontalLayout {
                     vertical-stretch: 1;
 
-                    // Kanvas gambar dengan drag untuk pan
+                    // Kanvas gambar dengan drag pan + Ctrl+Scroll zoom halus berpusat di kursor
                     canvas := Rectangle {
                         horizontal-stretch: 1;
                         clip: true;
                         background: Theme.viewport-bg;
 
+                        property <float> anim-zoom: Math.clamp(root.zoom-ratio, 0.05, 16.0);
+                        property <length> anim-pan-x: root.pan-x;
+                        property <length> anim-pan-y: root.pan-y;
+                        animate anim-zoom { duration: 85ms; easing: ease-out; }
+                        animate anim-pan-x { duration: touch.pressed ? 0ms : 85ms; easing: ease-out; }
+                        animate anim-pan-y { duration: touch.pressed ? 0ms : 85ms; easing: ease-out; }
+
                         Image {
-                            x: (parent.width - self.width) / 2 + root.pan-x;
-                            y: (parent.height - self.height) / 2 + root.pan-y;
-                            width: parent.width * Math.clamp(root.zoom-ratio, 0.05, 16.0);
-                            height: parent.height * Math.clamp(root.zoom-ratio, 0.05, 16.0);
+                            x: (parent.width - self.width) / 2 + canvas.anim-pan-x;
+                            y: (parent.height - self.height) / 2 + canvas.anim-pan-y;
+                            width: parent.width * canvas.anim-zoom;
+                            height: parent.height * canvas.anim-zoom;
                             source: root.display-image;
                             image-fit: contain;
                             transform-rotation: root.rotation-angle;
                         }
 
-                        TouchArea {
+                        touch := TouchArea {
                             width: 100%;
                             height: 100%;
                             mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+                            scroll-event(ev) => {
+                                if ev.modifiers.control && ev.delta-y != 0px {
+                                    root.zoom-wheel(
+                                        ev.delta-y > 0px ? 1.0 : -1.0,
+                                        self.mouse-x - canvas.width / 2,
+                                        self.mouse-y - canvas.height / 2
+                                    );
+                                    return accept;
+                                }
+                                reject
+                            }
                             pointer-event(ev) => {
                                 if ev.kind == PointerEventKind.down {
                                     root.drag-start-x = self.mouse-x;

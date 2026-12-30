@@ -1,0 +1,96 @@
+// Bilah pencarian teks bersama untuk Penampil PDF & Penampil Markdown/Teks (Plan 30).
+import { LineEdit } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+import { ActionButton } from "action_button.slint";
+import { IconButton, TooltipPlacement } from "icon_button.slint";
+import { Theme } from "../theme.slint";
+
+export component DocSearchBar inherits Rectangle {
+    in property <string> query: "";
+    in property <string> status-text: "";
+    in property <bool> case-sensitive: false;
+    in property <int> focus-seq: 0;
+    in property <string> placeholder: @tr("Cari kata di dokumen...");
+
+    callback query-edited(string);
+    callback prev-clicked;
+    callback next-clicked;
+    callback toggle-case-clicked;
+    callback close-clicked;
+
+    height: Theme.control-height + Theme.space-s * 2;
+    background: Theme.surface;
+    forward-focus: search-edit;
+
+    property <int> seq-watch: root.focus-seq;
+    changed seq-watch => {
+        search-edit.focus();
+        search-edit.select-all();
+    }
+
+    FocusScope {
+        key-pressed(ev) => {
+            if ev.text == Key.Escape {
+                root.close-clicked();
+                return accept;
+            }
+            reject
+        }
+
+        HorizontalLayout {
+            padding-left: Theme.space-sm;
+            padding-right: Theme.space-sm;
+            padding-top: Theme.space-s;
+            padding-bottom: Theme.space-s;
+            spacing: Theme.space-s;
+
+            search-edit := LineEdit {
+                width: 260px;
+                height: Theme.control-height;
+                placeholder-text: root.placeholder;
+                text: root.query;
+                init => {
+                    self.focus();
+                    self.select-all();
+                }
+                edited(txt) => { root.query-edited(txt); }
+                accepted(_) => { root.next-clicked(); }
+            }
+
+            ActionButton {
+                label: "Aa";
+                quiet: !root.case-sensitive;
+                secondary: root.case-sensitive;
+                clicked => { root.toggle-case-clicked(); }
+            }
+
+            Text {
+                text: root.status-text;
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-caption;
+                vertical-alignment: center;
+            }
+
+            IconButton {
+                icon: IconSet.ChevronUp;
+                label: @tr("Hasil sebelumnya (Shift+F3)");
+                clicked => { root.prev-clicked(); }
+            }
+            IconButton {
+                icon: IconSet.ChevronDown;
+                label: @tr("Hasil berikutnya (F3)");
+                clicked => { root.next-clicked(); }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            IconButton {
+                icon: IconSet.X;
+                label: @tr("Tutup pencarian (Esc)");
+                tooltip-placement: TooltipPlacement.bottom-end;
+                clicked => { root.close-clicked(); }
+            }
+        }
+    }
+}

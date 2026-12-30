@@ -26,22 +26,9 @@ pub fn wire_shortcuts(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
             return false;
         };
         if key_text.as_str() == "\u{1b}" {
-            if win.get_engine_setup_open() {
-                win.set_engine_setup_open(false);
-                return true;
-            }
-            if win.get_settings_open() {
-                win.set_settings_open(false);
-                return true;
-            }
-            if win.get_is_fullscreen() {
-                let video_ui = Rc::clone(&state.borrow().video_ui);
-                video_view::toggle_fullscreen(&win, &video_ui);
-                return true;
-            }
-            return false;
+            return handle_escape_key(&win, &state);
         }
-        let Some(key) = parse_slint_key(key_text.as_str()) else {
+        let Some(key) = parse_slint_key(key_text.as_str(), ctrl) else {
             return false;
         };
         let page = shell::page_from_ui(win.get_active_page());
@@ -65,6 +52,13 @@ pub fn wire_shortcuts(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
         {
             return true;
         }
+        if page == crate::domain::storage::ActivePageKind::ImageViewer
+            && ctrl
+            && matches!(key, ShortcutKey::Char('p' | 'P'))
+        {
+            win.invoke_image_action("print".into());
+            return true;
+        }
         if page == crate::domain::storage::ActivePageKind::NowPlaying
             && !ctrl
             && matches!(key, ShortcutKey::PageUp | ShortcutKey::PageDown)
@@ -84,6 +78,40 @@ pub fn wire_shortcuts(ui: &MainWindow, state: &Rc<RefCell<AppState>>) {
         execute_command(&win, &state, cmd);
         true
     });
+}
+
+fn handle_escape_key(win: &MainWindow, state: &Rc<RefCell<AppState>>) -> bool {
+    if win.get_print_dialog().open {
+        win.invoke_print_action("close".into(), "".into());
+        return true;
+    }
+    let page = shell::page_from_ui(win.get_active_page());
+    if page == crate::domain::storage::ActivePageKind::DocumentViewer
+        && win.get_document().search_open
+    {
+        win.invoke_document_action("close-search".into(), "".into());
+        return true;
+    }
+    if page == crate::domain::storage::ActivePageKind::MarkdownViewer
+        && win.get_markdown().search_open
+    {
+        win.invoke_markdown_action("close-search".into(), "".into());
+        return true;
+    }
+    if win.get_engine_setup_open() {
+        win.set_engine_setup_open(false);
+        return true;
+    }
+    if win.get_settings_open() {
+        win.set_settings_open(false);
+        return true;
+    }
+    if win.get_is_fullscreen() {
+        let video_ui = Rc::clone(&state.borrow().video_ui);
+        video_view::toggle_fullscreen(win, &video_ui);
+        return true;
+    }
+    false
 }
 
 fn handle_subtitle_shortcut(
@@ -158,6 +186,18 @@ fn handle_document_shortcut(ui: &MainWindow, key: ShortcutKey, ctrl: bool) -> bo
             ui.invoke_document_action("focus-page".into(), "".into());
             true
         }
+        (true, ShortcutKey::Char('f' | 'F')) => {
+            ui.invoke_document_action("focus-search".into(), "".into());
+            true
+        }
+        (true, ShortcutKey::Char('p' | 'P')) => {
+            ui.invoke_document_action("print".into(), "".into());
+            true
+        }
+        (false, ShortcutKey::F3) => {
+            ui.invoke_document_action("next-match".into(), "".into());
+            true
+        }
         (true, ShortcutKey::Char('w' | 'W')) => {
             ui.invoke_document_action("close-active-tab".into(), "".into());
             true
@@ -178,6 +218,14 @@ fn handle_markdown_shortcut(ui: &MainWindow, key: ShortcutKey, ctrl: bool) -> bo
     match (ctrl, key) {
         (true, ShortcutKey::Char('f' | 'F')) => {
             ui.invoke_markdown_action("focus-search".into(), "".into());
+            true
+        }
+        (true, ShortcutKey::Char('p' | 'P')) => {
+            ui.invoke_markdown_action("print".into(), "".into());
+            true
+        }
+        (false, ShortcutKey::F3) => {
+            ui.invoke_markdown_action("next-match".into(), "".into());
             true
         }
         (false, ShortcutKey::Char('+' | '=')) | (true, ShortcutKey::Char('+' | '=')) => {
@@ -225,7 +273,7 @@ fn handle_radio_tv_shortcut(
     }
 }
 
-fn parse_slint_key(raw: &str) -> Option<ShortcutKey> {
+fn parse_slint_key(raw: &str, ctrl: bool) -> Option<ShortcutKey> {
     if raw == " " {
         return Some(ShortcutKey::Space);
     }
@@ -239,10 +287,16 @@ fn parse_slint_key(raw: &str) -> Option<ShortcutKey> {
     let mut chars = raw.chars();
     let ch = chars.next()?;
     if chars.next().is_none() {
+        if ctrl && ('\u{0001}'..='\u{001a}').contains(&ch) && ch != '\n' && ch != '\t' {
+            let letter = char::from(b'a' + (ch as u8) - 1);
+            return Some(ShortcutKey::Char(letter));
+        }
         if ch == char::from(slint::platform::Key::PageUp) {
             Some(ShortcutKey::PageUp)
         } else if ch == char::from(slint::platform::Key::PageDown) {
             Some(ShortcutKey::PageDown)
+        } else if ch == char::from(slint::platform::Key::F3) {
+            Some(ShortcutKey::F3)
         } else {
             Some(ShortcutKey::Char(ch))
         }
@@ -313,8 +367,27 @@ pub fn set_speed(ui: &MainWindow, state: &Rc<RefCell<AppState>>, speed: f64) {
         return;
     }
     let label = format_speed(next);
-    let msg = format!("Kecepatan: {label}");
+    let msg = format!("{}: {label}", crate::domain::i18n::tr("Kecepatan", "Speed"));
     ui.set_speed_text(label.into());
     ctrl.set_transient_status(msg.clone(), StatusTone::Info);
     shell::set_status(ui, &msg, StatusTone::Info);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_ctrl_control_characters_to_ascii_letters() {
+        assert_eq!(
+            parse_slint_key("\u{0006}", true),
+            Some(ShortcutKey::Char('f'))
+        );
+        assert_eq!(
+            parse_slint_key("\u{0010}", true),
+            Some(ShortcutKey::Char('p'))
+        );
+        assert_eq!(parse_slint_key("f", true), Some(ShortcutKey::Char('f')));
+        assert_eq!(parse_slint_key("P", true), Some(ShortcutKey::Char('P')));
+    }
 }

@@ -11,6 +11,7 @@ use std::{
 };
 
 use crate::{
+    domain::i18n,
     infra::{
         ffmpeg::locate_ffmpeg_paths,
         hardware_probe::detect_hardware_profile,
@@ -45,34 +46,60 @@ pub fn probe_diagnostics_async(
     thread::spawn(move || {
         let cache_bytes = dir_size_bytes(&cache_dir);
         let mpv_status = if mpv_available {
-            "Aktif (libmpv2 OpenGL)".to_string()
+            i18n::tr("Aktif (libmpv2 OpenGL)", "Active (libmpv2 OpenGL)").to_string()
         } else if let Some(p) = crate::infra::mpv::locate_libmpv_dll() {
-            format!("Tersedia ({})", p.display())
+            format!("{} ({})", i18n::tr("Tersedia", "Available"), p.display())
         } else {
-            "Belum tersedia (klik Unduh / Kelola Engine di bawah)".to_string()
+            i18n::tr(
+                "Belum tersedia (klik Unduh / Kelola Engine di bawah)",
+                "Not available (click Download / Manage Engines below)",
+            )
+            .to_string()
         };
         let ffmpeg_status = match locate_ffmpeg_paths(ffmpeg_dir.as_deref()) {
-            Ok(p) => format!("Tersedia ({})", p.ffmpeg.display()),
+            Ok(p) => format!(
+                "{} ({})",
+                i18n::tr("Tersedia", "Available"),
+                p.ffmpeg.display()
+            ),
             Err(e) => e.to_string(),
         };
         let whisper_status = format_gpu_engine_status(
             locate_whisper_cli(),
-            "whisper-cli.exe belum tersedia di vendor/whisper/Release",
+            i18n::tr(
+                "whisper-cli.exe belum tersedia di vendor/whisper/Release",
+                "whisper-cli.exe not found in vendor/whisper/Release",
+            ),
         );
         let llama_status = format_gpu_engine_status(
             locate_llama_server(),
-            "llama-server.exe belum tersedia (klik Unduh / Kelola Engine di bawah)",
+            i18n::tr(
+                "llama-server.exe belum tersedia (klik Unduh / Kelola Engine di bawah)",
+                "llama-server.exe not available (click Download / Manage Engines below)",
+            ),
         );
         let ytdlp_status = match locate_ytdlp_binary() {
-            Some(p) => format!("Tersedia ({})", p.display()),
-            None => "Belum tersedia (klik Unduh / Kelola Engine di bawah)".to_string(),
+            Some(p) => format!("{} ({})", i18n::tr("Tersedia", "Available"), p.display()),
+            None => i18n::tr(
+                "Belum tersedia (klik Unduh / Kelola Engine di bawah)",
+                "Not available (click Download / Manage Engines below)",
+            )
+            .to_string(),
         };
         let open_with_registered = is_open_with_registered();
         let context_menu_registered = is_context_menu_registered();
         let open_with_status = if open_with_registered {
-            "Terdaftar (HKCU Open With Windows)".to_string()
+            i18n::tr(
+                "Terdaftar (HKCU Open With Windows)",
+                "Registered (Windows HKCU Open With)",
+            )
+            .to_string()
         } else {
-            "Belum terdaftar untuk executable ini (klik Daftarkan ke Open With)".to_string()
+            i18n::tr(
+                "Belum terdaftar untuk executable ini (klik Daftarkan ke Open With)",
+                "Not registered for this executable (click Register Open With)",
+            )
+            .to_string()
         };
         if let Ok(mut g) = slot.lock() {
             *g = Some(DiagnosticsSnapshot {
@@ -97,10 +124,27 @@ fn format_gpu_engine_status(bin: Option<PathBuf>, missing_msg: &str) -> String {
     let hw = detect_hardware_profile(p.parent());
     match hw.sidecar_gpu_backend {
         Some(b) => match hw.gpu_name.as_deref() {
-            Some(g) => format!("GPU {} ({g}) siap ({})", b.label(), p.display()),
-            None => format!("GPU {} siap ({})", b.label(), p.display()),
+            Some(g) => format!(
+                "GPU {} ({g}) {} ({})",
+                b.label(),
+                i18n::tr("siap", "ready"),
+                p.display()
+            ),
+            None => format!(
+                "GPU {} {} ({})",
+                b.label(),
+                i18n::tr("siap", "ready"),
+                p.display()
+            ),
         },
-        None => format!("CPU sidecar siap, tanpa DLL GPU ({})", p.display()),
+        None => format!(
+            "{} ({})",
+            i18n::tr(
+                "CPU sidecar siap, tanpa DLL GPU",
+                "CPU sidecar ready, no GPU DLL"
+            ),
+            p.display()
+        ),
     }
 }
 
@@ -116,7 +160,10 @@ pub fn open_data_folder(win: &MainWindow, state: &Rc<RefCell<AppState>>) {
     if let Err(err) = res {
         shell::set_status(
             win,
-            &format!("Gagal membuka folder data: {err}"),
+            &format!(
+                "{}: {err}",
+                i18n::tr("Gagal membuka folder data", "Failed to open data folder")
+            ),
             StatusTone::Warn,
         );
     }

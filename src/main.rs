@@ -88,6 +88,11 @@ fn main() -> anyhow::Result<()> {
     }
 
     let window = MainWindow::new().context("gagal membuat jendela utama Slint")?;
+    let startup_lang = domain::i18n::UiLanguage::from_code(&settings.ui_language);
+    domain::i18n::set_active_language(startup_lang);
+    if let Err(err) = slint::select_bundled_translation(startup_lang.slint_code()) {
+        tracing::warn!(error = %err, lang = %settings.ui_language, "gagal memilih bahasa antarmuka awal");
+    }
     let _app_handles = app::wire(
         &window,
         settings,
